@@ -1,0 +1,24 @@
+import type { AppState, Store } from '../state/store';
+
+const COPY: Partial<Record<AppState['terrainStatus'], string>> = {
+  unavailable: 'Terrain unavailable. Retrying.',
+  'no-coverage': 'No lidar here. Pan to the US or southern Canada.',
+};
+
+export function mountStatus(root: HTMLElement, store: Store<AppState>): void {
+  let last: string | undefined;
+  const render = (s: AppState) => {
+    const text = COPY[s.terrainStatus];
+    if (text === last) return;
+    last = text;
+    root.replaceChildren();
+    if (!text) return;
+    const el = document.createElement('div');
+    el.className = 'panel status';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    root.append(el);
+  };
+  store.subscribe(render);
+  render(store.get());
+}

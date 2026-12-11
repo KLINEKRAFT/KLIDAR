@@ -29,3 +29,5 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .seg button:disabled { color: var(--dim); }
 input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .hint { font-size: 13px; color: var(--dim); }
+.status-root { position: fixed; left: 12px; right: 12px; top: calc(var(--safe-top) + 160px); display: flex; justify-content: center; pointer-events: none; }
+.status { padding: 12px 16px; font-size: 14px; max-width: 320px; text-align: center; }
