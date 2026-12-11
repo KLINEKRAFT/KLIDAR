@@ -1,4 +1,5 @@
 import 'augmented-ui/augmented-ui.min.css';
+import maplibregl from 'maplibre-gl';
 import './styles/base.css';
 import { applyTheme, savedTheme } from './theme/apply';
 import { createStore, initialState } from './state/store';
@@ -12,7 +13,8 @@ import { mountLayersSheet } from './ui/layersSheet';
 import { mountSettings } from './ui/settings';
 import { mountCoords } from './ui/coords';
 import { mountBoot } from './ui/boot';
-import { runScanPreview } from './ui/scanPreview';
+import { runScan } from './ui/scanPanel';
+import { mountReticles } from './map/reticles';
 
 const store = createStore({ ...initialState(), theme: savedTheme() });
 applyTheme(store.get().theme);
@@ -40,7 +42,11 @@ window.addEventListener('klidar:north', () => map.easeTo({ bearing: 0, pitch: 0 
 mountStatus(statusRoot, store);
 const scanRoot = document.createElement('div');
 ui.append(scanRoot);
-window.addEventListener('klidar:scan', () => void runScanPreview(scanRoot, store));
+window.addEventListener('klidar:scan', () => {
+  const b = map.getBounds();
+  void runScan(scanRoot, store, { bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] });
+});
+mountReticles(map, store, maplibregl.Marker);
 const bootRoot = document.createElement('div');
 ui.append(bootRoot);
 mountBoot(bootRoot, store, { fontsReady: document.fonts?.ready ?? Promise.resolve() });

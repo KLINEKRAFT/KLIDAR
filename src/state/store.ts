@@ -7,13 +7,19 @@ export interface Candidate {
   id: string;
   score: number;
   title: string;
-  sizeM: [number, number];
+  /** Equivalent diameter, metres. */
+  diameterM: number;
+  /** Peak height above its surroundings, metres. */
   riseM: number;
-  form: string;
+  /** Most likely non-archaeological look-alike, or 'Unknown'. */
   alt: string;
   lng: number;
   lat: number;
-  sample?: boolean;
+  /** Footprint outline as [lng, lat]. */
+  outline: [number, number][];
+  evidence: string[];
+  /** True when the candidate sits on one of the known sites. */
+  recorded: boolean;
 }
 
 export interface AppState {

@@ -1,8 +1,6 @@
 import { frame, drawOnce, AUG } from '../../src/ui/aug';
 import { formatLatLng, mountCoords } from '../../src/ui/coords';
 import { mountBoot } from '../../src/ui/boot';
-import { runScanPreview } from '../../src/ui/scanPreview';
-import { SAMPLE_CANDIDATES } from '../../src/data/sampleCandidates';
 import { createStore, initialState } from '../../src/state/store';
 
 beforeEach(() => vi.useFakeTimers());
@@ -62,27 +60,3 @@ test('boot screen never blocks longer than maxMs', async () => {
   expect(root.querySelector('.boot')).toBeNull();
 });
 
-test('scan preview steps, then reveals the sample candidates', async () => {
-  const s = createStore({ ...initialState(), terrainStatus: 'ok' as const });
-  const root = document.createElement('div');
-  const done = runScanPreview(root, s, { stepMs: 500 });
-  await vi.advanceTimersByTimeAsync(100);
-  const panel = root.querySelector('.scan-panel')!;
-  expect(panel.classList.contains('tracing')).toBe(true);
-  expect(panel.textContent).toContain('PREVIEW');
-  expect(s.get().candidates).toEqual([]);
-  await vi.advanceTimersByTimeAsync(4000);
-  await done;
-  expect(s.get().candidates).toEqual(SAMPLE_CANDIDATES);
-  expect(root.querySelector('.scan-panel')).toBeNull();
-});
-
-test('scan preview refuses where there is no lidar', async () => {
-  const s = createStore({ ...initialState(), terrainStatus: 'no-coverage' as const });
-  const root = document.createElement('div');
-  const seen: string[] = [];
-  window.addEventListener('klidar:toast', e => seen.push(String((e as CustomEvent).detail)));
-  await runScanPreview(root, s, { stepMs: 500 });
-  expect(seen).toContain('No lidar here to scan');
-  expect(s.get().candidates).toEqual([]);
-});

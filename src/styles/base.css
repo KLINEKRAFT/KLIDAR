@@ -61,8 +61,8 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .cand-score { margin-left: auto; color: var(--accent); font-size: 20px; }
 .cand-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin-top: 2px; }
 .cand-meas { font-size: 13px; color: var(--dim); margin-top: 4px; }
-.cand-alt { font-size: 13px; color: var(--dim); margin-top: 6px; flex: 1; overflow: hidden; }
-.cand-acts { display: flex; gap: 8px; }
+.cand-alt { font-size: 13px; color: var(--dim); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cand-acts { display: flex; gap: 8px; margin-top: auto; }
 .cand-act { flex: 1; height: 40px; }
 .cand-act.accent { color: var(--on-accent); }
 .dock-pager { height: 44px; position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; }
@@ -127,3 +127,22 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
   .tracing, .draw, .sheet { animation: none; }
   .boot, .boot-bar i, .scan-btn { transition: none; }
 }
+
+/* Real scan panel */
+.scan-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.scan-foot .boot-bar { flex: 1; margin: 0; }
+.scan-cancel { padding: 0 14px; letter-spacing: 0.14em; }
+.cand-ev { font-size: 11px; color: var(--dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Candidate reticles */
+.reticle { position: relative; width: 36px; height: 36px; background: none; border: 0; padding: 0; cursor: pointer; }
+.reticle i { position: absolute; width: 10px; height: 10px; border: 0 solid var(--accent); }
+.reticle .tl { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
+.reticle .tr { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
+.reticle .bl { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
+.reticle .br { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
+.reticle-tag { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; color: var(--accent); background: var(--panel); padding: 2px 5px; }
+.reticle.recorded i { border-color: var(--dim); }
+.reticle.recorded .reticle-tag { color: var(--dim); }
+
+.scanning .scan-btn { visibility: hidden; }

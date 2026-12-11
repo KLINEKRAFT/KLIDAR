@@ -9,7 +9,7 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 function card(c: Candidate): HTMLElement {
   const head = el('div', { className: 'cand-head' },
     el('span', { className: 'cap', text: c.id }),
-    c.sample ? el('span', { className: 'cap sample', text: 'Sample data' }) : '',
+    c.recorded ? el('span', { className: 'cap sample', text: 'Already recorded' }) : '',
     el('span', { className: 'mono cand-score', text: String(c.score) }));
   const save = tapTarget(el('button', { className: 'accent cap cand-act' }, icon('bookmark'), 'Save'));
   const three = tapTarget(el('button', { className: 'outline cap cand-act' }, icon('box'), '3D'));
@@ -17,8 +17,9 @@ function card(c: Candidate): HTMLElement {
   const article = frame(el('article', { className: 'panel cand' },
     head,
     el('h2', { className: 'cand-title', text: c.title }),
-    el('div', { className: 'mono cand-meas', text: `${fmt(c.sizeM[0])}×${fmt(c.sizeM[1])} m · rise ${fmt(c.riseM)} m · ${c.form}` }),
-    el('p', { className: 'cand-alt', text: `Could also be: ${c.alt}.` }),
+    el('div', { className: 'mono cand-meas', text: `${fmt(c.diameterM)} m across · rise ${fmt(c.riseM)} m` }),
+    el('p', { className: 'cand-alt', text: c.alt === 'Unknown' ? 'No common look-alike found.' : `Could also be: ${c.alt}.` }),
+    el('p', { className: 'mono cand-ev', text: c.evidence.slice(2, 5).join(' · ') || c.evidence.join(' · ') }),
     el('div', { className: 'cand-acts' }, save, three)));
   save.addEventListener('click', () => {
     void drawOnce(article);
