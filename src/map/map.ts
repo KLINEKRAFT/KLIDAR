@@ -5,7 +5,7 @@ import { THEMES } from '../theme/themes';
 import { exportImageTileUrl, createTileHealth } from './terrain';
 import { isLikelyCovered } from './coverage';
 
-// Terrain is drawn gray at 82% over the theme background, which tints it to the theme.
+// Terrain is drawn gray, darkened, at 90% over the theme background, which tints it to the theme.
 // Direct calls pass CORS (docs/endpoint-tests.md); flip to true if that changes.
 const VIA_PROXY = false;
 
@@ -23,11 +23,11 @@ export function createMap(container: HTMLElement, store: Store<AppState>): mapli
       },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': THEMES[s.theme].bg } },
-        { id: 'terrain', type: 'raster', source: 'terrain', paint: { 'raster-saturation': -1, 'raster-contrast': 0.15, 'raster-opacity': 0.82 } },
+        { id: 'terrain', type: 'raster', source: 'terrain', paint: { 'raster-saturation': -1, 'raster-contrast': 0.2, 'raster-brightness-min': 0.03, 'raster-brightness-max': 0.62, 'raster-opacity': 0.9 } },
       ],
     },
   });
-  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'USGS 3DEP' }), 'bottom-left');
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'USGS 3DEP' }), 'top-left');
 
   const health = createTileHealth(store);
   map.on('error', e => {

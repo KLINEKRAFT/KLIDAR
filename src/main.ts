@@ -20,7 +20,7 @@ statusRoot.className = 'status-root';
 ui.append(statusRoot);
 
 const map = createMap(document.getElementById('map')!, store);
-mountSearchBar(ui, store, p => map.flyTo({ center: [p.lng, p.lat], zoom: 16 }));
+mountSearchBar(ui, store, p => map.flyTo({ center: [p.lng, p.lat], zoom: 16, speed: 2.4 }));
 mountRail(ui, store);
 const dockRoot = document.createElement('div');
 ui.append(dockRoot);

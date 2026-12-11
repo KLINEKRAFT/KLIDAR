@@ -90,3 +90,6 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .theme-tile { padding: 10px; min-height: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; }
 .theme-tile .swatch { width: 100%; height: 20px; }
 .theme-tile.accent { color: var(--on-accent); }
+.maplibregl-ctrl-top-left { top: calc(var(--safe-top) + 146px); }
+.maplibregl-ctrl-attrib.maplibregl-compact { background: var(--panel); color: var(--dim); }
+.maplibregl-ctrl-attrib a { color: var(--dim); }
