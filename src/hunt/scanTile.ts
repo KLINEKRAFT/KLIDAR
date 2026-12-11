@@ -1,7 +1,7 @@
 // One hunt tile through the same scan the phone runs (src/scan/pipeline.ts), for the server worker.
 import { findTiles as usgsTiles, type TileRef } from '../elevation/tiles.js';
 import { assertCoverage, readWindow as readCog, windowBounds, windowForView, type UtmWindow } from '../elevation/read.js';
-import { fetchFlowlines } from '../scan/nhd.js';
+import { fetchFlowlines, NHD_TIMEOUT_MS } from '../scan/nhd.js';
 import { fetchWells, type Well } from '../scan/wells.js';
 import { runPipeline } from '../scan/pipeline.js';
 import { toCandidates } from '../scan/candidates.js';
@@ -9,8 +9,7 @@ import type { Grid } from '../scan/grid.js';
 import type { ScoreComponents } from '../scan/score.js';
 import { inCore, type HuntTile } from './tiles.js';
 
-/** The stream service can take half a minute; without it the scan falls back on its own drainage model. */
-export const NHD_TIMEOUT_MS = 12000;
+export { NHD_TIMEOUT_MS };
 /** The state well records; without them the scan still judges pads by shape. */
 export const WELLS_TIMEOUT_MS = 8000;
 

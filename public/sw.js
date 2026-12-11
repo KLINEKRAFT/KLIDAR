@@ -105,9 +105,38 @@ async function cacheFirst(req) {
   return res;
 }
 
-async function savedOrNetwork(req) {
+// Terrain tiles seen while browsing, kept on this phone only so a second visit draws at once.
+// Settings, Clear cache removes them; saved areas live in their own caches.
+const RECENT = 'klidar-recent-tiles';
+const RECENT_MAX = 800;
+let recentPuts = 0;
+
+async function keepRecent(url, res) {
+  const c = await caches.open(RECENT);
+  await c.put(url, res);
+  if (++recentPuts % 40) return;
+  const keys = await c.keys();
+  for (let i = 0; i < keys.length - RECENT_MAX; i++) await c.delete(keys[i]);
+}
+
+async function savedOrNetwork(req, e) {
   const hit = await caches.match(req.url, ANY);
-  return hit || fetch(req);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req);
+    if (res.ok && (res.headers.get('content-type') || '').startsWith('image/')) {
+      const copy = res.clone();
+      e.waitUntil(keepRecent(req.url, copy).catch(() => {}));
+    }
+    return res;
+  } catch (err) {
+    // Areas saved before tiles went to 512 px hold 256 px copies; better than nothing offline.
+    if (req.url.includes('size=512,512')) {
+      const old = await caches.match(req.url.replace('size=512,512', 'size=256,256'), ANY);
+      if (old) return old;
+    }
+    throw err;
+  }
 }
 
 self.addEventListener('fetch', (e) => {
@@ -120,6 +149,6 @@ self.addEventListener('fetch', (e) => {
     if (url.pathname.startsWith('/assets/')) { e.respondWith(cacheFirst(req)); return; }
     return;
   }
-  if (TILE_HOSTS.includes(url.hostname)) { e.respondWith(savedOrNetwork(req)); return; }
+  if (TILE_HOSTS.includes(url.hostname)) { e.respondWith(savedOrNetwork(req, e)); return; }
   if (FONT_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(req)); return; }
 });

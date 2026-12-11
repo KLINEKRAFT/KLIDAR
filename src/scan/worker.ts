@@ -3,8 +3,9 @@ import { findTiles } from '../elevation/tiles';
 import { assertCoverage, readWindow, windowBounds, windowForView } from '../elevation/read';
 import { toUtm } from '../geo/utm';
 import { runPipeline } from './pipeline';
-import { fetchFlowlines } from './nhd';
+import { fetchFlowlines, NHD_TIMEOUT_MS } from './nhd';
 import { fetchWells } from './wells';
+import { createWindowCache } from '../elevation/windowCache';
 import { candidateDetail } from './detail';
 import { covers, lineSection } from './profile';
 import { fillNoData, type Grid } from './grid';
@@ -17,12 +18,24 @@ const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown a
 /** The last scan's cleaned grid, kept so candidate detail can draw from it. */
 let last: Grid | null = null;
 
+/**
+ * A fetch that gives up after ms. The stream and well lookups only refine the score,
+ * so a slow public server (the NHD service has taken over 100 s) must not hold up a scan.
+ */
+const timed = (ms: number): typeof fetch => (u, i) =>
+  fetch(u, { ...i, signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : undefined });
+
+/** The last 1 m window read, shared by computed views, scans and profiles so a spot downloads once. */
+const windows = createWindowCache(async (win) => {
+  const tiles = await findTiles(windowBounds(win));
+  return { grid: await readWindow(tiles, win), tiles };
+});
+
 /** Read and clean the 1 m window for a lng/lat box. */
 const loadWindow = async (bounds: [number, number, number, number]): Promise<Grid> => {
-  const win = windowForView(bounds);
-  const g = await readWindow(await findTiles(windowBounds(win)), win);
-  assertCoverage(g);
-  return fillNoData(g);
+  const { grid } = await windows.get(windowForView(bounds));
+  assertCoverage(grid);
+  return fillNoData(grid);
 };
 
 /** Computed terrain views; reads the window itself when the scan grid does not cover the view. */
@@ -76,12 +89,10 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     renderer.setScanGrid(null);
     post({ type: 'step', step: 'fetch', pct: 0 });
     const win = windowForView(bounds);
-    // Ask only for the tiles under the window actually scanned (the centre 2 km at most).
-    const tiles = await findTiles(windowBounds(win));
+    // The window actually scanned (the centre 2 km at most); reused when the computed view already read it.
     // NHD flowlines join the D8 flow for the drainage check; a failed lookup gives none.
     // State well records (Oklahoma only) mark rises on mapped oil and gas wells as likely pads.
-    const wellFetch: typeof fetch = (u, i) => fetch(u, { ...i, signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(8000) : undefined });
-    const [grid, streams, wells] = await Promise.all([readWindow(tiles, win), fetchFlowlines(windowBounds(win)), fetchWells(windowBounds(win), wellFetch)]);
+    const [{ grid, tiles }, streams, wells] = await Promise.all([windows.get(win), fetchFlowlines(windowBounds(win), timed(NHD_TIMEOUT_MS)), fetchWells(windowBounds(win), timed(8000))]);
     assertCoverage(grid);
     const knownPts = known.map((k) => {
       const [x, y] = toUtm(k.lng, k.lat, win.zone);

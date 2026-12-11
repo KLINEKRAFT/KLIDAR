@@ -102,8 +102,15 @@ describe('score components and the worker detail request', () => {
     expect(req).toMatchObject({ type: 'detail', lat: 35, lng: -95, diameterM: 20 });
     w.onmessage!({ data: { type: 'detail', reqId: req.reqId, detail: { size: 2 } } });
     expect(await p).toEqual({ size: 2 });
-    // A new scan replaces the old worker.
-    startScan({ bounds: [0, 0, 1, 1] }, [], () => ({ ...w, postMessage: () => {} }) as never);
+    // A new scan runs in the same worker, so the lidar it already read is not downloaded again.
+    const create = vi.fn(() => w as never);
+    const again = startScan({ bounds: [0, 0, 1, 1] }, [], create);
+    expect(create).not.toHaveBeenCalled();
+    expect(terminated).toBe(0);
+    expect(sent.at(-1)).toMatchObject({ type: 'scan' });
+    // Cancelling stops that worker.
+    again.cancel();
+    await expect(again.done).rejects.toMatchObject({ code: 'aborted' });
     expect(terminated).toBe(1);
   });
 

@@ -40,40 +40,59 @@ export function localRelief(g: Grid, radiusM: number): Float32Array {
   return out;
 }
 
-/** Minimal binary min-heap of (priority, index). */
+/**
+ * Binary min-heap of (priority, index) on preallocated typed arrays. A scan pushes
+ * every cell once, millions of times, so nothing is allocated per step. `pop`
+ * returns the index and leaves its priority in `top`.
+ */
 export class Heap {
-  private p: number[] = [];
-  private v: number[] = [];
-  get size() { return this.v.length; }
+  private p: Float64Array;
+  private v: Int32Array;
+  private n = 0;
+  /** Priority of the entry the last pop returned. */
+  top = 0;
+  constructor(capacity = 1024) {
+    this.p = new Float64Array(Math.max(1, capacity));
+    this.v = new Int32Array(Math.max(1, capacity));
+  }
+  get size() { return this.n; }
   push(pri: number, val: number) {
+    if (this.n === this.v.length) this.grow();
     const p = this.p, v = this.v;
-    let i = v.length;
-    p.push(pri); v.push(val);
+    let i = this.n++;
+    p[i] = pri; v[i] = val;
     while (i > 0) {
       const j = (i - 1) >> 1;
       if (p[j] <= p[i]) break;
-      [p[i], p[j]] = [p[j], p[i]]; [v[i], v[j]] = [v[j], v[i]];
+      const tp = p[i]; p[i] = p[j]; p[j] = tp;
+      const tv = v[i]; v[i] = v[j]; v[j] = tv;
       i = j;
     }
   }
-  pop(): [number, number] {
+  pop(): number {
     const p = this.p, v = this.v;
-    const top: [number, number] = [p[0], v[0]];
-    const lp = p.pop()!, lv = v.pop()!;
-    if (v.length) {
-      p[0] = lp; v[0] = lv;
+    this.top = p[0];
+    const out = v[0];
+    const last = --this.n;
+    if (last > 0) {
+      p[0] = p[last]; v[0] = v[last];
       let i = 0;
       for (;;) {
         const a = 2 * i + 1, b = a + 1;
         let m = i;
-        if (a < v.length && p[a] < p[m]) m = a;
-        if (b < v.length && p[b] < p[m]) m = b;
+        if (a < last && p[a] < p[m]) m = a;
+        if (b < last && p[b] < p[m]) m = b;
         if (m === i) break;
-        [p[i], p[m]] = [p[m], p[i]]; [v[i], v[m]] = [v[m], v[i]];
+        const tp = p[i]; p[i] = p[m]; p[m] = tp;
+        const tv = v[i]; v[i] = v[m]; v[m] = tv;
         i = m;
       }
     }
-    return top;
+    return out;
+  }
+  private grow() {
+    const p = new Float64Array(this.p.length * 2); p.set(this.p); this.p = p;
+    const v = new Int32Array(this.v.length * 2); v.set(this.v); this.v = v;
   }
 }
 
@@ -88,12 +107,12 @@ export function riseHeight(g: Grid): Float32Array {
   const n = w * h;
   const filled = new Float32Array(n);
   const done = new Uint8Array(n);
-  const heap = new Heap();
+  const heap = new Heap(n);
   const seed = (i: number) => { if (!done[i]) { done[i] = 1; filled[i] = -data[i]; heap.push(filled[i], i); } };
   for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
   for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
   while (heap.size) {
-    const [lvl, i] = heap.pop();
+    const i = heap.pop(), lvl = heap.top;
     const y = (i / w) | 0, x = i - y * w;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
