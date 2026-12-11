@@ -252,3 +252,29 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .find-mark.ruled-out i { background: var(--dim); }
 .find-tag { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; color: var(--accent); background: var(--panel); padding: 2px 5px; }
 .warn-box { border-left: 3px solid #E8A87A; padding: 8px 12px; background: rgba(232,168,122,0.08); font-size: 14px; line-height: 1.45; }
+
+/* Candidate detail */
+.sun-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.sun-tile { position: relative; aspect-ratio: 1; box-shadow: inset 0 0 0 1px var(--line); clip-path: var(--cs); background: var(--bg); }
+.sun-tile.wait { background: linear-gradient(90deg, transparent, var(--line), transparent) var(--bg); }
+.sun-tile canvas { display: block; width: 100%; height: 100%; image-rendering: auto; filter: sepia(0.15) hue-rotate(180deg) saturate(0.6); }
+.sun-tile figcaption { position: absolute; left: 6px; top: 4px; color: var(--text); }
+.sun-reticle { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%);
+  background: linear-gradient(var(--accent), var(--accent)) 0 0 / 6px 1.5px no-repeat, linear-gradient(var(--accent), var(--accent)) 0 0 / 1.5px 6px no-repeat,
+  linear-gradient(var(--accent), var(--accent)) 100% 100% / 6px 1.5px no-repeat, linear-gradient(var(--accent), var(--accent)) 100% 100% / 1.5px 6px no-repeat; }
+.xsec-wrap .cap { margin-top: 6px; }
+.xsec { display: block; width: 100%; height: auto; margin-top: 2px; }
+.xsec-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.xsec-axis { stroke: var(--line); }
+.xsec-mid { stroke: var(--line); stroke-dasharray: 2 3; }
+.xsec-num { font: 500 9px var(--mono); fill: var(--dim); }
+.ev-row { display: grid; grid-template-columns: 132px 1fr 34px; align-items: center; gap: 8px; min-height: 24px; font-size: 13px; }
+.ev-bar { height: 6px; box-shadow: inset 0 0 0 1px var(--line); }
+.ev-bar i { display: block; height: 100%; background: var(--text); opacity: 0.7; }
+.ev-row.neg .ev-bar i { background: #E8A87A; }
+.ev-val { text-align: right; font-size: 12px; color: var(--dim); }
+.cand-detail-acts { flex-wrap: wrap; margin-bottom: 8px; }
+.cand-detail-acts .cand-act { flex: 1 1 40%; height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.cand { cursor: pointer; }
+/* A tall, dense sheet: the 90% panel sits on the theme background so the map does not show through. */
+.sheet[data-sheet='candidate'] { background: linear-gradient(var(--panel), var(--panel)), var(--bg); max-height: 88vh; }

@@ -1,6 +1,7 @@
 import type { Candidate } from '../state/store';
 import { fromUtm } from '../geo/utm';
 import type { ScanCandidate, ScanStep } from './pipeline';
+import type { Detail } from './detail';
 
 /** A known site as the scan needs it. */
 export interface KnownLatLng { id: string; lat: number; lng: number; radiusM: number }
@@ -15,9 +16,12 @@ export interface ScanJob {
   onStep(cb: (s: ScanStep, pct: number) => void): void;
 }
 
-export type WorkerIn = { bounds: [number, number, number, number]; known: KnownLatLng[] };
+export type WorkerIn =
+  | { type: 'scan'; bounds: [number, number, number, number]; known: KnownLatLng[] }
+  | { type: 'detail'; reqId: number; lat: number; lng: number; outline: [number, number][]; diameterM: number };
 export type WorkerOut =
   | { type: 'step'; step: ScanStep; pct: number }
+  | { type: 'detail'; reqId: number; detail: Detail | null }
   | { type: 'done'; candidates: ScanCandidate[]; zone: number }
   | { type: 'error'; code: string; message: string };
 
@@ -39,6 +43,7 @@ export function toCandidates(sc: ScanCandidate[], zone: number): Candidate[] {
       outline: c.outline.map(([x, y]) => fromUtm(x, y, zone)),
       evidence: c.evidence,
       recorded: c.recorded,
+      components: c.components,
     };
   });
 }
@@ -46,7 +51,30 @@ export function toCandidates(sc: ScanCandidate[], zone: number): Candidate[] {
 const makeWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 
 /** Run a scan of the view in a background worker. */
+/** The worker of the last finished scan; it keeps that scan's grid for candidate detail. */
+let live: Worker | null = null;
+let nextReq = 1;
+const pending = new Map<number, (d: Detail | null) => void>();
+
+const dropLive = () => {
+  live?.terminate();
+  live = null;
+  pending.forEach((resolve) => resolve(null));
+  pending.clear();
+};
+
+/** Ask the last scan's worker for a candidate's sun tiles and cross-sections. Null when there is no grid. */
+export function requestDetail(c: Pick<Candidate, 'lat' | 'lng' | 'outline' | 'diameterM'>): Promise<Detail | null> {
+  if (!live) return Promise.resolve(null);
+  const reqId = nextReq++;
+  return new Promise((resolve) => {
+    pending.set(reqId, resolve);
+    live!.postMessage({ type: 'detail', reqId, lat: c.lat, lng: c.lng, outline: c.outline, diameterM: c.diameterM } satisfies WorkerIn);
+  });
+}
+
 export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () => Worker = makeWorker): ScanJob {
+  dropLive();
   const w = create();
   let stepCb: (s: ScanStep, pct: number) => void = () => {};
   let settled = false;
@@ -56,12 +84,13 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
     w.onmessage = (e: MessageEvent<WorkerOut>) => {
       const m = e.data;
       if (m.type === 'step') stepCb(m.step, m.pct);
-      else if (m.type === 'done') { settled = true; w.terminate(); resolve(toCandidates(m.candidates, m.zone)); }
+      else if (m.type === 'detail') { pending.get(m.reqId)?.(m.detail); pending.delete(m.reqId); }
+      else if (m.type === 'done') { settled = true; live = w; resolve(toCandidates(m.candidates, m.zone)); }
       else { settled = true; w.terminate(); reject(Object.assign(new Error(m.message), { code: m.code })); }
     };
     w.onerror = () => { settled = true; w.terminate(); reject(Object.assign(new Error('Scan failed'), { code: 'read-failed' })); };
   });
-  w.postMessage({ bounds: view.bounds, known } satisfies WorkerIn);
+  w.postMessage({ type: 'scan', bounds: view.bounds, known } satisfies WorkerIn);
   return {
     done,
     cancel() {

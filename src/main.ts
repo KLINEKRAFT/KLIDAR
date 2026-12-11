@@ -32,6 +32,8 @@ import { snapshotFind } from './notebook/snapshot';
 import { mountExportSheet } from './notebook/exportSheet';
 import { defaultFinds } from './ui/dock';
 import { windowForView } from './elevation/window';
+import { filterDismissed } from './scan/dismissed';
+import { mountCandidateSheet } from './ui/candidateSheet';
 
 const store = createStore({ ...initialState(), theme: savedTheme() });
 applyTheme(store.get().theme);
@@ -62,7 +64,7 @@ ui.append(scanRoot);
 window.addEventListener('klidar:scan', () => {
   const b = map.getBounds();
   const bounds: [number, number, number, number] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
-  void runScan(scanRoot, store, { bounds }, { known: toKnownLatLng(store.get().knownSites), onResults: (c) => afterScan(store, defaultFinds(), c, windowForView(bounds)) });
+  void runScan(scanRoot, store, { bounds }, { known: toKnownLatLng(store.get().knownSites), onResults: (c) => afterScan(store, defaultFinds(), filterDismissed(c), windowForView(bounds)) });
 });
 mountReticles(map, store, maplibregl.Marker);
 mountKnownLayer(map, store, maplibregl.Marker);
@@ -82,6 +84,7 @@ window.addEventListener('klidar:flyto', (e) => {
 mountNotebookPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
+mountCandidateSheet(sheetRoot, store);
 mountFindsLayer(map, store, maplibregl.Marker);
 window.addEventListener('klidar:snapshot', (e) => { void snapshotFind(map, store, defaultFinds(), (e as CustomEvent<string>).detail); });
 mountRouter(store);

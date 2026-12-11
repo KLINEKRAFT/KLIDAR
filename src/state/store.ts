@@ -1,6 +1,7 @@
 import type { ThemeId } from '../theme/themes';
 import type { KnownSite } from '../data/knownSites';
 import type { Find } from '../notebook/types';
+import type { ScoreComponents } from '../scan/score';
 
 export type TerrainView = 'hillshade' | 'relief' | 'slope';
 export type ReliefScale = 5 | 15 | 36;
@@ -25,6 +26,8 @@ export interface Candidate {
   /** Set when this candidate is one of Colin's saved finds. */
   findId?: string;
   findNumber?: string;
+  /** Score parts for the evidence bars (absent on older data). */
+  components?: ScoreComponents;
 }
 
 export interface AppState {
@@ -33,7 +36,7 @@ export interface AppState {
   reliefScale: ReliefScale;
   sunAzimuth: number;
   exaggeration: number;
-  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export';
+  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
   terrainStatus: 'ok' | 'loading' | 'unavailable' | 'no-coverage';
@@ -54,6 +57,8 @@ export interface AppState {
   showFinds: boolean;
   /** The find open in the find sheet. */
   findId: string | null;
+  /** The candidate open in the detail sheet. */
+  candidateId: string | null;
 }
 
 export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' };
@@ -104,5 +109,6 @@ export function initialState(): AppState {
     finds: [],
     showFinds: true,
     findId: null,
+    candidateId: null,
   };
 }

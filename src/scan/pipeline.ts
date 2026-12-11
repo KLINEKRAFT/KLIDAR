@@ -3,7 +3,7 @@ import { localRelief, riseHeight } from './relief';
 import { findBlobs } from './blobs';
 import { domeMatch } from './template';
 import { flowAccumulation, penalties } from './context';
-import { scoreBlob } from './score';
+import { scoreBlob, type ScoreComponents } from './score';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -22,12 +22,15 @@ export interface ScanCandidate {
   evidence: string[];
   alt: string;
   recorded: boolean;
+  components: ScoreComponents;
 }
 
 export interface PipelineOptions {
   known?: KnownPoint[];
   signal?: AbortSignal;
   onStep?: (s: ScanStep, pct: number) => void;
+  /** Receives the cleaned grid, kept by the worker for candidate detail. */
+  onGrid?: (g: Grid) => void;
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
@@ -49,7 +52,7 @@ const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'Abort
 
 /** Run the whole scan on one elevation grid. */
 export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandidate[] {
-  const { signal, onStep = () => {}, known = [] } = opts;
+  const { signal, onStep = () => {}, known = [], onGrid } = opts;
   const check = () => { if (signal?.aborted) throw abortError(); };
   check();
 
@@ -57,6 +60,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   const nodata = new Uint8Array(input.data.length);
   for (let i = 0; i < nodata.length; i++) if (Number.isNaN(input.data[i])) nodata[i] = 1;
   const g = smooth3(fillNoData(input));
+  onGrid?.(g);
   check();
 
   onStep('relief', 20);
@@ -85,10 +89,10 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
     const ci = row * g.w + col;
     const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
-    const { score, evidence, alt } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow));
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow));
     if (score < MIN_SCORE) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded });
+    out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });
   }
   out.sort((a, b) => b.score - a.score);
   onStep('rank', 100);

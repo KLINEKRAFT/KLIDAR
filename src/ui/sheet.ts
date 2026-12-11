@@ -28,7 +28,7 @@ export function mountSheet(
       backdrop.addEventListener('click', () => store.set({ sheet: 'none' }));
       const handle = el('button', { className: 'sheet-handle', attrs: { 'aria-label': 'Close' } }, el('i'));
       handle.addEventListener('click', () => store.set({ sheet: 'none' }));
-      const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': 'true' } }, handle);
+      const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'data-sheet': name } }, handle);
       handle.style.minHeight = '44px';
       handle.style.minWidth = '44px';
       update = build(body, (fn) => closers.push(fn));
