@@ -116,9 +116,11 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     notebook.addEventListener('click', () => store.set({ sheet: 'none', page: { name: 'notebook' } }));
     const hunts = tapTarget(el('button', { className: 'outline cap', text: 'Hunts' }));
     hunts.addEventListener('click', () => store.set({ sheet: 'none', page: { name: 'hunts' } }));
+    const offline = tapTarget(el('button', { className: 'outline cap', text: 'Offline areas' }));
+    offline.addEventListener('click', () => store.set({ sheet: 'offline' }));
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Settings' })),
-      el('div', { className: 'acct-row' }, notebook, hunts),
+      el('div', { className: 'acct-row' }, notebook, hunts, offline),
       el('div', { className: 'cap sec', text: 'Known sites' }),
       account,
       el('div', { className: 'cap sec', text: 'Color scheme' }),

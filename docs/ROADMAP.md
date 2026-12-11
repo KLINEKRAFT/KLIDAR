@@ -161,12 +161,20 @@ Each layer shows its source and year in the Layers sheet.
   - Not confirmed: whether Vercel Cron reaches a deployment behind Vercel Authentication. Scan now works either way.
   - Later: county lookup instead of drawing, and a retry button for failed tiles.
 
-## M9. Field mode (later; Ask first)
+## M9. Field mode (Ask first; approved)
 
 - Offline areas: cache tiles and the notebook for an area.
 - GPS position, and a direction and distance to a find.
 - Phone photos attached to a find.
 - No public sharing.
+
+Built (v0.7.0):
+
+- **Offline areas** (Settings, Offline areas). Saves the base Hillshade tiles for the map view, up to 2,000 per layer, to a Cache Storage cache per area (`klidar-area-<id>`). The same base sits under Relief and Sky view; Slope, the computed relief and sky overlays, scans and 3D still need a connection. A service worker (`public/sw.js`) answers tile requests from saved areas, keeps the app shell and fonts (precached on install, old builds pruned) so the app opens without signal, and never touches `/api/` or Supabase. Clear cache leaves saved areas alone.
+- **Notebook copy.** The last loaded list of finds is kept in localStorage on the phone and shown when Supabase can't be reached. It is removed on sign-out.
+- **My location** (rail). The first tap shows a field notice: landowner permission, look don't dig or collect, the Oklahoma laws and OAS, and that the position stays on the phone. The position and compass live in memory only; they are never saved or sent. The watch pauses while the app is in the background.
+- **Direction to a find.** The find sheet shows the straight-line distance, compass point and bearing, with an arrow that turns with the phone's compass. It says plainly that it is not a route.
+- **Phone photos.** Add photo on the find sheet opens the camera or library. The photo is scaled to 2,048 px and re-encoded as JPEG, which drops EXIF (including the camera's GPS tag), then stored in the private `find-snapshots` bucket like a snapshot, with view `photo`. No migration was needed.
 
 ## M10. OAS report (later; Ask first)
 

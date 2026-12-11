@@ -6,6 +6,8 @@ import { showToast } from '../ui/toast';
 import { defaultFinds } from '../ui/dock';
 import type { FindsService } from './service';
 import { refreshFinds } from './sync';
+import { bearingDeg, compassPoint, distanceM, formatDistance } from '../field/geo';
+import { resizePhoto, type Resized } from '../field/photo';
 import { FIND_STATUSES, STATUS_LABEL, findNumber, notebookError, type Find, type FindStatus, type SnapshotWithUrl } from './types';
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -25,7 +27,38 @@ function openImage(s: SnapshotWithUrl, label: string): void {
 }
 
 /** One saved find: history, judgement, notes and snapshots. */
-export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: FindsService = defaultFinds()): void {
+export interface FindSheetDeps { resize?: (file: File) => Promise<Resized | null> }
+
+/** Straight-line distance and direction from the phone to a find, when location is on. */
+function directionRow(f: Find): { node: HTMLElement; update: (s: AppState) => void } {
+  const arrow = el('span', { className: 'dir-arrow', attrs: { 'aria-hidden': 'true' } }, icon('arrowUp'));
+  const text = el('span', { className: 'mono' });
+  const note = el('span', { className: 'hint' });
+  const node = el('div', { className: 'direction' }, arrow, el('span', { className: 'dir-text' }, text, note));
+  let key = '';
+  const update = (s: AppState) => {
+    const fix = s.gps.on ? s.gps.fix : null;
+    const k = fix ? `${fix.lat},${fix.lng},${fix.accuracy},${s.gps.heading},${s.units}` : `off:${s.gps.status}`;
+    if (k === key) return;
+    key = k;
+    node.classList.toggle('off', !fix);
+    if (!fix) {
+      text.textContent = '';
+      note.textContent = s.gps.on ? 'Finding your position…' : 'Turn on My location to see distance and direction.';
+      return;
+    }
+    const b = bearingDeg(fix, f);
+    text.textContent = `${formatDistance(distanceM(fix, f), s.units)} ${compassPoint(b)} · ${Math.round(b)}°`;
+    note.textContent = `Straight line, not a route · GPS ±${formatDistance(fix.accuracy, s.units)}`;
+    // Point the arrow relative to where the phone faces; with no compass it points relative to north.
+    arrow.style.transform = `rotate(${Math.round(b - (s.gps.heading ?? 0))}deg)`;
+    arrow.classList.toggle('north-up', s.gps.heading === null);
+  };
+  return { node, update };
+}
+
+export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: FindsService = defaultFinds(), deps: FindSheetDeps = {}): void {
+  const resize = deps.resize ?? resizePhoto;
   mountSheet(root, store, 'find', (body, onClose) => {
     const f = store.get().finds.find((x) => x.id === store.get().findId);
     if (!f) {
@@ -67,6 +100,28 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
     window.addEventListener('klidar:snapshot-saved', onSaved);
     onClose(() => window.removeEventListener('klidar:snapshot-saved', onSaved));
 
+    // Phone photos join the same private strip as map snapshots.
+    const file = el('input', { className: 'sr-only', attrs: { type: 'file', accept: 'image/*', capture: 'environment', 'aria-label': 'Choose a photo' } }) as HTMLInputElement;
+    const photo = tapTarget(el('button', { className: 'outline cap', text: 'Add photo' })) as HTMLButtonElement;
+    photo.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const picked = file.files?.[0];
+      file.value = '';
+      if (!picked) return;
+      photo.disabled = true;
+      photo.textContent = 'Saving…';
+      const r = await resize(picked);
+      const saved = r ? await svc.addSnapshot(f.id, r.blob, { view: 'photo', width: r.width, height: r.height }) : null;
+      photo.disabled = false;
+      photo.textContent = 'Add photo';
+      if (!r) { showToast('Could not read that photo.'); return; }
+      if (saved && !('data' in saved)) { showToast(notebookError(saved.error, 'Could not save the photo. Try again.')); return; }
+      showToast('Photo saved to this find');
+      loadSnaps();
+    });
+    const dir = directionRow(f);
+    dir.update(store.get());
+
     const snap = tapTarget(el('button', { className: 'accent cap', text: 'Snapshot' }));
     snap.addEventListener('click', () => window.dispatchEvent(new CustomEvent('klidar:snapshot', { detail: f.id })));
     const fly = tapTarget(el('button', { className: 'outline cap', text: 'Fly to' }));
@@ -90,16 +145,18 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
       el('div', { className: 'sheet-title' }, el('h2', { text: num }), el('span', { className: 'mono cand-score', text: String(f.score) })),
       f.last_scan_missing ? el('p', { className: 'cap find-missing', text: 'Not found in latest scan' }) : '',
       history,
+      dir.node,
       el('p', { className: 'mono hint', text: `${Math.round(f.diameter_m ?? 0)} m across · rise ${(f.height_m ?? 0).toFixed(1)} m · ${f.lat.toFixed(5)}, ${f.lng.toFixed(5)}` }),
       el('p', { className: 'hint', text: f.alt && f.alt !== 'Unknown' ? `Could also be: ${f.alt}.` : 'No common look-alike found.' }),
       f.evidence?.length ? el('p', { className: 'mono hint', text: f.evidence.join(' · ') }) : '',
       el('div', { className: 'cap sec', text: 'Status' }), status.node,
       el('div', { className: 'cap sec', text: 'Your confidence' }), conf.node,
       notes,
-      el('div', { className: 'cap sec', text: 'Snapshots' }), strip,
-      el('div', { className: 'acct-row' }, snap, fly, del),
+      el('div', { className: 'cap sec', text: 'Snapshots and photos' }), strip,
+      el('div', { className: 'find-acts' }, snap, photo, fly, del),
+      file,
       confirmRow,
     );
-    return () => {};
+    return dir.update;
   });
 }
