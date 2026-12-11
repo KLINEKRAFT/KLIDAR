@@ -9,6 +9,8 @@ import { showToast } from './toast';
 function viewLabel(s: AppState): string {
   if (s.view === 'relief') return `Relief ${s.reliefScale}m`;
   if (s.view === 'sky') return 'Sky view';
+  if (s.view === 'open') return 'Openness';
+  if (s.view === 'contours') return 'Contours 0.25m';
   return s.view === 'slope' ? 'Slope' : 'Hillshade';
 }
 

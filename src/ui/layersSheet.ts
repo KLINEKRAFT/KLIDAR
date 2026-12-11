@@ -38,15 +38,25 @@ const TERRITORY_TEXT: Partial<Record<TerritoryState['status'], string>> = {
 
 export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): void {
   mountSheet(root, store, 'layers', body => {
+    // Two rows of three so the labels fit a phone; only one view is pressed across both.
     const view = segment<TerrainView>(
       [
         { label: 'Hillshade', value: 'hillshade' },
         { label: 'Relief', value: 'relief' },
         { label: 'Slope', value: 'slope' },
-        { label: 'Sky view', value: 'sky' },
       ],
       v => store.set({ view: v }),
     );
+    const view2 = segment<TerrainView>(
+      [
+        { label: 'Sky view', value: 'sky' },
+        { label: 'Openness', value: 'open' },
+        { label: 'Contours', value: 'contours' },
+      ],
+      v => store.set({ view: v }),
+    );
+    view.node.classList.add('view-seg');
+    view2.node.classList.add('view-seg');
     const scale = segment<ReliefScale>(
       [{ label: '5 m', value: 5 }, { label: '15 m', value: 15 }, { label: '36 m', value: 36 }],
       v => store.set({ reliefScale: v }),
@@ -81,9 +91,10 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
 
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Layers' }), el('span', { className: 'cap', text: '3DEP · best available' })),
-      el('div', { className: 'cap sec', text: 'Terrain view' }), view.node,
+      el('div', { className: 'cap sec', text: 'Terrain view' }), view.node, view2.node,
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Scale' }), scale.node),
-      el('p', { className: 'hint', text: 'Relief, sky view and a custom sun or exaggeration are computed on the phone from 1 m lidar for the centre 2 km of the map.' }),
+      el('p', { className: 'hint', text: 'Relief, sky view, openness, contours and a custom sun or exaggeration are computed on the phone from 1 m lidar for the centre 2 km of the map.' }),
+      el('p', { className: 'hint', text: 'Openness lights rounded rises and darkens ditches whatever the sun direction. Contours draws a line every 0.25 m, brighter on whole metres: a low mound shows as a small closed ring. Either can also be a natural knoll, spoil or a modern pad, so treat every ring as a possibility only.' }),
       status,
       sun.node, ve.node,
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Known sites' }), known.node),
@@ -98,6 +109,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
 
     return s => {
       view.set(s.view);
+      view2.set(s.view);
       for (const k of Object.keys(rows) as ContextLayer[]) rows[k].seg.set(s.context[k] ? 'show' : 'hide');
       rows.water.src.textContent = `${CONTEXT_SOURCES.water} · current`;
       rows.topo.src.textContent = `${CONTEXT_SOURCES.topo} · newest on or before ${s.topoYear}`;

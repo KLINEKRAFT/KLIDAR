@@ -103,7 +103,7 @@ export function mountOfflineSheet(root: HTMLElement, store: Store<AppState>, dep
     renderList();
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Offline areas' })),
-      el('p', { className: 'hint', text: 'Save the base Hillshade for the map view so the map still shows without signal. Slope, the relief and sky view overlays, scans and 3D need a connection. Saved areas and your notebook copy stay on this phone.' }),
+      el('p', { className: 'hint', text: 'Save the base Hillshade for the map view so the map still shows without signal. Slope, the relief, sky view, openness and contour overlays, scans and 3D need a connection. Saved areas and your notebook copy stay on this phone.' }),
       el('div', { className: 'cap sec', text: 'This view' }),
       name, estimate,
       el('div', { className: 'acct-row' }, save),

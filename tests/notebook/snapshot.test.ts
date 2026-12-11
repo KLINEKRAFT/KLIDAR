@@ -10,6 +10,8 @@ test('stamp lines name the find, place, view and date', () => {
   expect(stampLines(f, 'RELIEF 15 M', new Date('2026-12-11T16:00:00Z'))).toEqual(['N-07 · 82', '35.31402 N  94.56460 W', 'RELIEF 15 M · 2026-12-11']);
   expect(viewLabel({ view: 'relief', reliefScale: 36 })).toBe('RELIEF 36 M');
   expect(viewLabel({ view: 'slope', reliefScale: 15 })).toBe('SLOPE');
+  expect(viewLabel({ view: 'open', reliefScale: 15 })).toBe('OPENNESS');
+  expect(viewLabel({ view: 'contours', reliefScale: 15 })).toBe('CONTOURS 0.25 M');
 });
 
 function fakeCanvas() {
