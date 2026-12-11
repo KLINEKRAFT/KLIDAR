@@ -1,0 +1,83 @@
+import { mountLayersSheet, compassPoint } from '../../src/ui/layersSheet';
+import { mountSettings } from '../../src/ui/settings';
+import { createStore, initialState, type AppState } from '../../src/state/store';
+
+const open = (sheet: AppState['sheet']) => {
+  const store = createStore({ ...initialState(), sheet });
+  const root = document.createElement('div');
+  mountLayersSheet(root, store);
+  mountSettings(root, store);
+  return { store, root };
+};
+const click = (root: HTMLElement, label: string) => {
+  const b = [...root.querySelectorAll<HTMLButtonElement>('button')].find(x => x.textContent?.trim() === label);
+  if (!b) throw new Error(`no button ${label}`);
+  b.click();
+};
+
+test('scale segment updates store and pressed state', () => {
+  const s = open('layers');
+  click(s.root, '36 m');
+  expect(s.store.get().reliefScale).toBe(36);
+  const pressed = [...s.root.querySelectorAll('button[aria-pressed="true"]')].map(b => b.textContent);
+  expect(pressed).toContain('36 m');
+});
+
+test('terrain view segment switches view; sky view is disabled', () => {
+  const s = open('layers');
+  click(s.root, 'Slope');
+  expect(s.store.get().view).toBe('slope');
+  const sky = [...s.root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Sky view')!;
+  expect(sky.disabled).toBe(true);
+});
+
+test.each([[0, 'N'], [45, 'NE'], [180, 'S'], [315, 'NW'], [337, 'NW'], [338, 'N']])('compass point for %i is %s', (deg, p) => {
+  expect(compassPoint(deg)).toBe(p);
+});
+
+test('sun and exaggeration labels follow the store', () => {
+  const s = open('layers');
+  s.store.set({ sunAzimuth: 45, exaggeration: 5 });
+  expect(s.root.textContent).toContain('45° NE');
+  expect(s.root.textContent).toContain('5×');
+});
+
+test('sun slider writes a whole-degree azimuth', () => {
+  const s = open('layers');
+  const slider = s.root.querySelector<HTMLInputElement>('input[aria-label="Sun angle"]')!;
+  slider.value = '120';
+  slider.dispatchEvent(new Event('input'));
+  expect(s.store.get().sunAzimuth).toBe(120);
+});
+
+test('context layers are listed as coming soon', () => {
+  const s = open('layers');
+  ['Water', 'Historic topo', 'Aerial photos', 'Soils'].forEach(t => expect(s.root.textContent).toContain(t));
+  expect(s.root.textContent).toContain('3DEP · best available');
+});
+
+test('tapping the backdrop closes the sheet', () => {
+  const s = open('layers');
+  s.root.querySelector<HTMLElement>('.backdrop')!.click();
+  expect(s.store.get().sheet).toBe('none');
+});
+
+test('choosing Basalt applies theme and stores it', () => {
+  const s = open('settings');
+  click(s.root, 'Basalt');
+  expect(s.store.get().theme).toBe('basalt');
+  expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#B7A9FF');
+  expect(localStorage.getItem('klidar.theme')).toBe('basalt');
+});
+
+test('settings shows units and version', () => {
+  const s = open('settings');
+  click(s.root, 'Meters');
+  expect(s.store.get().units).toBe('m');
+  expect(s.root.textContent).toContain('KLIDAR v0.1');
+});
+
+test('sheet closed renders nothing', () => {
+  const s = open('none');
+  expect(s.root.textContent).toBe('');
+});

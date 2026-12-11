@@ -7,6 +7,8 @@ import { mountRail } from './ui/rail';
 import { mountSearchBar } from './ui/searchBar';
 import { mountDock } from './ui/dock';
 import { mountToast } from './ui/toast';
+import { mountLayersSheet } from './ui/layersSheet';
+import { mountSettings } from './ui/settings';
 import { SAMPLE_CANDIDATES } from './data/sampleCandidates';
 
 const store = createStore({ ...initialState(), theme: savedTheme(), candidates: SAMPLE_CANDIDATES });
@@ -26,5 +28,9 @@ mountDock(dockRoot, store);
 const toastRoot = document.createElement('div');
 ui.append(toastRoot);
 mountToast(toastRoot);
+const sheetRoot = document.createElement('div');
+ui.append(sheetRoot);
+mountLayersSheet(sheetRoot, store);
+mountSettings(sheetRoot, store);
 window.addEventListener('klidar:north', () => map.easeTo({ bearing: 0, pitch: 0 }));
 mountStatus(statusRoot, store);
