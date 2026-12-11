@@ -3,6 +3,8 @@ import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { frame } from './aug';
 import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
+import { FIELD_NOTICE_KEY, startGps, stopGps } from '../field/gps';
+import { showToast } from './toast';
 
 function viewLabel(s: AppState): string {
   if (s.view === 'relief') return `Relief ${s.reliefScale}m`;
@@ -35,17 +37,34 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   const topo = toggle('topo', 'Historic topo');
   const chips = el('div', { className: 'chips', style: { top: `calc(var(--safe-top) + ${CHIPS_TOP}px)` } }, activeBtn, water.b, topo.b);
 
+  // My location: the field notice first, then a plain on/off toggle.
+  const locate = btn('My location', 'locate', () => {
+    if (store.get().gps.on) { stopGps(store); return; }
+    if (!localStorage.getItem(FIELD_NOTICE_KEY)) { store.set({ sheet: 'field' }); return; }
+    void startGps(store);
+  });
+  locate.setAttribute('aria-pressed', 'false');
+  let lastStatus = store.get().gps.status;
+
   const rail = el(
     'div',
     { className: 'rail', style: { top: `calc(var(--safe-top) + ${RAIL_TOP}px)`, gap: `${RAIL_GAP}px` } },
     btn('Layers', 'layers', () => store.set({ sheet: 'layers' })),
     btn('Compass', 'compass', () => window.dispatchEvent(new CustomEvent('klidar:north'))),
+    locate,
     btn('Sites', 'book', () => store.set({ page: { name: 'sites' } })),
     btn('3D view', 'box', () => { const c = store.get().center; store.set({ page: { name: 'points', lat: c.lat, lng: c.lng, label: 'Map centre' } }); }),
   );
 
   root.append(menu, chips, rail);
   const render = (s: AppState) => {
+    locate.setAttribute('aria-pressed', String(s.gps.on));
+    locate.classList.toggle('on', s.gps.on);
+    if (s.gps.status !== lastStatus) {
+      if (s.gps.status === 'denied') showToast('Location is blocked in Safari settings');
+      if (s.gps.status === 'unavailable') showToast('No GPS fix yet. Try open sky.');
+      lastStatus = s.gps.status;
+    }
     active.textContent = viewLabel(s);
     water.chip.textContent = 'Water';
     topo.chip.textContent = `Topo ${s.topoYear}`;

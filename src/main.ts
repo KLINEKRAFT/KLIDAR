@@ -46,6 +46,11 @@ import { mountTerritoryLayer } from './map/territoryLayer';
 import { requestRender } from './scan/client';
 import { mountHuntsPage } from './hunt/huntsPage';
 import { mountHuntDraw } from './hunt/drawArea';
+import { mountGps } from './field/gps';
+import { mountFieldSheet } from './field/fieldSheet';
+import { mountPositionLayer } from './field/positionLayer';
+import { mountOfflineSheet } from './offline/offlineSheet';
+import { registerServiceWorker } from './offline/register';
 
 const prefs = loadPrefs();
 const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity });
@@ -104,6 +109,17 @@ mountComputedLayer(map, store, (b, p) => requestRender(b, p));
 mountContextLayers(map, store);
 mountTerritoryLayer(map, store);
 mountLawsSheet(sheetRoot, store);
+// Field mode: location (memory only), the first-use notice and offline areas.
+mountGps(store);
+mountFieldSheet(sheetRoot, store);
+mountPositionLayer(map, store, maplibregl.Marker);
+mountOfflineSheet(sheetRoot, store, {
+  getView: () => {
+    const b = map.getBounds();
+    return { bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], zoom: map.getZoom() };
+  },
+});
+registerServiceWorker();
 const noCovRoot = document.createElement('div');
 ui.append(noCovRoot);
 mountNoCoverage(noCovRoot, store);

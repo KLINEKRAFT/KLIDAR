@@ -40,7 +40,7 @@ export interface AppState {
   exaggeration: number;
   /** Computed terrain view over the 1 m window: 'idle', 'loading', 'ready' or an error code. */
   computeStatus: string;
-  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws';
+  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'field' | 'offline';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
   terrainStatus: 'ok' | 'loading' | 'unavailable' | 'no-coverage';
@@ -85,6 +85,16 @@ export interface AppState {
   huntId: string | null;
   /** Outline of the hunt whose queue is being reviewed on the map. */
   huntArea: [number, number][] | null;
+  /** Field mode: the phone's position and compass, kept in memory only, never saved or sent. */
+  gps: GpsState;
+}
+
+export interface GpsState {
+  on: boolean;
+  status: 'off' | 'locating' | 'ok' | 'denied' | 'unavailable';
+  fix: { lat: number; lng: number; accuracy: number } | null;
+  /** Compass heading, degrees clockwise from north, when the phone gives one. */
+  heading: number | null;
 }
 
 export interface TerritoryState {
@@ -158,5 +168,6 @@ export function initialState(): AppState {
     huntDraw: null,
     huntId: null,
     huntArea: null,
+    gps: { on: false, status: 'off', fix: null, heading: null },
   };
 }

@@ -357,3 +357,32 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .hunt-drawing .scan-btn, .hunt-drawing .dock { visibility: hidden; }
 .hunt-head { justify-content: space-between; align-items: center; }
 .hunt-head > button { padding: 0 16px; }
+
+/* M9 field mode */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rail .btn.on { color: var(--accent); --aug-border-bg: var(--accent); }
+.gps-mark { position: relative; width: 64px; height: 64px; pointer-events: none; }
+.gps-dot { position: absolute; left: 25px; top: 25px; width: 14px; height: 14px; background: var(--accent); transform: rotate(45deg); box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--accent); }
+.gps-cone { position: absolute; left: 0; top: 0; width: 64px; height: 64px; transform: rotate(var(--heading, 0deg));
+  background: conic-gradient(from -25deg at 50% 50%, color-mix(in srgb, var(--accent) 70%, transparent) 0 50deg, transparent 50deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 0 8px, #000 9px 31px, transparent 32px); mask: radial-gradient(circle at 50% 50%, transparent 0 8px, #000 9px 31px, transparent 32px); }
+.find-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.gps-mark.no-heading .gps-cone { display: none; }
+.direction { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 10px 12px; box-shadow: inset 0 0 0 1px var(--line); clip-path: var(--ch); }
+.direction.off .dir-arrow { display: none; }
+.dir-arrow { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); transition: transform 0.25s ease-out; }
+.dir-arrow .ico { width: 28px; height: 28px; }
+.dir-arrow.north-up { color: var(--text); }
+.dir-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dir-text .mono { font-size: 16px; }
+.dir-text .mono:empty { display: none; }
+.area-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.area-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; box-shadow: inset 0 0 0 1px var(--line); clip-path: var(--ch); }
+.area-row .acct-acts { justify-content: flex-end; }
+.area-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.area-info > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.area-row .acct-acts button { padding: 0 16px; white-space: nowrap; }
+.acct-row > button { padding: 0 14px; white-space: nowrap; }
+.find-acts > button { white-space: nowrap; }
+.area-progress:empty { display: none; }
+.area-progress button { padding: 0 16px; }

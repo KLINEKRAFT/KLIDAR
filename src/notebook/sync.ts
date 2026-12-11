@@ -2,13 +2,30 @@ import type { AppState, Candidate, Store } from '../state/store';
 import { ENGINE_VERSION } from '../scan/pipeline';
 import type { FindsService } from './service';
 import { matchScan } from './match';
-import { findNumber } from './types';
+import { findNumber, type Find } from './types';
 import type { UtmWindow } from '../elevation/window';
 
+/** The last notebook seen, kept on this phone (never sent anywhere) so finds show without signal. */
+export const FINDS_COPY_KEY = 'klidar.findsCopy';
+
+const readCopy = (): Find[] => {
+  try { const v = JSON.parse(localStorage.getItem(FINDS_COPY_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+};
+
 export async function refreshFinds(store: Store<AppState>, svc: FindsService): Promise<void> {
-  if (!store.get().account) { store.set({ finds: [] }); return; }
+  if (!store.get().account) {
+    try { localStorage.removeItem(FINDS_COPY_KEY); } catch { /* storage blocked */ }
+    store.set({ finds: [] });
+    return;
+  }
   const r = await svc.list();
-  if ('data' in r) store.set({ finds: r.data });
+  if ('data' in r) {
+    store.set({ finds: r.data });
+    try { localStorage.setItem(FINDS_COPY_KEY, JSON.stringify(r.data)); } catch { /* full or blocked: the copy is a convenience */ }
+  } else if (!store.get().finds.length) {
+    const copy = readCopy();
+    if (copy.length) store.set({ finds: copy });
+  }
 }
 
 /**
