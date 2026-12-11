@@ -2,6 +2,7 @@
 import { findTiles as usgsTiles, type TileRef } from '../elevation/tiles.js';
 import { assertCoverage, readWindow as readCog, windowBounds, windowForView, type UtmWindow } from '../elevation/read.js';
 import { fetchFlowlines } from '../scan/nhd.js';
+import { fetchWells, type Well } from '../scan/wells.js';
 import { runPipeline } from '../scan/pipeline.js';
 import { toCandidates } from '../scan/candidates.js';
 import type { Grid } from '../scan/grid.js';
@@ -10,6 +11,8 @@ import { inCore, type HuntTile } from './tiles.js';
 
 /** The stream service can take half a minute; without it the scan falls back on its own drainage model. */
 export const NHD_TIMEOUT_MS = 12000;
+/** The state well records; without them the scan still judges pads by shape. */
+export const WELLS_TIMEOUT_MS = 8000;
 
 /** A candidate as the worker submits it (the hunt_candidates columns). */
 export interface HuntCandidateRow {
@@ -28,12 +31,14 @@ export interface TileDeps {
   findTiles(b: [number, number, number, number]): Promise<TileRef[]>;
   readWindow(tiles: TileRef[], win: UtmWindow): Promise<Grid>;
   flowlines(b: [number, number, number, number]): Promise<[number, number][][]>;
+  wells?(b: [number, number, number, number]): Promise<Well[]>;
 }
 
 export const defaultTileDeps: TileDeps = {
   findTiles: (b) => usgsTiles(b),
   readWindow: (t, w) => readCog(t, w),
   flowlines: (b) => fetchFlowlines(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) })),
+  wells: (b) => fetchWells(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(WELLS_TIMEOUT_MS) })),
 };
 
 export type TileResult = { candidates: HuntCandidateRow[]; sources: string[] } | { error: string };
@@ -44,10 +49,12 @@ export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: 
     const win = windowForView(tile.bbox);
     const box = windowBounds(win);
     const tiles = await deps.findTiles(box);
-    const [grid, streams] = await Promise.all([deps.readWindow(tiles, win), deps.flowlines(box).catch(() => [])]);
+    const [grid, streams, wells] = await Promise.all([
+      deps.readWindow(tiles, win), deps.flowlines(box).catch(() => []), deps.wells?.(box).catch(() => []) ?? Promise.resolve([]),
+    ]);
     assertCoverage(grid);
     // Known sites are matched on the phone when the queue is shown, so none are sent here.
-    const found = toCandidates(runPipeline(grid, { minScore, streams }), win.zone);
+    const found = toCandidates(runPipeline(grid, { minScore, streams, wells }), win.zone);
     const candidates = found.filter((c) => inCore(c.lng, c.lat, tile.core)).map((c) => ({
       lat: c.lat, lng: c.lng, outline: c.outline, score: c.score, height_m: c.riseM, diameter_m: c.diameterM,
       evidence: c.evidence, alt: c.alt, components: c.components,

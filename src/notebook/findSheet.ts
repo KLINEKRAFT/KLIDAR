@@ -1,4 +1,5 @@
 import type { AppState, Store } from '../state/store';
+import { lineAround } from '../profile/profileTool';
 import { el, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { mountSheet, segment } from '../ui/sheet';
@@ -126,6 +127,11 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
     snap.addEventListener('click', () => window.dispatchEvent(new CustomEvent('klidar:snapshot', { detail: f.id })));
     const fly = tapTarget(el('button', { className: 'outline cap', text: 'Fly to' }));
     fly.addEventListener('click', () => { window.dispatchEvent(new CustomEvent('klidar:flyto', { detail: { lng: f.lng, lat: f.lat, zoom: 17 } })); store.set({ sheet: 'none', page: { name: 'map' } }); });
+    const prof = tapTarget(el('button', { className: 'outline cap', text: 'Profile' }));
+    prof.addEventListener('click', () => {
+      const [a, b] = lineAround(f.lat, f.lng, f.diameter_m ?? 20);
+      store.set({ profile: { a, b }, sheet: 'profile', page: { name: 'map' } });
+    });
     const confirmRow = el('div', { className: 'acct-row' });
     const del = tapTarget(el('button', { className: 'outline cap', text: 'Delete' }));
     del.addEventListener('click', () => {
@@ -153,7 +159,7 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
       el('div', { className: 'cap sec', text: 'Your confidence' }), conf.node,
       notes,
       el('div', { className: 'cap sec', text: 'Snapshots and photos' }), strip,
-      el('div', { className: 'find-acts' }, snap, photo, fly, del),
+      el('div', { className: 'find-acts' }, snap, photo, fly, prof, del),
       file,
       confirmRow,
     );

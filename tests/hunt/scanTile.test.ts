@@ -41,3 +41,19 @@ test('no lidar is a finished tile with no candidates, other failures are errors'
 test('the stream lookup is time-limited so one slow service cannot stall a hunt', () => {
   expect(NHD_TIMEOUT_MS).toBeLessThanOrEqual(15000);
 });
+
+test('a mapped well on the rise marks it as a likely pad; a failed well lookup changes nothing', async () => {
+  const readWindow = vi.fn(async (_t: unknown, win: UtmWindow) => patch(win));
+  const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
+  const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], wells: async () => { throw new Error('down'); } });
+  if (!('candidates' in base)) throw new Error('expected candidates');
+  const c = base.candidates[0];
+  const withWell = await scanTile(tile, 0, {
+    findTiles, readWindow, flowlines: async () => [],
+    wells: async () => [{ lng: c.lng, lat: c.lat, label: 'Oil well, active', name: 'TEST #1' }],
+  });
+  if (!('candidates' in withWell)) throw new Error('expected candidates');
+  const d = withWell.candidates.find((x) => Math.abs(x.lng - c.lng) < 1e-5)!;
+  expect(d.score).toBeLessThan(c.score);
+  expect(d.evidence.join(' ')).toMatch(/State well record/);
+});

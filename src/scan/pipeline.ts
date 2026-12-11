@@ -5,6 +5,7 @@ import { domeMatch } from './template.js';
 import { flowAccumulation, penalties } from './context.js';
 import { burnStreams, linesToUtm } from './nhd.js';
 import { scoreBlob, type ScoreComponents } from './score.js';
+import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -36,10 +37,14 @@ export interface PipelineOptions {
   minScore?: number;
   /** NHD flowlines (lng/lat) burned in as channels beside the D8 flow. */
   streams?: [number, number][][];
+  /** State well records (lng/lat), for the well pad check. */
+  wells?: Well[];
+  /** The same, already in the grid's UTM zone. */
+  wellsUtm?: WellUtm[];
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.3.0';
+export const ENGINE_VERSION = '0.4.0';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -58,6 +63,7 @@ const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'Abort
 /** Run the whole scan on one elevation grid. */
 export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandidate[] {
   const { signal, onStep = () => {}, known = [], onGrid, minScore = MIN_SCORE, streams = [] } = opts;
+  const wells = [...(opts.wellsUtm ?? []), ...wellsToUtm(opts.wells ?? [], input.zone)];
   const check = () => { if (signal?.aborted) throw abortError(); };
   check();
 
@@ -95,7 +101,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
     const ci = row * g.w + col;
     const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow));
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });

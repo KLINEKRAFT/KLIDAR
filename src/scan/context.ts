@@ -2,8 +2,15 @@ import type { Grid } from './grid.js';
 import type { Blob } from './blobs.js';
 import { Heap } from './relief.js';
 
-export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw';
-export interface Penalty { kind: PenaltyKind; weight: number }
+import type { WellUtm } from './wells.js';
+
+export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well';
+/** note: a line for the candidate's evidence, such as the well record found. */
+export interface Penalty { kind: PenaltyKind; weight: number; note?: string }
+
+/** A state well record within this far of a rise's edge marks it as a likely well pad. */
+export const WELL_REACH_M = 30;
+export const WELL_WEIGHT = 0.5;
 
 /** Upslope area (m2) at or above which a cell counts as a channel. */
 export const CHANNEL_M2 = 20000;
@@ -62,8 +69,19 @@ export function flowAccumulation(g: Grid): Float32Array {
 }
 
 /** Context checks for the common things that look like mounds but are not. */
-export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array): Penalty[] {
+export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = []): Penalty[] {
   const out: Penalty[] = [];
+
+  // Oil or gas well pad: a state well record on or right beside the rise.
+  let nearest: WellUtm | null = null, nearestD = Infinity;
+  for (const w of wells) {
+    const d = Math.hypot(w.x - b.cx, w.y - b.cy);
+    if (d < nearestD) { nearest = w; nearestD = d; }
+  }
+  if (nearest && nearestD <= b.diameterM / 2 + WELL_REACH_M) {
+    const who = nearest.name ? ` (${nearest.name})` : '';
+    out.push({ kind: 'mapped-well', weight: WELL_WEIGHT, note: `State well record ${Math.round(nearestD)} m away: ${nearest.label}${who}` });
+  }
   const { w, h, cell } = g;
   const mx = (b.cx - g.x0) / cell - 0.5, my = (g.y0 - b.cy) / cell - 0.5;
   const rEdge = b.lengthM / 2 / cell;

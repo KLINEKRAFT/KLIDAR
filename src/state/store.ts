@@ -40,7 +40,7 @@ export interface AppState {
   exaggeration: number;
   /** Computed terrain view over the 1 m window: 'idle', 'loading', 'ready' or an error code. */
   computeStatus: string;
-  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'field' | 'offline';
+  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'field' | 'offline' | 'profile';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
   terrainStatus: 'ok' | 'loading' | 'unavailable' | 'no-coverage';
@@ -79,6 +79,10 @@ export interface AppState {
   aerialYear: number | null;
   /** Native Land territories at the map centre, looked up only while on and never stored. */
   territories: TerritoryState;
+  /** The elevation profile line ([lng, lat] ends) being drawn or shown, or null when the tool is off. */
+  profile: ProfileLine | null;
+  /** State oil and gas well records drawn on the map, looked up for the view only while on. */
+  wells: WellsState;
   /** Outline being drawn for a new hunt ([lng, lat] taps), or null when not drawing. */
   huntDraw: { points: [number, number][] } | null;
   /** The hunt open on the hunts page. */
@@ -101,6 +105,15 @@ export interface TerritoryState {
   on: boolean;
   status: 'idle' | 'loading' | 'ready' | 'no-key' | 'unavailable' | 'offline';
   names: string[];
+}
+
+export interface ProfileLine { a: [number, number] | null; b: [number, number] | null }
+
+export interface WellsState {
+  on: boolean;
+  /** zoom: zoomed out too far to ask; outside: the view is outside Oklahoma. */
+  status: 'idle' | 'zoom' | 'outside' | 'loading' | 'ready';
+  count: number;
 }
 
 export type ContextLayer = 'water' | 'topo' | 'aerial' | 'soils';
@@ -144,6 +157,8 @@ export function initialState(): AppState {
     topoYear: 1940,
     aerialYear: null,
     territories: { on: false, status: 'idle', names: [] },
+    wells: { on: false, status: 'idle', count: 0 },
+    profile: null,
     sheet: 'none',
     dock: { expanded: false, index: 0 },
     candidates: [],

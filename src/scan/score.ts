@@ -16,6 +16,7 @@ const ALT: Record<PenaltyKind, string> = {
   'flat-pad': 'House or well pad',
   'linear-ridge': 'Terrace or berm',
   'tree-throw': 'Tree throw',
+  'mapped-well': 'Oil or gas well pad',
 };
 
 /** 1 inside the 0.5 to 4 m target, fading outside it. */
@@ -46,6 +47,7 @@ export function scoreBlob(b: Blob, persistence: number, match: number, pens: Pen
     `Roundness ${Math.round(b.circularity * 100)}%`,
   ];
   if (b.ditch > 0.15) evidence.push(`Possible ring ditch ${b.ditch.toFixed(1)} m`);
+  for (const p of pens) if (p.note) evidence.push(p.note);
   const top = [...pens].sort((a, c) => c.weight - a.weight)[0];
   const components: ScoreComponents = {
     persistence: Math.min(3, persistence) / 3,

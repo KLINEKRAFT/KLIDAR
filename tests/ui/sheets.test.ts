@@ -132,3 +132,17 @@ test('Layers shows territories with Native Land credit, the disclaimer and the n
   s.store.set({ territories: { on: true, status: 'no-key', names: [] } });
   expect(s.root.querySelector('.territory-names')!.textContent).toMatch(/key/i);
 });
+
+test('oil and gas wells can be shown from Layers, with the view status', () => {
+  const { store, root } = open('layers');
+  const row = [...root.querySelectorAll('.ctx-row')].find((r) => r.textContent?.includes('Oil and gas wells')) as HTMLElement;
+  expect(row.textContent).toContain('Oklahoma Corporation Commission');
+  [...row.querySelectorAll('button')].find((b) => b.textContent === 'Show')!.click();
+  expect(store.get().wells.on).toBe(true);
+  store.set({ wells: { on: true, status: 'zoom', count: 0 } });
+  expect(row.textContent).toContain('Zoom in closer');
+  store.set({ wells: { on: true, status: 'ready', count: 1234 } });
+  expect(row.textContent).toContain('1,234 in view');
+  store.set({ wells: { on: true, status: 'outside', count: 0 } });
+  expect(row.textContent).toContain('Oklahoma only');
+});
