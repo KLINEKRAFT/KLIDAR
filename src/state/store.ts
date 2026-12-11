@@ -1,5 +1,6 @@
 import type { ThemeId } from '../theme/themes';
 import type { KnownSite } from '../data/knownSites';
+import type { Find } from '../notebook/types';
 
 export type TerrainView = 'hillshade' | 'relief' | 'slope';
 export type ReliefScale = 5 | 15 | 36;
@@ -21,6 +22,9 @@ export interface Candidate {
   evidence: string[];
   /** True when the candidate sits on one of the known sites. */
   recorded: boolean;
+  /** Set when this candidate is one of Colin's saved finds. */
+  findId?: string;
+  findNumber?: string;
 }
 
 export interface AppState {
@@ -29,7 +33,7 @@ export interface AppState {
   reliefScale: ReliefScale;
   sunAzimuth: number;
   exaggeration: number;
-  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy';
+  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
   terrainStatus: 'ok' | 'loading' | 'unavailable' | 'no-coverage';
@@ -45,9 +49,14 @@ export interface AppState {
   page: Page;
   /** Show the generalized public reference sites on the map. */
   showPublic: boolean;
+  /** Saved finds (the notebook). */
+  finds: Find[];
+  showFinds: boolean;
+  /** The find open in the find sheet. */
+  findId: string | null;
 }
 
-export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string };
+export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' };
 
 export type SiteDraft = Partial<KnownSite> & { lat: number; lng: number };
 
@@ -92,5 +101,8 @@ export function initialState(): AppState {
     siteDraft: null,
     page: { name: 'map' },
     showPublic: true,
+    finds: [],
+    showFinds: true,
+    findId: null,
   };
 }

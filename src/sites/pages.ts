@@ -27,7 +27,7 @@ export function mountSitesPages(root: HTMLElement, store: Store<AppState>, load:
   const query: SiteQuery = {};
   const paint = (reg: Registry, key: string) => {
     const p = store.get().page;
-    if (JSON.stringify(p) !== key || p.name === 'map') return;
+    if (JSON.stringify(p) !== key || (p.name !== 'sites' && p.name !== 'site')) return;
     const page = p.name === 'sites' ? directory(reg, store, query) : profile(reg, store, p.slug);
     host.replaceChildren(page);
     page.scrollTop = 0;
@@ -38,7 +38,7 @@ export function mountSitesPages(root: HTMLElement, store: Store<AppState>, load:
     if (key === lastKey) return;
     lastKey = key;
     document.body.classList.toggle('page-open', s.page.name !== 'map');
-    if (s.page.name === 'map') { host.replaceChildren(); return; }
+    if (s.page.name !== 'sites' && s.page.name !== 'site') { host.replaceChildren(); return; }
     const r = load();
     if (r instanceof Promise) {
       host.replaceChildren(el('div', { className: 'page' }, el('p', { className: 'hint page-loading', text: 'Loading sites' })));

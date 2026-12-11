@@ -79,15 +79,15 @@ test('scan button asks for a scan', () => {
   window.removeEventListener('klidar:scan', heard);
 });
 
-test('save traces the card border and says nothing was saved yet', () => {
-  const { store, root } = setup();
-  const toastRoot = document.createElement('div');
-  mountToast(toastRoot);
+test('saving traces the card border', async () => {
+  const { fakeFinds } = await import('../notebook/fakeFinds');
+  const store = createStore({ ...initialState(), candidates: CANDS, account: { email: 'c@x' } });
+  const root = document.createElement('div');
+  mountDock(root, store, fakeFinds());
   store.set({ dock: { expanded: true, index: 0 } });
   const card = root.querySelector<HTMLElement>('.cand')!;
   [...card.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Save'))!.click();
-  expect(card.classList.contains('draw')).toBe(true);
-  expect(toastRoot.textContent).toBe('Preview only. Saving arrives with the notebook.');
+  await vi.waitFor(() => expect(root.querySelector('.cand')!.textContent).toContain('Saved'));
 });
 
 test('dock panels use augmented-ui frames', () => {

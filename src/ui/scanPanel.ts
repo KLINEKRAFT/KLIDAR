@@ -1,4 +1,4 @@
-import type { AppState, Store } from '../state/store';
+import type { AppState, Candidate, Store } from '../state/store';
 import type { ScanStep } from '../scan/pipeline';
 import { startScan, type KnownLatLng, type ScanJob, type ScanView } from '../scan/client';
 import { el, tapTarget } from './dom';
@@ -23,11 +23,13 @@ const ERROR_TEXT: Record<string, string> = {
 export interface RunScanOptions {
   scan?: (view: ScanView, known: KnownLatLng[]) => ScanJob;
   known?: KnownLatLng[];
+  /** Called with the results before they are shown (e.g. to tag saved finds). */
+  onResults?: (cands: Candidate[]) => Promise<Candidate[]>;
 }
 
 /** Run one scan of the view: the panel shows its steps, Cancel stops it. */
 export async function runScan(root: HTMLElement, store: Store<AppState>, view: ScanView, opts: RunScanOptions = {}): Promise<void> {
-  const { scan = startScan, known = [] } = opts;
+  const { scan = startScan, known = [], onResults } = opts;
   if (store.get().terrainStatus === 'no-coverage') { showToast('No lidar here to scan'); return; }
   if (root.querySelector('.scan-panel')) return;
 
@@ -53,7 +55,9 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
   });
 
   try {
-    const cands = await job.done;
+    let cands = await job.done;
+    if (cancelled) return;
+    if (onResults) cands = await onResults(cands).catch(() => cands);
     if (cancelled) return;
     panel.classList.remove('tracing');
     pct.textContent = '100%';
