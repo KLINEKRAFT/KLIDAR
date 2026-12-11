@@ -6,10 +6,20 @@ import { parseImport } from '../data/importSites';
 import { el, tapTarget } from './dom';
 import { mountSheet, segment } from './sheet';
 import { showToast } from './toast';
+import { loadPrefs, savePrefs, SENSITIVITY, type CoordFormat, type Sensitivity } from '../state/prefs';
+import { ENGINE_VERSION } from '../scan/pipeline';
+import { clearCaches } from './cache';
+import { version } from '../../package.json';
+
+export interface SettingsDeps {
+  /** Clears cached tiles and the last scan grid; resolves with the number of caches removed. */
+  clearCache?: () => Promise<number>;
+}
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: SitesService = defaultService()): void {
+export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: SitesService = defaultService(), deps: SettingsDeps = {}): void {
+  const clearCache = deps.clearCache ?? clearCaches;
   mountSheet(root, store, 'settings', body => {
     const tiles = (Object.keys(THEMES) as ThemeId[]).map(id => {
       const t = THEMES[id];
@@ -23,6 +33,25 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       return { id, b };
     });
     const units = segment<'ft' | 'm'>([{ label: 'Feet', value: 'ft' }, { label: 'Meters', value: 'm' }], v => store.set({ units: v }));
+    const coords = segment<CoordFormat>([{ label: 'Decimal', value: 'dec' }, { label: 'DMS', value: 'dms' }, { label: 'UTM', value: 'utm' }], v => {
+      store.set({ coordFormat: v });
+      savePrefs({ ...loadPrefs(), coordFormat: v });
+    });
+    const sens = segment<Sensitivity>([{ label: 'Fewer', value: 'low' }, { label: 'Normal', value: 'normal' }, { label: 'More', value: 'high' }], v => {
+      store.set({ sensitivity: v });
+      savePrefs({ ...loadPrefs(), sensitivity: v });
+    });
+    const sensNote = el('p', { className: 'mono hint' });
+    const sources = el('p', { className: 'mono hint' });
+    const clear = tapTarget(el('button', { className: 'outline cap', text: 'Clear cache' }));
+    clear.addEventListener('click', async () => {
+      clear.setAttribute('disabled', '');
+      await clearCache().catch(() => 0);
+      clear.removeAttribute('disabled');
+      showToast('Cache cleared. Tiles reload as you move the map.');
+    });
+    const laws = tapTarget(el('button', { className: 'outline cap wide', text: 'Laws and reporting' }));
+    laws.addEventListener('click', () => store.set({ sheet: 'laws' }));
 
     // Account and known sites
     const account = el('div', { className: 'acct' });
@@ -93,7 +122,14 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       el('div', { className: 'cap sec', text: 'Color scheme' }),
       el('div', { className: 'theme-grid' }, ...tiles.map(t => t.b)),
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Units' }), units.node),
-      el('div', { className: 'ctx-row' }, el('span', { text: 'About' }), el('span', { className: 'mono hint', text: 'KLIDAR v0.2' })),
+      el('div', { className: 'cap sec', text: 'Coordinates' }), coords.node,
+      el('div', { className: 'cap sec', text: 'Scan sensitivity' }), sens.node, sensNote,
+      el('div', { className: 'cap sec', text: 'Data sources' }), sources,
+      el('div', { className: 'cap sec', text: 'Cache' }),
+      el('div', { className: 'ctx-row' }, el('span', { className: 'hint', text: 'Map tiles and the last scan' }), clear),
+      el('div', { className: 'acct-row' }, laws),
+      el('div', { className: 'cap sec', text: 'About' }),
+      el('div', { className: 'ctx-row' }, el('span', { className: 'mono', text: `KLIDAR v${version}` }), el('span', { className: 'mono hint', text: `Engine ${ENGINE_VERSION}` })),
     );
 
     let lastKey = '';
@@ -104,6 +140,11 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
         t.b.classList.toggle('outline', t.id !== s.theme);
       });
       units.set(s.units);
+      coords.set(s.coordFormat);
+      sens.set(s.sensitivity);
+      sensNote.textContent = `Keeps candidates with score ${SENSITIVITY[s.sensitivity]}+. Applies to the next scan.`;
+      sources.textContent = s.lastSources === null ? 'No scan yet. Scans read USGS 3DEP 1 m DEMs.'
+        : s.lastSources.length ? `Last scan: USGS 3DEP 1 m · ${s.lastSources.join(', ')}` : 'Last scan: USGS 3DEP 1 m';
       const key = `${s.account?.email ?? ''}|${s.knownSites.length}`;
       if (key !== lastKey) { lastKey = key; renderAccount(s); }
     };

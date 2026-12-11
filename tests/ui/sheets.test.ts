@@ -74,7 +74,7 @@ test('settings shows units and version', () => {
   const s = open('settings');
   click(s.root, 'Meters');
   expect(s.store.get().units).toBe('m');
-  expect(s.root.textContent).toContain('KLIDAR v0.2');
+  expect(s.root.textContent).toMatch(/KLIDAR v\d+\.\d+\.\d+/);
 });
 
 test('sheet closed renders nothing', () => {

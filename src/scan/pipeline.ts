@@ -31,6 +31,8 @@ export interface PipelineOptions {
   onStep?: (s: ScanStep, pct: number) => void;
   /** Receives the cleaned grid, kept by the worker for candidate detail. */
   onGrid?: (g: Grid) => void;
+  /** Lowest score kept; defaults to MIN_SCORE. */
+  minScore?: number;
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
@@ -52,7 +54,7 @@ const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'Abort
 
 /** Run the whole scan on one elevation grid. */
 export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandidate[] {
-  const { signal, onStep = () => {}, known = [], onGrid } = opts;
+  const { signal, onStep = () => {}, known = [], onGrid, minScore = MIN_SCORE } = opts;
   const check = () => { if (signal?.aborted) throw abortError(); };
   check();
 
@@ -90,7 +92,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const ci = row * g.w + col;
     const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
     const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow));
-    if (score < MIN_SCORE) continue;
+    if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });
   }

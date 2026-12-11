@@ -60,8 +60,8 @@ test('Cancel stops the scan and a late result never lands', async () => {
   expect(s.get().candidates).toEqual([]);
 });
 
+// no-tiles opens the no-coverage screen instead of a toast (tests/ui/m2.test.ts).
 test.each([
-  ['no-tiles', 'No 1 m lidar here yet'],
   ['offline', 'Elevation service not responding. Try again.'],
   ['read-failed', 'Elevation service not responding. Try again.'],
 ])('error %s shows a plain message', async (code, msg) => {

@@ -23,7 +23,7 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     post({ type: 'detail', reqId: msg.reqId, detail }, detail ? detail.tiles.map((t) => t.pixels.buffer) : []);
     return;
   }
-  const { bounds, known } = msg;
+  const { bounds, known, minScore } = msg;
   try {
     last = null;
     post({ type: 'step', step: 'fetch', pct: 0 });
@@ -36,8 +36,8 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
       const [x, y] = toUtm(k.lng, k.lat, win.zone);
       return { id: k.id, x, y, radiusM: k.radiusM };
     });
-    const candidates = runPipeline(grid, { known: knownPts, onGrid: (g) => { last = g; }, onStep: (step, pct) => post({ type: 'step', step, pct }) });
-    post({ type: 'done', candidates, zone: win.zone });
+    const candidates = runPipeline(grid, { known: knownPts, minScore, onGrid: (g) => { last = g; }, onStep: (step, pct) => post({ type: 'step', step, pct }) });
+    post({ type: 'done', candidates, zone: win.zone, sources: [...new Set(tiles.map((t) => t.project))] });
   } catch (err) {
     const code = (err as { code?: string }).code ?? 'read-failed';
     post({ type: 'error', code, message: (err as Error).message });

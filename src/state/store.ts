@@ -2,6 +2,8 @@ import type { ThemeId } from '../theme/themes';
 import type { KnownSite } from '../data/knownSites';
 import type { Find } from '../notebook/types';
 import type { ScoreComponents } from '../scan/score';
+import type { Box } from '../elevation/coverage';
+import type { CoordFormat, Sensitivity } from './prefs';
 
 export type TerrainView = 'hillshade' | 'relief' | 'slope';
 export type ReliefScale = 5 | 15 | 36;
@@ -36,7 +38,7 @@ export interface AppState {
   reliefScale: ReliefScale;
   sunAzimuth: number;
   exaggeration: number;
-  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate';
+  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
   terrainStatus: 'ok' | 'loading' | 'unavailable' | 'no-coverage';
@@ -59,6 +61,14 @@ export interface AppState {
   findId: string | null;
   /** The candidate open in the detail sheet. */
   candidateId: string | null;
+  coordFormat: CoordFormat;
+  sensitivity: Sensitivity;
+  /** Elevation projects the last scan read, or null before the first scan. */
+  lastSources: string[] | null;
+  /** Set when a scan found no 1 m tiles: opens the no-coverage screen at this spot. */
+  noCoverage: { lat: number; lng: number } | null;
+  /** 1 m tile footprints drawn as the coverage outline. */
+  coverageBoxes: Box[];
 }
 
 export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' };
@@ -110,5 +120,10 @@ export function initialState(): AppState {
     showFinds: true,
     findId: null,
     candidateId: null,
+    coordFormat: 'dec',
+    sensitivity: 'normal',
+    lastSources: null,
+    noCoverage: null,
+    coverageBoxes: [],
   };
 }

@@ -2,6 +2,7 @@ import type { AppState, Store } from '../state/store';
 import { el } from './dom';
 import { frame } from './aug';
 import { scramble } from './scramble';
+import { formatCoord } from '../geo/format';
 
 export function formatLatLng(lat: number, lng: number): string {
   const ns = lat >= 0 ? 'N' : 'S';
@@ -15,7 +16,7 @@ export function mountCoords(root: HTMLElement, store: Store<AppState>): void {
   root.append(frame(el('div', { className: 'panel coords' }, value, src)));
   let shown = '';
   const render = (s: AppState) => {
-    const next = formatLatLng(s.center.lat, s.center.lng);
+    const next = formatCoord(s.center.lat, s.center.lng, s.coordFormat, 4);
     if (next === shown) return;
     shown = next;
     void scramble(value, next, { duration: 650 });
