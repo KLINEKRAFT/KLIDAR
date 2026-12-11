@@ -17,6 +17,7 @@ import { runScan } from './ui/scanPanel';
 import { mountReticles } from './map/reticles';
 import { mountKnownLayer } from './map/knownLayer';
 import { mountSiteSheet } from './ui/siteSheet';
+import { mountAccuracy } from './ui/accuracy';
 import { defaultService, refreshSites } from './data/service';
 import { getClient } from './data/supabase';
 import { toKnownLatLng } from './data/knownSites';
@@ -54,6 +55,7 @@ window.addEventListener('klidar:scan', () => {
 mountReticles(map, store, maplibregl.Marker);
 mountKnownLayer(map, store, maplibregl.Marker);
 mountSiteSheet(sheetRoot, store);
+mountAccuracy(sheetRoot, store);
 const sites = defaultService();
 void refreshSites(store, sites);
 getClient()?.auth.onAuthStateChange(() => void refreshSites(store, sites));

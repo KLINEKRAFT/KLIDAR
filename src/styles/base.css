@@ -162,3 +162,8 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .site-mark i { position: absolute; left: 7px; top: 7px; width: 14px; height: 14px; border: 2px solid #E8D27A; transform: rotate(45deg); }
 .site-mark.coarse i { border-style: dashed; }
 .site-tag { position: absolute; left: 30px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; color: #E8D27A; background: var(--panel); padding: 2px 5px; }
+
+/* Scan accuracy */
+.acc-total { margin: 10px 0; font-size: 14px; }
+.acc-list { margin-top: 8px; }
+.acc-caught .hint, .acc-relief-seen .hint { color: var(--accent); }
