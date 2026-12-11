@@ -1,4 +1,4 @@
-import { exportImageTileUrl, createTileHealth } from '../../src/map/terrain';
+import { exportImageTileUrl, createTileHealth, canadaTileUrl } from '../../src/map/terrain';
 import { createStore, initialState } from '../../src/state/store';
 import handler from '../../api/proxy';
 
@@ -57,4 +57,16 @@ test('tile health never overrides no-coverage', () => {
   const h = createTileHealth(s);
   h.error(); h.error(); h.error(); h.load();
   expect(s.get().terrainStatus).toBe('no-coverage');
+});
+
+test('Canada draws from the NRCan HRDEM WMS: DTM hillshade, or grey slope for the slope view', () => {
+  const h = canadaTileUrl('hillshade');
+  expect(h).toContain('datacube.services.geo.ca/wrapper/ogc/elevation-hrdem-mosaic');
+  expect(h).toContain('LAYERS=dtm-hillshade');
+  expect(h).toContain('BBOX={bbox-epsg-3857}');
+  expect(h).toContain('TRANSPARENT=true');
+  expect(canadaTileUrl('relief')).toContain('LAYERS=dtm-hillshade');
+  const s = canadaTileUrl('slope');
+  expect(s).toContain('LAYERS=dtm-slope');
+  expect(s).toContain('STYLES=slope_grey');
 });

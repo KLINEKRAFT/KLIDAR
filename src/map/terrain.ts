@@ -41,3 +41,14 @@ export function createTileHealth(store: Store<AppState>, limit = 3): TileHealth 
     },
   };
 }
+
+const HRDEM_WMS = 'https://datacube.services.geo.ca/wrapper/ogc/elevation-hrdem-mosaic';
+
+/**
+ * NRCan's HRDEM 1 m WMS for the base map in Canada. It answers with a clear
+ * tile outside Canada, so it can sit over the 3DEP layer everywhere.
+ */
+export function canadaTileUrl(view: TerrainView): string {
+  const [layer, style] = view === 'slope' ? ['dtm-slope', 'slope_grey'] : ['dtm-hillshade', ''];
+  return `${HRDEM_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${layer}&STYLES=${style}&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true`;
+}

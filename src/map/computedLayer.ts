@@ -40,7 +40,8 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
     map.addSource(ID, { type: 'canvas', canvas, coordinates: r.corners as never, animate: false });
     // Just above the base terrain, below outlines and markers.
     const layers = (map as { getStyle?: () => { layers?: { id: string }[] } }).getStyle?.()?.layers ?? [];
-    const above = layers[layers.findIndex((l) => l.id === 'terrain') + 1]?.id;
+    const base = Math.max(layers.findIndex((l) => l.id === 'terrain'), layers.findIndex((l) => l.id === 'terrain-ca'));
+    const above = layers[base + 1]?.id;
     map.addLayer({ id: ID, type: 'raster', source: ID, paint: { 'raster-brightness-min': 0.03, 'raster-brightness-max': 0.72, 'raster-opacity': 0.95, 'raster-fade-duration': 0 } }, above && above !== ID ? above : undefined);
   };
 

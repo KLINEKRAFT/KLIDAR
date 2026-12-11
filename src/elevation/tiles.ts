@@ -1,4 +1,5 @@
 import { ElevationError } from './errors';
+import { CANADA_MIN_LAT } from '../geo/canada';
 
 export interface TileRef { url: string; project: string; published: string }
 
@@ -11,6 +12,34 @@ const DATASET = 'Digital Elevation Model (DEM) 1 meter';
  * lookup. Newest publication first.
  */
 export async function findTiles(bbox: [number, number, number, number], fetchFn: typeof fetch = fetch): Promise<TileRef[]> {
+  // Route by country: anywhere Canada could be, ask NRCan as well. US surveys come first on the border.
+  if (bbox[3] < CANADA_MIN_LAT) return findUsTiles(bbox, fetchFn);
+  const [us, ca] = await Promise.all([findUsTiles(bbox, fetchFn).catch((e: unknown) => e as ElevationError), findCanadaTiles(bbox, fetchFn)]);
+  if (Array.isArray(us)) return [...us, ...ca];
+  if (ca.length) return ca;
+  throw us;
+}
+
+/** NRCan's STAC API, which lists the HRDEM 1 m mosaic COGs. */
+export const HRDEM_STAC = 'https://datacube.services.geo.ca/stac/api/search';
+
+/** Canadian 1 m DTMs (HRDEM mosaic, EPSG:3979) over a box, newest first. Never throws; none on failure. */
+export async function findCanadaTiles(bbox: [number, number, number, number], fetchFn: typeof fetch = fetch): Promise<TileRef[]> {
+  const q = new URLSearchParams({ collections: 'hrdem-mosaic-1m', bbox: bbox.join(','), limit: '20' });
+  try {
+    const res = await fetchFn(`${HRDEM_STAC}?${q}`);
+    if (!res.ok) return [];
+    const body = (await res.json()) as { features?: { properties?: { datetime?: string }; assets?: { dtm?: { href?: string } } }[] };
+    return (body.features ?? [])
+      .filter((f) => f.assets?.dtm?.href?.endsWith('.tif'))
+      .map((f) => ({ url: f.assets!.dtm!.href!, project: 'NRCan HRDEM', published: (f.properties?.datetime ?? '').slice(0, 10) }))
+      .sort((a, b) => b.published.localeCompare(a.published));
+  } catch {
+    return [];
+  }
+}
+
+async function findUsTiles(bbox: [number, number, number, number], fetchFn: typeof fetch): Promise<TileRef[]> {
   const q = new URLSearchParams({ datasets: DATASET, bbox: bbox.join(','), prodFormats: 'GeoTIFF', max: '50' });
   let res: Response;
   try {
