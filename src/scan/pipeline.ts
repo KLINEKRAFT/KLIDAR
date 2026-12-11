@@ -30,6 +30,9 @@ export interface PipelineOptions {
   onStep?: (s: ScanStep, pct: number) => void;
 }
 
+/** Bump when scoring weights or thresholds change, so sightings can be compared. */
+export const ENGINE_VERSION = '0.2.0';
+
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
 export const PERSIST_M = 0.25;
@@ -40,7 +43,7 @@ export const MIN_RISE_M = 0.4;
 /** Share of a footprint allowed to sit on filled no-data. */
 const MAX_NODATA_SHARE = 0.1;
 /** Rises within this many cells of the scan edge are cut off by it (the border itself always reads as zero rise). */
-const EDGE_MARGIN = 3;
+export const EDGE_MARGIN = 3;
 
 const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'AbortError' });
 

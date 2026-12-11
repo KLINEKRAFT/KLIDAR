@@ -3,15 +3,28 @@ import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { showToast } from './toast';
 import { frame, drawOnce } from './aug';
+import type { FindsService } from '../notebook/service';
+import { createFindsService } from '../notebook/service';
+import { refreshFinds } from '../notebook/sync';
+import { ENGINE_VERSION } from '../scan/pipeline';
+import { findNumber } from '../notebook/types';
+
+let sharedFinds: FindsService | undefined;
+export const defaultFinds = () => (sharedFinds ??= createFindsService());
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
-function card(c: Candidate): HTMLElement {
+/** Candidate ids with a save in flight; survives card re-renders. */
+const saving = new Set<string>();
+
+function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElement {
   const head = el('div', { className: 'cand-head' },
     el('span', { className: 'cap', text: c.id }),
     c.recorded ? el('span', { className: 'cap sample', text: 'Already recorded' }) : '',
     el('span', { className: 'mono cand-score', text: String(c.score) }));
-  const save = tapTarget(el('button', { className: 'accent cap cand-act' }, icon('bookmark'), 'Save'));
+  const saved = !!c.findId;
+  const save = tapTarget(el('button', { className: `${saved ? 'outline' : 'accent'} cap cand-act` }, icon('bookmark'), saved ? `Saved · ${c.findNumber}` : 'Save'));
+  if (saving.has(c.id)) save.setAttribute('disabled', '');
   const three = tapTarget(el('button', { className: 'outline cap cand-act' }, icon('box'), '3D'));
   three.addEventListener('click', () => showToast('3D view arrives in a later build'));
   const article = frame(el('article', { className: 'panel cand' },
@@ -21,14 +34,25 @@ function card(c: Candidate): HTMLElement {
     el('p', { className: 'cand-alt', text: c.alt === 'Unknown' ? 'No common look-alike found.' : `Could also be: ${c.alt}.` }),
     el('p', { className: 'mono cand-ev', text: c.evidence.slice(2, 5).join(' · ') || c.evidence.join(' · ') }),
     el('div', { className: 'cand-acts' }, save, three)));
-  save.addEventListener('click', () => {
+  save.addEventListener('click', async () => {
+    if (c.findId) { store.set({ findId: c.findId, sheet: 'find' }); return; }
+    if (!store.get().account) { showToast('Sign in from Settings to save finds'); return; }
+    if (saving.has(c.id)) return;
+    saving.add(c.id);
+    save.setAttribute('disabled', '');
+    const r = await svc.save(c, ENGINE_VERSION).finally(() => saving.delete(c.id));
+    save.removeAttribute('disabled');
+    if (!('data' in r)) { showToast(r.error === 'signed-out' ? 'Sign in from Settings to save finds' : 'Could not save. Try again.'); return; }
     void drawOnce(article);
-    showToast('Preview only. Saving arrives with the notebook.');
+    const n = findNumber(r.data);
+    store.set({ candidates: store.get().candidates.map((x) => (x.id === c.id ? { ...x, findId: r.data.id, findNumber: n } : x)) });
+    showToast(`Saved as ${n}`);
+    await refreshFinds(store, svc);
   });
   return article;
 }
 
-export function mountDock(root: HTMLElement, store: Store<AppState>): void {
+export function mountDock(root: HTMLElement, store: Store<AppState>, svc: FindsService = defaultFinds()): void {
   const scan = tapTarget(el('button', { className: 'accent cap scan-btn' }, icon('scan'), 'Scan view'));
   scan.addEventListener('click', () => window.dispatchEvent(new CustomEvent('klidar:scan')));
   const dock = el('div', { className: 'dock' });
@@ -38,7 +62,7 @@ export function mountDock(root: HTMLElement, store: Store<AppState>): void {
   const render = (s: AppState) => {
     const n = s.candidates.length;
     const index = Math.min(Math.max(s.dock.index, 0), Math.max(n - 1, 0));
-    const key = `${n}|${s.dock.expanded}|${index}|${s.candidates.map(c => c.id).join()}`;
+    const key = `${n}|${s.dock.expanded}|${index}|${s.candidates.map(c => c.id + (c.findId ?? '')).join()}`;
     if (key === lastKey) return;
     lastKey = key;
     root.classList.toggle('expanded', s.dock.expanded && n > 0);
@@ -58,13 +82,13 @@ export function mountDock(root: HTMLElement, store: Store<AppState>): void {
       return;
     }
 
-    const track = el('div', { className: 'dock-track' }, ...s.candidates.map(card));
+    const track = el('div', { className: 'dock-track' }, ...s.candidates.map((c) => card(c, store, svc)));
     track.addEventListener('scroll', () => {
       const first = track.firstElementChild as HTMLElement | null;
       const step = first ? first.offsetWidth + 8 : 0;
       if (!step) return;
       const i = Math.round(track.scrollLeft / step);
-      if (i !== store.get().dock.index) { lastKey = `${n}|true|${i}|${s.candidates.map(c => c.id).join()}`; store.set({ dock: { expanded: true, index: i } }); paintPager(i); }
+      if (i !== store.get().dock.index) { lastKey = `${n}|true|${i}|${s.candidates.map(c => c.id + (c.findId ?? '')).join()}`; store.set({ dock: { expanded: true, index: i } }); paintPager(i); }
     }, { passive: true });
 
     const pager = el('div', { className: 'dock-pager' });

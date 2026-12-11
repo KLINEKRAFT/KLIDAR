@@ -1,14 +1,17 @@
 import type { AppState, Page, Store } from '../state/store';
 
-/** Hash routes: '' (map), '#/sites', '#/sites/<slug>'. The map stays the home page. */
+/** Hash routes: '' (map), '#/sites', '#/sites/<slug>', '#/notebook'. The map stays the home page. */
 export function parseRoute(hash: string): Page {
+  if (/^#\/notebook\/?$/i.test(hash)) return { name: 'notebook' };
   const m = /^#\/sites(?:\/([a-z0-9-]+))?\/?$/i.exec(hash);
   if (!m) return { name: 'map' };
   return m[1] ? { name: 'site', slug: m[1] } : { name: 'sites' };
 }
 
 export function routeHash(p: Page): string {
-  return p.name === 'map' ? '' : p.name === 'sites' ? '#/sites' : `#/sites/${p.slug}`;
+  if (p.name === 'map') return '';
+  if (p.name === 'notebook') return '#/notebook';
+  return p.name === 'sites' ? '#/sites' : `#/sites/${p.slug}`;
 }
 
 const same = (a: Page, b: Page) => routeHash(a) === routeHash(b);

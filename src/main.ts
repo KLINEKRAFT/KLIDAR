@@ -24,6 +24,14 @@ import { toKnownLatLng } from './data/knownSites';
 import { mountRouter } from './sites/router';
 import { mountSitesPages } from './sites/pages';
 import { mountPublicLayer } from './sites/publicLayer';
+import { afterScan, refreshFinds } from './notebook/sync';
+import { mountFindSheet } from './notebook/findSheet';
+import { mountNotebookPage } from './notebook/notebookPage';
+import { mountFindsLayer } from './notebook/findsLayer';
+import { captureFind } from './notebook/snapshot';
+import { mountExportSheet } from './notebook/exportSheet';
+import { defaultFinds } from './ui/dock';
+import { windowForView } from './elevation/window';
 
 const store = createStore({ ...initialState(), theme: savedTheme() });
 applyTheme(store.get().theme);
@@ -53,7 +61,8 @@ const scanRoot = document.createElement('div');
 ui.append(scanRoot);
 window.addEventListener('klidar:scan', () => {
   const b = map.getBounds();
-  void runScan(scanRoot, store, { bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] }, { known: toKnownLatLng(store.get().knownSites) });
+  const bounds: [number, number, number, number] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+  void runScan(scanRoot, store, { bounds }, { known: toKnownLatLng(store.get().knownSites), onResults: (c) => afterScan(store, defaultFinds(), c, windowForView(bounds)) });
 });
 mountReticles(map, store, maplibregl.Marker);
 mountKnownLayer(map, store, maplibregl.Marker);
@@ -70,10 +79,24 @@ window.addEventListener('klidar:flyto', (e) => {
   const d = (e as CustomEvent<{ lng: number; lat: number; zoom: number }>).detail;
   map.flyTo({ center: [d.lng, d.lat], zoom: d.zoom, speed: 2.4 });
 });
+mountNotebookPage(pagesRoot, store);
+mountFindSheet(sheetRoot, store);
+mountExportSheet(sheetRoot, store);
+mountFindsLayer(map, store, maplibregl.Marker);
+window.addEventListener('klidar:snapshot', (e) => {
+  const id = (e as CustomEvent<string>).detail;
+  const f = store.get().finds.find((x) => x.id === id);
+  if (!f) return;
+  const inView = map.getBounds().contains([f.lng, f.lat]) && map.getZoom() >= 15;
+  if (!inView) map.jumpTo({ center: [f.lng, f.lat], zoom: Math.max(16, map.getZoom()) });
+  void captureFind(map, f, store, defaultFinds()).then((ok) => {
+    if (ok) window.dispatchEvent(new CustomEvent('klidar:snapshot-saved', { detail: id }));
+  });
+});
 mountRouter(store);
 const sites = defaultService();
-void refreshSites(store, sites);
-getClient()?.auth.onAuthStateChange(() => void refreshSites(store, sites));
+void refreshSites(store, sites).then(() => refreshFinds(store, defaultFinds()));
+getClient()?.auth.onAuthStateChange(() => { void refreshSites(store, sites).then(() => refreshFinds(store, defaultFinds())); });
 const bootRoot = document.createElement('div');
 ui.append(bootRoot);
 mountBoot(bootRoot, store, { fontsReady: document.fonts?.ready ?? Promise.resolve() });
