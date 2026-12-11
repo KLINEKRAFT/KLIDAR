@@ -109,7 +109,7 @@ Endpoint status is in `docs/endpoint-tests.md`.
 | Historic topo | USGS topoView (1884 to 2006) | Map layer with a year picker |
 | Aerial | NAIP on the new FPAC host | Map layer |
 | Soils | SSURGO WMS (CORS ok) | Map layer, plus a soil line on candidate detail |
-| Territories | Native Land API (needs a free key; set `NATIVE_LAND_KEY` in Vercel) | **Ask first:** check the Data Sovereignty terms and whether territories are still served |
+| Territories | Native Land API through `/api/territories` (free key in `NATIVE_LAND_KEY` on Vercel) | Done: looked up for the map centre only while shown, never cached or stored, with Native Land credit and a not-official-boundaries note |
 
 Each layer shows its source and year in the Layers sheet.
 

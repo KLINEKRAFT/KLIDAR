@@ -119,3 +119,16 @@ test('Layers turns context layers on with their source and year', () => {
   expect(s.store.get().topoYear).toBe(1910);
   expect(row('Historic topo').textContent).toMatch(/1910/);
 });
+
+test('Layers shows territories with Native Land credit, the disclaimer and the names at the centre', () => {
+  const s = open('layers');
+  const row = [...s.root.querySelectorAll('.ctx-row')].find((r) => r.textContent?.includes('Territories'))!;
+  expect(row.textContent).toMatch(/Native Land Digital/);
+  expect(s.root.textContent).toMatch(/not official or legal boundaries/i);
+  row.querySelector<HTMLButtonElement>('button')!.click();
+  expect(s.store.get().territories.on).toBe(true);
+  s.store.set({ territories: { on: true, status: 'ready', names: ['Osage', 'Quapaw'] } });
+  expect(s.root.querySelector('.territory-names')!.textContent).toMatch(/Osage · Quapaw/);
+  s.store.set({ territories: { on: true, status: 'no-key', names: [] } });
+  expect(s.root.querySelector('.territory-names')!.textContent).toMatch(/key/i);
+});

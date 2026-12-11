@@ -41,6 +41,7 @@ import { mountCoverageLayer } from './map/coverageLayer';
 import { mountCandidateSheet } from './ui/candidateSheet';
 import { mountComputedLayer } from './map/computedLayer';
 import { mountContextLayers } from './map/contextLayers';
+import { mountTerritoryLayer } from './map/territoryLayer';
 import { requestRender } from './scan/client';
 
 const prefs = loadPrefs();
@@ -96,6 +97,7 @@ mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);
 mountComputedLayer(map, store, (b, p) => requestRender(b, p));
 mountContextLayers(map, store);
+mountTerritoryLayer(map, store);
 mountLawsSheet(sheetRoot, store);
 const noCovRoot = document.createElement('div');
 ui.append(noCovRoot);
