@@ -25,6 +25,10 @@ import { mountRouter } from './sites/router';
 import { mountSitesPages } from './sites/pages';
 import { mountPublicLayer } from './sites/publicLayer';
 import { afterScan, refreshFinds } from './notebook/sync';
+import { mountFindSheet } from './notebook/findSheet';
+import { mountNotebookPage } from './notebook/notebookPage';
+import { mountFindsLayer } from './notebook/findsLayer';
+import { captureFind } from './notebook/snapshot';
 import { defaultFinds } from './ui/dock';
 import { windowBounds, windowForView } from './elevation/window';
 
@@ -73,6 +77,19 @@ mountPublicLayer(map, store, maplibregl.Marker, loadSites);
 window.addEventListener('klidar:flyto', (e) => {
   const d = (e as CustomEvent<{ lng: number; lat: number; zoom: number }>).detail;
   map.flyTo({ center: [d.lng, d.lat], zoom: d.zoom, speed: 2.4 });
+});
+mountNotebookPage(pagesRoot, store);
+mountFindSheet(sheetRoot, store);
+mountFindsLayer(map, store, maplibregl.Marker);
+window.addEventListener('klidar:snapshot', (e) => {
+  const id = (e as CustomEvent<string>).detail;
+  const f = store.get().finds.find((x) => x.id === id);
+  if (!f) return;
+  const inView = map.getBounds().contains([f.lng, f.lat]) && map.getZoom() >= 15;
+  if (!inView) map.jumpTo({ center: [f.lng, f.lat], zoom: Math.max(16, map.getZoom()) });
+  void captureFind(map, f, store, defaultFinds()).then((ok) => {
+    if (ok) window.dispatchEvent(new CustomEvent('klidar:snapshot-saved', { detail: id }));
+  });
 });
 mountRouter(store);
 const sites = defaultService();

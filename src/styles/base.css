@@ -238,3 +238,16 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .pub-mark { position: relative; width: 24px; height: 24px; background: none; border: 0; padding: 0; cursor: pointer; }
 .pub-mark i { position: absolute; left: 6px; top: 6px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #E8D27A; background: rgba(232, 210, 122, 0.25); }
 .pub-tag { position: absolute; left: 26px; top: 50%; transform: translateY(-50%); white-space: nowrap; font: 11px var(--mono); color: #E8D27A; background: var(--panel); padding: 2px 5px; }
+
+/* ---------- Notebook ---------- */
+.find-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.find-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-align: left; color: var(--text); min-height: 64px; cursor: pointer; }
+.find-num { font-size: 18px; color: var(--accent); min-width: 52px; }
+.find-mid { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.find-missing { color: #E8A87A; }
+.snap-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.snap-strip .thumb { aspect-ratio: 9 / 16; }
+.find-mark { position: relative; width: 26px; height: 26px; background: none; border: 0; padding: 0; cursor: pointer; }
+.find-mark i { position: absolute; left: 6px; top: 6px; width: 14px; height: 14px; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+.find-mark.ruled-out i { background: var(--dim); }
+.find-tag { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; color: var(--accent); background: var(--panel); padding: 2px 5px; }

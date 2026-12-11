@@ -83,8 +83,11 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
         file);
     };
 
+    const notebook = tapTarget(el('button', { className: 'accent cap', text: 'Notebook' }));
+    notebook.addEventListener('click', () => store.set({ sheet: 'none', page: { name: 'notebook' } }));
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Settings' })),
+      el('div', { className: 'acct-row' }, notebook),
       el('div', { className: 'cap sec', text: 'Known sites' }),
       account,
       el('div', { className: 'cap sec', text: 'Color scheme' }),
