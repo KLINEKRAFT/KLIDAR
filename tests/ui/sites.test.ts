@@ -11,7 +11,7 @@ function fakeSvc(over: Partial<SitesService> = {}): SitesService {
   return {
     configured: true,
     session: vi.fn(async () => null),
-    sendLink: vi.fn(async () => ({ data: null })),
+    signIn: vi.fn(async () => ({ data: null })),
     signOut: vi.fn(async () => {}),
     list: vi.fn(async () => ({ data: [SPIRO] })),
     add: vi.fn(async (s: Omit<KnownSite, "id">[]) => ({ data: s.map((x, i) => ({ ...x, id: `n${i}` })) })),
@@ -33,15 +33,28 @@ function open(state: Partial<AppState>, svc = fakeSvc()) {
   return { store, root, svc };
 }
 
-test('signed out: Settings offers an email sign-in link', async () => {
+test('signed out: Settings signs in with email and password, inside the app', async () => {
+  const { root, svc, store } = open({ sheet: 'settings' }, fakeSvc({ session: vi.fn(async () => 'colin.ikline@gmail.com') }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'colin.ikline@gmail.com';
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.value = 'secret-pass';
+  btn(root, 'Sign in').click();
+  await vi.waitFor(() => expect(store.get().account).toEqual({ email: 'colin.ikline@gmail.com' }));
+  expect(svc.signIn).toHaveBeenCalledWith('colin.ikline@gmail.com', 'secret-pass');
+  expect(root.textContent).not.toContain('sign-in link');
+});
+
+test('a wrong password says so plainly', async () => {
   const seen = toasts();
-  const { root, svc } = open({ sheet: 'settings' });
-  const input = root.querySelector<HTMLInputElement>('input[type="email"]')!;
-  input.value = 'colin.ikline@gmail.com';
-  btn(root, 'Send sign-in link').click();
-  await flush();
-  expect(svc.sendLink).toHaveBeenCalledWith('colin.ikline@gmail.com');
-  expect(seen).toContain('Check your email for the sign-in link');
+  const { root } = open({ sheet: 'settings' }, fakeSvc({ signIn: vi.fn(async () => ({ error: 'Invalid login credentials' })) }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'c@x';
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.value = 'nope';
+  btn(root, 'Sign in').click();
+  await vi.waitFor(() => expect(seen).toContain('Email or password is not right'));
+});
+
+test('Settings points to the preloaded public sites', () => {
+  const { root } = open({ sheet: 'settings', account: { email: 'c@x' } });
+  expect(root.textContent).toContain('19 public sites are built in');
 });
 
 test('signed in: shows the account, site count and sign out', async () => {
