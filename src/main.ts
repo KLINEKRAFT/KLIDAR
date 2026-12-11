@@ -15,6 +15,11 @@ import { mountCoords } from './ui/coords';
 import { mountBoot } from './ui/boot';
 import { runScan } from './ui/scanPanel';
 import { mountReticles } from './map/reticles';
+import { mountKnownLayer } from './map/knownLayer';
+import { mountSiteSheet } from './ui/siteSheet';
+import { defaultService, refreshSites } from './data/service';
+import { getClient } from './data/supabase';
+import { toKnownLatLng } from './data/knownSites';
 
 const store = createStore({ ...initialState(), theme: savedTheme() });
 applyTheme(store.get().theme);
@@ -44,9 +49,14 @@ const scanRoot = document.createElement('div');
 ui.append(scanRoot);
 window.addEventListener('klidar:scan', () => {
   const b = map.getBounds();
-  void runScan(scanRoot, store, { bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] });
+  void runScan(scanRoot, store, { bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] }, { known: toKnownLatLng(store.get().knownSites) });
 });
 mountReticles(map, store, maplibregl.Marker);
+mountKnownLayer(map, store, maplibregl.Marker);
+mountSiteSheet(sheetRoot, store);
+const sites = defaultService();
+void refreshSites(store, sites);
+getClient()?.auth.onAuthStateChange(() => void refreshSites(store, sites));
 const bootRoot = document.createElement('div');
 ui.append(bootRoot);
 mountBoot(bootRoot, store, { fontsReady: document.fonts?.ready ?? Promise.resolve() });

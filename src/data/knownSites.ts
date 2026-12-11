@@ -1,0 +1,87 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { toUtm } from '../geo/utm';
+import type { KnownPoint } from '../scan/pipeline';
+import type { KnownLatLng } from '../scan/client';
+
+export const SITE_KINDS = ['burial', 'platform', 'house', 'effigy', 'earthwork', 'other'] as const;
+export type SiteKind = (typeof SITE_KINDS)[number];
+
+export interface KnownSite {
+  id: string;
+  ext_id?: string | null;
+  name: string;
+  kind: SiteKind;
+  lat: number;
+  lng: number;
+  /** How far off the coordinates may be, metres. */
+  precision_m: number;
+  outline?: [number, number][] | null;
+  size_m?: number | null;
+  town?: string | null;
+  state?: string | null;
+  culture?: string | null;
+  period?: string | null;
+  first_recorded?: string | null;
+  source?: string | null;
+  source_url?: string | null;
+  source_url2?: string | null;
+  is_test: boolean;
+  notes?: string | null;
+}
+export type NewSite = Omit<KnownSite, 'id'>;
+
+export type Result<T> = { data: T } | { error: 'signed-out' | 'offline' | string };
+
+/** Coordinates this precise or better count as exact. */
+export const EXACT_M = 15;
+
+const TABLE = 'known_sites';
+
+async function ready(client: SupabaseClient | null): Promise<'ok' | 'signed-out' | 'offline'> {
+  if (!client) return 'offline';
+  const { data } = await client.auth.getSession();
+  return data.session ? 'ok' : 'signed-out';
+}
+
+async function guard<T>(
+  client: SupabaseClient | null,
+  run: (c: SupabaseClient) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<Result<T>> {
+  const state = await ready(client);
+  if (state !== 'ok') return { error: state };
+  try {
+    const { data, error } = await run(client!);
+    if (error) return { error: error.message };
+    return { data: data as T };
+  } catch {
+    return { error: 'offline' };
+  }
+}
+
+export const listSites = (c: SupabaseClient | null) =>
+  guard<KnownSite[]>(c, (db) => db.from(TABLE).select('*').order('name'));
+
+export const addSites = (c: SupabaseClient | null, sites: NewSite[]) =>
+  guard<KnownSite[]>(c, (db) => db.from(TABLE).insert(sites).select());
+
+export const updateSite = (c: SupabaseClient | null, id: string, patch: Partial<NewSite>) =>
+  guard<KnownSite[]>(c, (db) => db.from(TABLE).update(patch).eq('id', id).select());
+
+export const deleteSite = (c: SupabaseClient | null, id: string) =>
+  guard<null>(c, (db) => db.from(TABLE).delete().eq('id', id));
+
+/** Radius a site covers: half its size, at least 15 m, at least its precision. */
+export const siteRadius = (s: KnownSite) => Math.max(EXACT_M, (s.size_m ?? 0) / 2, s.precision_m);
+
+/** Known sites in a scan's UTM zone (for accuracy checks). */
+export function toKnownPoints(sites: KnownSite[], zone: number): KnownPoint[] {
+  return sites.map((s) => {
+    const [x, y] = toUtm(s.lng, s.lat, zone);
+    return { id: s.id, x, y, radiusM: siteRadius(s) };
+  });
+}
+
+/** Sites precise enough to mark a candidate as already recorded. */
+export function toKnownLatLng(sites: KnownSite[]): KnownLatLng[] {
+  return sites.filter((s) => s.precision_m <= 100).map((s) => ({ id: s.id, lat: s.lat, lng: s.lng, radiusM: siteRadius(s) }));
+}
