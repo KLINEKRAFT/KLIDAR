@@ -1,0 +1,57 @@
+# KLIDAR: notes for Claude Code
+
+KLIDAR is a phone-first web app that Colin Kline uses on his own to look for possible Native American mounds and earthworks in 1 m lidar. It is saved to his iPhone home screen and is not a public product.
+
+The plan for the remaining work is in `docs/ROADMAP.md`. The full designs are in `docs/superpowers/specs/`.
+
+## Stack
+
+- Vite 6, TypeScript 5.9 with no framework (plain DOM through `src/ui/dom.ts` `el()`), MapLibre GL 5, geotiff.js, proj4, and fflate.
+- Supabase (supabase-js 2) handles auth (email and password, inside the app), the `known_sites`, `finds`, `find_sightings` and `find_snapshots` tables, and the private storage bucket `find-snapshots`.
+- Vercel hosts static `dist/` plus the `api/` functions (`/api/proxy` is an allow-listed GET proxy).
+- Tests run on Vitest 3 with jsdom. `npm test` runs the suite and `npm run build` runs tsc first, then Vite.
+
+## IDs
+
+| Item | Value |
+| --- | --- |
+| GitHub | KLINEKRAFT/KLIDAR (default branch `main`) |
+| Vercel project | `klidar`, prj_KK2JB7Gh6RNhKCIyO3z4xJbKuG58, team team_szwMCKX3rfvg22sqPrf9bX6z |
+| Supabase project ref | tbmanlryzjvxzybzzhxr |
+| Vercel env | VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY (the publishable key) |
+
+Never paste or commit the Supabase secret or service-role key.
+
+## Hard rules
+
+1. **Privacy.** Candidate, find and site locations are never published or shared automatically:
+   - no share links and no public URLs;
+   - the site stays behind Vercel deployment protection;
+   - the snapshot bucket stays private, with signed URLs that last at most 1 hour;
+   - a privacy warning shows before every export;
+   - nothing is sent anywhere automatically.
+2. **Wording.** Every candidate and find is a possibility, never a confirmed site, and the UI copy must say so.
+3. **Law.** The Oklahoma Burial Desecration Law (21 O.S. 1168), the Antiquities Law (53 O.S. 361) and ARPA apply. Reports go to the Oklahoma Archeological Survey at (405) 325-7211. The app never encourages digging or visiting a site.
+4. **Data in git.** Known-site data is never committed. Only the public fixtures in `data/earthworks` are.
+5. **RLS.** Every table is owner-only. A child table's insert/update check also confirms that the parent row belongs to the caller.
+6. **Migrations.** Migrations go in `supabase/migrations/` and must be safe to re-run (`if not exists`, drop-then-create policies).
+7. **No emojis** anywhere, in the UI or in commit messages.
+8. **Merging.** Open a PR for each milestone. Merge only when Colin explicitly says so.
+9. **Commits.** Author `Colin Kline <colin.ikline@gmail.com>`, with the trailer `Co-Authored-By: Claude <noreply@anthropic.com>`.
+
+## How to build
+
+- Write the failing test first, then make it pass. Keep the suite green and `tsc` clean before every commit.
+- Screens take a service parameter (for example `FindsService`) so tests can pass a fake. Follow `tests/notebook/fakeFinds.ts` and `fakeClient.ts`.
+- Services never throw: they return `Result<T> = { data } | { error }`, where the error is `'signed-out'`, `'offline'` or a database message.
+- Check every UI change in a 390 x 844 viewport at 2x before calling it done.
+- Heavy computation runs in the scan Web Worker (`src/scan/worker.ts`), never on the main thread.
+
+## Look and feel
+
+- **Theme:** Gunmetal by default (bg #0B0F14, panels #0E131A at 90%, text #E6ECF3, accent #D9E8FF). The other schemes are listed in `src/theme/themes.ts`.
+- **Panels:** chamfered corners with no blur, no rounded corners and no bevel. Cuts are 9 px on cards and buttons and 5 px on chips.
+- **Accent:** a solid fill, used only for the one primary action on a screen. Everything else gets a hairline outline.
+- **Type:** Geist for words, and Geist Mono for every number, coordinate and small-caps label.
+- **Not wanted:** an onX-meets-tactical feel is the target. Paper or field-notebook styling and generic "AI" UI are out.
+- **Layout:** the map is always home. There is no tab bar. Sheets slide up from the bottom.
