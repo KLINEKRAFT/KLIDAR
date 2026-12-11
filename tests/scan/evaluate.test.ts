@@ -88,7 +88,7 @@ test('rescanning labelled finds shows current-engine scores and which parts diff
     : [{ ...c(36.2, -95.9), score: 20, components: comp(0.33, 'Pond dam') }]);
   mountAccuracy(root, store, scan);
   [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Rescan labelled finds')!.click();
-  await vi.waitFor(() => expect(root.textContent).toMatch(/Engine 0\.4\.0.*100% of pairs/));
+  await vi.waitFor(() => expect(root.textContent).toMatch(/Engine 0\.5\.0.*100% of pairs/));
   const parts = root.querySelector('.acc-parts')!.textContent!;
   expect(parts).toMatch(/Scales seen.*100%.*33%/);
   expect(parts).toMatch(/Pond dam.*0 of 1.*1 of 1/);
