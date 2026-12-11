@@ -5,6 +5,7 @@ import { el, tapTarget } from './dom';
 import { frame } from './aug';
 import { scramble } from './scramble';
 import { showToast } from './toast';
+import { SENSITIVITY } from '../state/prefs';
 
 export const STEP_TEXT: Record<ScanStep, string> = {
   fetch: 'FETCHING ELEVATION · 1 M',
@@ -45,7 +46,7 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
   document.body.classList.add('scanning');
   const finish = () => { panel.remove(); document.body.classList.remove('scanning'); };
 
-  const job = scan(view, known);
+  const job = scan({ ...view, minScore: SENSITIVITY[store.get().sensitivity] }, known);
   let cancelled = false;
   cancel.addEventListener('click', () => { cancelled = true; job.cancel(); finish(); });
   job.onStep((s, p) => {
@@ -57,6 +58,7 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
   try {
     let cands = await job.done;
     if (cancelled) return;
+    store.set({ lastSources: job.sources?.() ?? [] });
     if (onResults) cands = await onResults(cands).catch(() => cands);
     if (cancelled) return;
     panel.classList.remove('tracing');
@@ -72,6 +74,11 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
     finish();
     if (cancelled) return;
     const code = (e as { code?: string }).code ?? 'read-failed';
+    if (code === 'no-tiles') {
+      const [w, s, ea, n] = view.bounds;
+      store.set({ noCoverage: { lat: (s + n) / 2, lng: (w + ea) / 2 } });
+      return;
+    }
     showToast(ERROR_TEXT[code] ?? ERROR_TEXT['read-failed']);
   }
 }

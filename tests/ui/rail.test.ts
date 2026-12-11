@@ -49,7 +49,7 @@ test('every rail and top button is at least 44px', () => {
 test('search bar shell has the placeholder', () => {
   const root = document.createElement('div');
   mountSearchBar(root, createStore(initialState()), () => {});
-  expect(root.querySelector('input')!.placeholder).toBe('Places or coordinates');
+  expect(root.querySelector('input')!.placeholder).toBe('Coordinates or section');
 });
 
 test('rail, menu and search use augmented-ui frames', () => {

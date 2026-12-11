@@ -278,3 +278,32 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .cand { cursor: pointer; }
 /* A tall, dense sheet: the 90% panel sits on the theme background so the map does not show through. */
 .sheet[data-sheet='candidate'] { background: linear-gradient(var(--panel), var(--panel)), var(--bg); max-height: 88vh; }
+
+/* First launch (screen 11) */
+.first-launch { position: fixed; inset: 0; z-index: 18; background: var(--bg); overflow-y: auto; pointer-events: auto;
+  padding: calc(var(--safe-top) + 28px) 20px calc(var(--safe-bottom) + 24px); }
+.first-inner { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.first-launch h1 { font-size: 34px; font-weight: 700; letter-spacing: 0.02em; font-family: var(--mono); }
+.first-ok { min-height: 48px; margin-top: 14px; }
+.laws { display: flex; flex-direction: column; gap: 10px; }
+.law { box-shadow: inset 0 0 0 1px var(--line); clip-path: var(--ch); padding: 10px 12px; }
+.law-title { font-weight: 500; font-size: 14px; }
+.law .hint { margin-top: 2px; }
+.rule { font-size: 14px; line-height: 1.45; border-left: 2px solid var(--line); padding-left: 10px; }
+.rule a { color: var(--accent); }
+
+/* Search: recent spots */
+.recent { position: fixed; top: calc(var(--safe-top) + 58px); left: 12px; right: 64px; padding: 8px 12px; display: flex; flex-direction: column; z-index: 5; }
+.recent[hidden] { display: none; }
+.recent button { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; border-top: 1px solid var(--line); }
+.recent .cap { padding-bottom: 6px; }
+
+/* No coverage (screen 4) */
+.no-cov { position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 96px); padding: 14px; display: flex; flex-direction: column; gap: 6px; z-index: 6; }
+.no-cov h2 { font-size: 20px; font-weight: 700; }
+.no-cov .acct-row button { flex: 1; }
+.no-cov { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
+body:has(.no-cov) .scan-btn { visibility: hidden; }
+.ctx-row .outline.cap { padding: 0 12px; }
+.acct-row > .wide { flex: 1; }
+body:has(.sheet) .scan-btn { visibility: hidden; }

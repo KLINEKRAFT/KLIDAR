@@ -6,7 +6,7 @@ import type { Detail } from './detail';
 /** A known site as the scan needs it. */
 export interface KnownLatLng { id: string; lat: number; lng: number; radiusM: number }
 
-export interface ScanView { bounds: [number, number, number, number] }
+export interface ScanView { bounds: [number, number, number, number]; /** Lowest score kept (Settings, scan sensitivity). */ minScore?: number }
 
 export interface ScanJob {
   /** Resolves with candidates; rejects with an Error carrying `code` on failure. */
@@ -14,15 +14,17 @@ export interface ScanJob {
   /** Stops the work. `done` then rejects with an AbortError. */
   cancel(): void;
   onStep(cb: (s: ScanStep, pct: number) => void): void;
+  /** Elevation projects the finished scan read. */
+  sources?(): string[];
 }
 
 export type WorkerIn =
-  | { type: 'scan'; bounds: [number, number, number, number]; known: KnownLatLng[] }
+  | { type: 'scan'; bounds: [number, number, number, number]; known: KnownLatLng[]; minScore?: number }
   | { type: 'detail'; reqId: number; lat: number; lng: number; outline: [number, number][]; diameterM: number };
 export type WorkerOut =
   | { type: 'step'; step: ScanStep; pct: number }
   | { type: 'detail'; reqId: number; detail: Detail | null }
-  | { type: 'done'; candidates: ScanCandidate[]; zone: number }
+  | { type: 'done'; candidates: ScanCandidate[]; zone: number; sources?: string[] }
   | { type: 'error'; code: string; message: string };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -56,12 +58,15 @@ let live: Worker | null = null;
 let nextReq = 1;
 const pending = new Map<number, (d: Detail | null) => void>();
 
-const dropLive = () => {
+/** Forget the last scan's grid (Settings, Clear cache). */
+export const releaseScanGrid = (): void => dropLive();
+
+function dropLive(): void {
   live?.terminate();
   live = null;
   pending.forEach((resolve) => resolve(null));
   pending.clear();
-};
+}
 
 /** Ask the last scan's worker for a candidate's sun tiles and cross-sections. Null when there is no grid. */
 export function requestDetail(c: Pick<Candidate, 'lat' | 'lng' | 'outline' | 'diameterM'>): Promise<Detail | null> {
@@ -78,6 +83,7 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
   const w = create();
   let stepCb: (s: ScanStep, pct: number) => void = () => {};
   let settled = false;
+  let used: string[] = [];
   let rejectFn: (e: unknown) => void = () => {};
   const done = new Promise<Candidate[]>((resolve, reject) => {
     rejectFn = reject;
@@ -85,12 +91,12 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
       const m = e.data;
       if (m.type === 'step') stepCb(m.step, m.pct);
       else if (m.type === 'detail') { pending.get(m.reqId)?.(m.detail); pending.delete(m.reqId); }
-      else if (m.type === 'done') { settled = true; live = w; resolve(toCandidates(m.candidates, m.zone)); }
+      else if (m.type === 'done') { settled = true; live = w; used = m.sources ?? []; resolve(toCandidates(m.candidates, m.zone)); }
       else { settled = true; w.terminate(); reject(Object.assign(new Error(m.message), { code: m.code })); }
     };
     w.onerror = () => { settled = true; w.terminate(); reject(Object.assign(new Error('Scan failed'), { code: 'read-failed' })); };
   });
-  w.postMessage({ type: 'scan', bounds: view.bounds, known } satisfies WorkerIn);
+  w.postMessage({ type: 'scan', bounds: view.bounds, known, minScore: view.minScore } satisfies WorkerIn);
   return {
     done,
     cancel() {
@@ -100,5 +106,6 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
       rejectFn(Object.assign(new Error('Scan cancelled'), { name: 'AbortError', code: 'aborted' }));
     },
     onStep(cb) { stepCb = cb; },
+    sources: () => used,
   };
 }

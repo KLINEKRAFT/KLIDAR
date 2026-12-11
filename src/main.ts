@@ -33,9 +33,15 @@ import { mountExportSheet } from './notebook/exportSheet';
 import { defaultFinds } from './ui/dock';
 import { windowForView } from './elevation/window';
 import { filterDismissed } from './scan/dismissed';
+import { loadPrefs } from './state/prefs';
+import { mountFirstLaunch } from './ui/firstLaunch';
+import { mountLawsSheet } from './ui/lawsSheet';
+import { mountNoCoverage } from './ui/noCoverage';
+import { mountCoverageLayer } from './map/coverageLayer';
 import { mountCandidateSheet } from './ui/candidateSheet';
 
-const store = createStore({ ...initialState(), theme: savedTheme() });
+const prefs = loadPrefs();
+const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity });
 applyTheme(store.get().theme);
 
 const ui = document.getElementById('ui')!;
@@ -85,12 +91,27 @@ mountNotebookPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);
+mountLawsSheet(sheetRoot, store);
+const noCovRoot = document.createElement('div');
+ui.append(noCovRoot);
+mountNoCoverage(noCovRoot, store);
+mountCoverageLayer(map, store);
+window.addEventListener('klidar:reload-tiles', () => {
+  // Re-setting a raster source's tiles drops its loaded tiles and fetches them again.
+  for (const id of Object.keys(map.getStyle()?.sources ?? {})) {
+    const src = map.getSource(id) as { tiles?: string[]; setTiles?: (t: string[]) => void } | undefined;
+    if (src?.tiles && src.setTiles) src.setTiles([...src.tiles]);
+  }
+});
 mountFindsLayer(map, store, maplibregl.Marker);
 window.addEventListener('klidar:snapshot', (e) => { void snapshotFind(map, store, defaultFinds(), (e as CustomEvent<string>).detail); });
 mountRouter(store);
 const sites = defaultService();
 void refreshSites(store, sites).then(() => refreshFinds(store, defaultFinds()));
 getClient()?.auth.onAuthStateChange(() => { void refreshSites(store, sites).then(() => refreshFinds(store, defaultFinds())); });
+const firstRoot = document.createElement('div');
+ui.append(firstRoot);
+mountFirstLaunch(firstRoot, store);
 const bootRoot = document.createElement('div');
 ui.append(bootRoot);
 mountBoot(bootRoot, store, { fontsReady: document.fonts?.ready ?? Promise.resolve() });

@@ -8,6 +8,7 @@ import { icon } from './icons';
 import { mountSheet } from './sheet';
 import { showToast } from './toast';
 import { defaultFinds, saveCandidate } from './dock';
+import { formatCoord } from '../geo/format';
 
 export interface CandidateSheetDeps {
   svc?: FindsService;
@@ -136,7 +137,7 @@ export function mountCandidateSheet(root: HTMLElement, store: Store<AppState>, d
       el('div', { className: 'cap sec', text: 'Measurements' }),
       el('p', { className: 'mono hint', text: `${fmt(c.diameterM)} m across · rise ${fmt(c.riseM)} m` }),
       axes,
-      el('p', { className: 'mono hint', text: `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}` }),
+      el('p', { className: 'mono hint', text: formatCoord(c.lat, c.lng, store.get().coordFormat) }),
       el('div', { className: 'cap sec', text: 'Evidence' }), ...evidenceRows(c),
       el('p', { className: 'hint', text: c.alt === 'Unknown' ? 'No common look-alike found.' : `Could also be: ${c.alt}.` }),
       el('div', { className: 'acct-row cand-detail-acts' }, save, three, maps, drop),
