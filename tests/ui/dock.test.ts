@@ -1,0 +1,95 @@
+import { mountDock } from '../../src/ui/dock';
+import { mountToast } from '../../src/ui/toast';
+import { SAMPLE_CANDIDATES } from '../../src/data/sampleCandidates';
+import { layoutBoxes, type Box } from '../../src/ui/layout';
+import { createStore, initialState } from '../../src/state/store';
+
+const setup = (candidates = SAMPLE_CANDIDATES) => {
+  const store = createStore({ ...initialState(), candidates });
+  const root = document.createElement('div');
+  mountDock(root, store);
+  return { store, root };
+};
+
+test('collapsed bar summarises the candidates in view', () => {
+  const { root } = setup();
+  expect(root.textContent).toContain('3 candidates in view');
+  expect(root.textContent).toContain('Top · C-01 · 82');
+});
+
+test('tapping the bar expands the dock', () => {
+  const { store, root } = setup();
+  root.querySelector<HTMLButtonElement>('.dock-bar')!.click();
+  expect(store.get().dock.expanded).toBe(true);
+  expect(root.querySelectorAll('.cand').length).toBe(3);
+});
+
+test('index is clamped to the last card', () => {
+  const { store, root } = setup();
+  store.set({ dock: { expanded: true, index: 9 } });
+  const on = root.querySelectorAll('[data-pager].on');
+  expect(on.length).toBe(1);
+  expect(on[0].getAttribute('data-i')).toBe('2');
+});
+
+test('tapping a pager square selects that card', () => {
+  const { store, root } = setup();
+  store.set({ dock: { expanded: true, index: 0 } });
+  root.querySelector<HTMLButtonElement>('[data-pager][data-i="1"]')!.click();
+  expect(store.get().dock.index).toBe(1);
+});
+
+test('collapse button returns to the bar', () => {
+  const { store, root } = setup();
+  store.set({ dock: { expanded: true, index: 0 } });
+  root.querySelector<HTMLButtonElement>('[aria-label="Collapse candidates"]')!.click();
+  expect(store.get().dock.expanded).toBe(false);
+});
+
+test('cards show measurements, alternative and sample tag', () => {
+  const { store, root } = setup();
+  store.set({ dock: { expanded: true, index: 0 } });
+  const card = root.querySelector('.cand')!;
+  expect(card.textContent).toContain('28×24 m · rise 1.6 m · round');
+  expect(card.textContent).toContain('Could also be');
+  expect(card.textContent).toContain('Sample data');
+});
+
+test('empty candidates hides the dock but keeps the scan button', () => {
+  const { root } = setup([]);
+  expect(root.querySelector('.dock-bar')).toBeNull();
+  expect(root.querySelector('.scan-btn')).not.toBeNull();
+});
+
+test('scan button shows a coming-soon toast', () => {
+  const { root } = setup();
+  const toastRoot = document.createElement('div');
+  mountToast(toastRoot);
+  root.querySelector<HTMLButtonElement>('.scan-btn')!.click();
+  expect(toastRoot.textContent).toBe('Scanning arrives in the next build');
+});
+
+const overlaps = (a: Box, b: Box) => a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right;
+
+test.each([
+  [375, 667, 0, false],
+  [375, 667, 0, true],
+  [390, 844, 34, false],
+  [390, 844, 34, true],
+])('controls do not overlap at %ix%i (safe bottom %i, expanded %s)', (w, h, safe, expanded) => {
+  const boxes = layoutBoxes(w, h, { safeTop: safe ? 47 : 20, safeBottom: safe, expanded });
+  const names = Object.keys(boxes) as (keyof typeof boxes)[];
+  for (let i = 0; i < names.length; i++)
+    for (let j = i + 1; j < names.length; j++)
+      expect(overlaps(boxes[names[i]], boxes[names[j]]), `${names[i]} vs ${names[j]}`).toBe(false);
+  Object.values(boxes).forEach(b => { expect(b.top).toBeGreaterThanOrEqual(0); expect(b.bottom).toBeLessThanOrEqual(h); });
+});
+
+test('pager squares are full tap targets', () => {
+  const { store, root } = setup();
+  store.set({ dock: { expanded: true, index: 0 } });
+  root.querySelectorAll<HTMLButtonElement>('[data-pager]').forEach(b => {
+    expect(b.style.minWidth).toBe('44px');
+    expect(b.style.minHeight).toBe('44px');
+  });
+});

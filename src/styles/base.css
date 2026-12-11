@@ -43,3 +43,29 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .chips { align-items: center; }
 .search-hint { position: fixed; top: calc(var(--safe-top) + 56px); left: 14px; right: 64px; color: var(--text); text-shadow: 0 0 6px var(--bg); }
 .search-hint:empty { display: none; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-top) + 60px); padding: 10px 14px; font-size: 14px; white-space: nowrap; z-index: 5; }
+.scan-btn { position: fixed; left: 50%; transform: translateX(-50%); width: 150px; bottom: calc(var(--safe-bottom) + 26px + 52px + 16px); clip-path: var(--ch); letter-spacing: 0.16em; color: var(--on-accent); transition: bottom 0.35s cubic-bezier(.2,.8,.2,1); }
+.expanded .scan-btn { bottom: calc(var(--safe-bottom) + 26px + 230px + 16px); }
+.dock { position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 26px); }
+.dock-bar { width: 100%; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; }
+.dock-count { width: 30px; height: 30px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-size: 12px; clip-path: var(--cs); }
+.dock-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dock-title { font-size: 15px; font-weight: 500; }
+.dock-track { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; height: 186px; }
+.dock-track::-webkit-scrollbar { display: none; }
+.cand { flex: 0 0 calc(100% - 46px); scroll-snap-align: start; padding: 14px; height: 186px; display: flex; flex-direction: column;
+  background: linear-gradient(var(--accent), var(--accent)) left top / 22px 1.5px no-repeat, linear-gradient(var(--accent), var(--accent)) left top / 1.5px 22px no-repeat, var(--panel); }
+.cand-head { display: flex; align-items: center; gap: 8px; }
+.cand-head .sample { flex: 1; }
+.cand-score { margin-left: auto; color: var(--accent); font-size: 20px; }
+.cand-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin-top: 2px; }
+.cand-meas { font-size: 13px; color: var(--dim); margin-top: 4px; }
+.cand-alt { font-size: 13px; color: var(--dim); margin-top: 6px; flex: 1; overflow: hidden; }
+.cand-acts { display: flex; gap: 8px; }
+.cand-act { flex: 1; height: 40px; }
+.cand-act.accent { color: var(--on-accent); }
+.dock-pager { height: 44px; position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; }
+.dock-pager [data-pager] { width: 44px; height: 44px; display: grid; place-items: center; }
+.dock-pager [data-pager] i { width: 5px; height: 5px; background: var(--dim); }
+.dock-pager [data-pager].on i { background: var(--accent); }
+.dock-collapse { position: absolute; right: 0; top: 0; }

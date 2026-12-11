@@ -5,8 +5,11 @@ import { createMap } from './map/map';
 import { mountStatus } from './ui/status';
 import { mountRail } from './ui/rail';
 import { mountSearchBar } from './ui/searchBar';
+import { mountDock } from './ui/dock';
+import { mountToast } from './ui/toast';
+import { SAMPLE_CANDIDATES } from './data/sampleCandidates';
 
-const store = createStore({ ...initialState(), theme: savedTheme() });
+const store = createStore({ ...initialState(), theme: savedTheme(), candidates: SAMPLE_CANDIDATES });
 applyTheme(store.get().theme);
 
 const ui = document.getElementById('ui')!;
@@ -17,5 +20,11 @@ ui.append(statusRoot);
 const map = createMap(document.getElementById('map')!, store);
 mountSearchBar(ui, store, p => map.flyTo({ center: [p.lng, p.lat], zoom: 16 }));
 mountRail(ui, store);
+const dockRoot = document.createElement('div');
+ui.append(dockRoot);
+mountDock(dockRoot, store);
+const toastRoot = document.createElement('div');
+ui.append(toastRoot);
+mountToast(toastRoot);
 window.addEventListener('klidar:north', () => map.easeTo({ bearing: 0, pitch: 0 }));
 mountStatus(statusRoot, store);
