@@ -39,6 +39,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .chips { position: fixed; left: 12px; display: flex; gap: 6px; }
 .chip { padding: 8px 10px; min-height: 32px; display: inline-flex; align-items: center; background: var(--panel); }
 .chip.accent { background: var(--accent); color: var(--on-accent); }
+.chip.on { box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
 .rail { position: fixed; right: 12px; display: flex; flex-direction: column; }
 .chip-hit { display: inline-flex; align-items: center; margin: -6px 0; }
 .chips { align-items: center; }
@@ -305,5 +306,7 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .no-cov { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
 body:has(.no-cov) .scan-btn { visibility: hidden; }
 .ctx-row .outline.cap { padding: 0 12px; }
+.ctx-row > div:first-child { flex: 1; min-width: 0; padding: 8px 12px 8px 0; }
+.ctx-row > .seg { flex: 0 0 148px; }
 .acct-row > .wide { flex: 1; }
 body:has(.sheet) .scan-btn { visibility: hidden; }

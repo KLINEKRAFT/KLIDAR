@@ -3,6 +3,7 @@ import { localRelief, riseHeight } from './relief';
 import { findBlobs } from './blobs';
 import { domeMatch } from './template';
 import { flowAccumulation, penalties } from './context';
+import { burnStreams, linesToUtm } from './nhd';
 import { scoreBlob, type ScoreComponents } from './score';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
@@ -33,6 +34,8 @@ export interface PipelineOptions {
   onGrid?: (g: Grid) => void;
   /** Lowest score kept; defaults to MIN_SCORE. */
   minScore?: number;
+  /** NHD flowlines (lng/lat) burned in as channels beside the D8 flow. */
+  streams?: [number, number][][];
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
@@ -54,7 +57,7 @@ const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'Abort
 
 /** Run the whole scan on one elevation grid. */
 export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandidate[] {
-  const { signal, onStep = () => {}, known = [], onGrid, minScore = MIN_SCORE } = opts;
+  const { signal, onStep = () => {}, known = [], onGrid, minScore = MIN_SCORE, streams = [] } = opts;
   const check = () => { if (signal?.aborted) throw abortError(); };
   check();
 
@@ -82,6 +85,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     return !edge && bad / b.cells.length <= MAX_NODATA_SHARE;
   });
   const flow = flowAccumulation(g);
+  if (streams.length) burnStreams(flow, g, linesToUtm(streams, g.zone));
   check();
 
   onStep('rank', 85);

@@ -2,6 +2,7 @@ import type maplibregl from 'maplibre-gl';
 import type { AppState, Store } from '../state/store';
 import { needsWindow, paramKey, type ViewParams } from '../scan/terrainViews';
 import type { RenderResult } from '../scan/client';
+import { whenStyleReady } from './ready';
 
 export type RenderFn = (bounds: [number, number, number, number], params: ViewParams) => Promise<RenderResult>;
 
@@ -61,7 +62,7 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
     }
     cancelled = false;
     const apply = () => paint(res.data);
-    if (map.isStyleLoaded()) apply(); else map.once('load', apply);
+    whenStyleReady(map, apply);
     store.set({ computeStatus: 'ready' });
   };
 

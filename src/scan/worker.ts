@@ -3,6 +3,7 @@ import { findTiles } from '../elevation/tiles';
 import { assertCoverage, readWindow, windowBounds, windowForView } from '../elevation/read';
 import { toUtm } from '../geo/utm';
 import { runPipeline } from './pipeline';
+import { fetchFlowlines } from './nhd';
 import { candidateDetail } from './detail';
 import { fillNoData, type Grid } from './grid';
 import { createRenderer } from './renderer';
@@ -53,13 +54,14 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     const win = windowForView(bounds);
     // Ask only for the tiles under the window actually scanned (the centre 2 km at most).
     const tiles = await findTiles(windowBounds(win));
-    const grid = await readWindow(tiles, win);
+    // NHD flowlines join the D8 flow for the drainage check; a failed lookup gives none.
+    const [grid, streams] = await Promise.all([readWindow(tiles, win), fetchFlowlines(windowBounds(win))]);
     assertCoverage(grid);
     const knownPts = known.map((k) => {
       const [x, y] = toUtm(k.lng, k.lat, win.zone);
       return { id: k.id, x, y, radiusM: k.radiusM };
     });
-    const candidates = runPipeline(grid, { known: knownPts, minScore, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', step, pct }) });
+    const candidates = runPipeline(grid, { known: knownPts, minScore, streams, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', step, pct }) });
     post({ type: 'done', candidates, zone: win.zone, sources: [...new Set(tiles.map((t) => t.project))] });
   } catch (err) {
     const code = (err as { code?: string }).code ?? 'read-failed';

@@ -71,7 +71,15 @@ export interface AppState {
   noCoverage: { lat: number; lng: number } | null;
   /** 1 m tile footprints drawn as the coverage outline. */
   coverageBoxes: Box[];
+  /** Context map layers that are on. */
+  context: Record<ContextLayer, boolean>;
+  /** Historic topo shows the newest edition on or before this year. */
+  topoYear: number;
+  /** NAIP photo year at the map centre, once looked up. */
+  aerialYear: number | null;
 }
+
+export type ContextLayer = 'water' | 'topo' | 'aerial' | 'soils';
 
 export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' };
 
@@ -107,6 +115,9 @@ export function initialState(): AppState {
     sunAzimuth: 315,
     exaggeration: 3,
     computeStatus: 'idle',
+    context: { water: false, topo: false, aerial: false, soils: false },
+    topoYear: 1940,
+    aerialYear: null,
     sheet: 'none',
     dock: { expanded: false, index: 0 },
     candidates: [],

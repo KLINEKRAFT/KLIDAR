@@ -1,4 +1,5 @@
-import type { AppState, ReliefScale, Store, TerrainView } from '../state/store';
+import type { AppState, ContextLayer, ReliefScale, Store, TerrainView } from '../state/store';
+import { CONTEXT_SOURCES, TOPO_YEARS } from '../map/contextLayers';
 import { el } from './dom';
 import { mountSheet, segment } from './sheet';
 
@@ -41,8 +42,17 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
     const pub = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => store.set({ showPublic: v === 'show' }));
     const known = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => store.set({ showKnown: v === 'show' }));
     const status = el('p', { className: 'mono hint compute-status' });
-    const ctx = (name: string, src: string) =>
-      el('div', { className: 'ctx-row' }, el('div', {}, el('div', { text: name }), el('div', { className: 'mono hint', text: src })), el('span', { className: 'cap', text: 'Coming soon' }));
+    const ctx = (k: ContextLayer, name: string) => {
+      const src = el('div', { className: 'mono hint' });
+      const seg = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => {
+        const s = store.get();
+        store.set({ context: { ...s.context, [k]: v === 'show' } });
+      });
+      const node = el('div', { className: 'ctx-row' }, el('div', {}, el('div', { text: name }), src), seg.node);
+      return { node, src, seg };
+    };
+    const rows = { water: ctx('water', 'Water'), topo: ctx('topo', 'Historic topo'), aerial: ctx('aerial', 'Aerial photos'), soils: ctx('soils', 'Soils') };
+    const topoYear = slider('Topo year', TOPO_YEARS[0], TOPO_YEARS[1], v => store.set({ topoYear: v }));
 
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Layers' }), el('span', { className: 'cap', text: '3DEP · best available' })),
@@ -55,11 +65,19 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Public sites' }), pub.node),
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Saved finds' }), fnd.node),
       el('div', { className: 'cap sec', text: 'Context' }),
-      ctx('Water', 'USGS NHD'), ctx('Historic topo', 'USGS topoView'), ctx('Aerial photos', 'USDA NAIP'), ctx('Soils', 'USDA SSURGO'),
+      rows.water.node, rows.topo.node, topoYear.node, rows.aerial.node, rows.soils.node,
+      el('p', { className: 'hint', text: 'Context layers come straight from public map services; they see the area on screen, as the terrain tiles do.' }),
     );
 
     return s => {
       view.set(s.view);
+      for (const k of Object.keys(rows) as ContextLayer[]) rows[k].seg.set(s.context[k] ? 'show' : 'hide');
+      rows.water.src.textContent = `${CONTEXT_SOURCES.water} · current`;
+      rows.topo.src.textContent = `${CONTEXT_SOURCES.topo} · newest on or before ${s.topoYear}`;
+      rows.aerial.src.textContent = s.context.aerial && s.aerialYear ? `${CONTEXT_SOURCES.aerial} · ${s.aerialYear}` : `${CONTEXT_SOURCES.aerial} · newest year`;
+      rows.soils.src.textContent = `${CONTEXT_SOURCES.soils} · current`;
+      topoYear.input.value = String(s.topoYear);
+      topoYear.readout.textContent = String(s.topoYear);
       status.textContent = COMPUTE_TEXT[s.computeStatus] ?? (s.computeStatus === 'idle' ? '' : 'Could not compute this view here');
       known.set(s.showKnown ? 'show' : 'hide');
       pub.set(s.showPublic ? 'show' : 'hide');

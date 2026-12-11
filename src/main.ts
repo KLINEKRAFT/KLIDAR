@@ -40,6 +40,7 @@ import { mountNoCoverage } from './ui/noCoverage';
 import { mountCoverageLayer } from './map/coverageLayer';
 import { mountCandidateSheet } from './ui/candidateSheet';
 import { mountComputedLayer } from './map/computedLayer';
+import { mountContextLayers } from './map/contextLayers';
 import { requestRender } from './scan/client';
 
 const prefs = loadPrefs();
@@ -94,6 +95,7 @@ mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);
 mountComputedLayer(map, store, (b, p) => requestRender(b, p));
+mountContextLayers(map, store);
 mountLawsSheet(sheetRoot, store);
 const noCovRoot = document.createElement('div');
 ui.append(noCovRoot);
