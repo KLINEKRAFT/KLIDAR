@@ -47,13 +47,15 @@ export function mountSiteSheet(root: HTMLElement, store: Store<AppState>, svc: S
       await done();
     });
 
+    const profileBtn = d.ext_id && /^US-\d{3}$/i.test(d.ext_id) ? tapTarget(el('button', { className: 'outline cap', text: 'View profile' })) : null;
+    profileBtn?.addEventListener('click', () => store.set({ sheet: 'none', siteDraft: null, page: { name: 'site', slug: d.ext_id!.toLowerCase() } }));
     const links = [d.source_url, d.source_url2].filter(Boolean).map(u => el('a', { className: 'mono hint src-link', text: u!, attrs: { href: u!, target: '_blank', rel: 'noopener noreferrer' } }));
     body.append(
       title, where,
       name, kind, notes,
       el('label', { className: 'ctx-row' }, el('span', { text: 'Use in scan accuracy test' }), test),
       ...links,
-      el('div', { className: 'acct-row' }, save, editing ? del : ''),
+      el('div', { className: 'acct-row' }, save, editing ? del : '', profileBtn ?? ''),
     );
     return () => {};
   });

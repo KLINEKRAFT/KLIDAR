@@ -89,3 +89,10 @@ test('Layers can hide and show known sites', () => {
   click(s.root, 'Show');
   expect(s.store.get().showKnown).toBe(true);
 });
+
+test('Layers can hide and show the public reference sites', () => {
+  const s = open('layers');
+  const row = [...s.root.querySelectorAll('.scale-row')].find((r) => r.textContent?.includes('Public sites'))!;
+  [...row.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Hide')!.click();
+  expect(s.store.get().showPublic).toBe(false);
+});

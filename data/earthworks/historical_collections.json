@@ -1,0 +1,15 @@
+{
+  "note": "Nineteenth-century source collections and stewardship references from research/indigenous_earthworks_research.docx (Research brief, version 02).",
+  "collections": [
+    { "id": "HC-01", "year": 1820, "title": "Caleb Atwater — Description of the Antiquities", "summary": "Early Ohio and western-state earthwork documentation; available in a later collected edition.", "kind": "Digital edition", "url": "https://www.loc.gov/resource/gdcmassbookdig.writingsofcaleba00atwa/?sp=1&st=gallery" },
+    { "id": "HC-02", "year": 1848, "title": "Squier & Davis — Ancient Monuments of the Mississippi Valley", "summary": "Landmark Smithsonian volume containing descriptions and illustrations of eastern US earthworks.", "kind": "Digital edition", "url": "https://www.loc.gov/item/2021666743/" },
+    { "id": "HC-03", "year": 1855, "title": "I. A. Lapham — The Antiquities of Wisconsin", "summary": "Historical surveys of Wisconsin earthworks and effigies.", "kind": "Digital edition", "url": "https://www.biodiversitylibrary.org/bibliography/40358" },
+    { "id": "HC-04", "year": 1894, "title": "Cyrus Thomas — Report on the Mound Explorations of the Bureau of Ethnology", "summary": "Federal synthesis of late nineteenth-century mound investigations.", "kind": "Digital edition", "url": "https://repository.si.edu/handle/10088/91661" },
+    { "id": "HC-05", "year": null, "title": "Smithsonian National Anthropological Archives — Division of Mound Exploration Records", "summary": "Related archive.", "kind": "Finding aid", "url": "https://sova.si.edu/record/naa.ms2400" }
+  ],
+  "stewardship": [
+    { "id": "ST-01", "title": "USGS GIS data download", "summary": "3DEP elevation products and LiDAR data for legitimate mapping and heritage research. Do not treat an elevation anomaly as an archaeological identification.", "url": "https://www.usgs.gov/the-national-map-data-delivery/gis-data-download" },
+    { "id": "ST-02", "title": "Federal confidentiality provision (16 USC 470hh)", "summary": "Federal law restricts disclosure of certain archaeological resource locations when harm is a risk. No digging, collection or disturbance is authorized by the dataset.", "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title16/html/USCODE-2024-title16-chap1B-sec470hh.htm" },
+    { "id": "ST-03", "title": "Oklahoma Archeological Survey — cultural resource management", "summary": "For nonpublic research, coordinate with Tribal Historic Preservation Offices, State Historic Preservation Offices and qualified archaeologists.", "url": "https://www.ou.edu/cas/oklahoma-archeological-survey/cultural-resource-management" }
+  ]
+}

@@ -1,0 +1,2310 @@
+{
+  "schema_version": "1.2.0",
+  "dataset_name": "Indigenous Earthworks — Digital Site Profiles",
+  "record_count": 19,
+  "source_dataset": "indigenous_earthworks_sites.csv",
+  "last_compiled": "2026-12-11",
+  "notes": [
+    "Join to the existing map database by site_id; no new archaeological coordinates are supplied.",
+    "Dates are approximate or documentation milestones, not discovery dates. Original milestones are retained as inherited and require further verification where indicated.",
+    "Empty research and media arrays mean not yet cataloged, not absent.",
+    "Public interpretive profiles only; no sensitive feature or artifact findspots.",
+    "Spiro expanded and verified in this revision. Other inherited records are not newly re-audited. Related research is not necessarily LiDAR."
+  ],
+  "sites": [
+    {
+      "site_id": "US-001",
+      "slug": "spiro-mounds",
+      "name": "Spiro Mounds",
+      "aliases": [
+        "Spiro Mound Group",
+        "Spiro Mounds Archaeological Center"
+      ],
+      "subtitle": "An ancestral Caddoan ceremonial center in the Arkansas River Valley",
+      "location": {
+        "locality": "Spiro",
+        "state": "OK",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian / ancestral Caddoan ceremonial center",
+      "culture": "Mississippian; ancestral Caddoan",
+      "occupation_period": "c. 800–1450 CE (major settlement and mound-center era); later habitation to c. 1600 CE",
+      "summary": "Spiro was an important Indigenous ceremonial and political center in the Arkansas River Valley. The Oklahoma Historical Society describes permanent settlement beginning around 800 CE and a flourishing period from approximately 900 to 1300 CE. Its communities participated in far-reaching networks of exchange, ceremony and artistic expression.",
+      "significance": "Spiro offers a window into regional social and religious life and the connections between ancestral Caddoan communities and the broader Mississippian world. Its history also illustrates the lasting harm of commercial looting and the importance of Indigenous-led interpretation and preservation.",
+      "highlights": [
+        "Monumental earthwork architecture",
+        "Regional exchange and cultural networks",
+        "Public interpretive center and reconstructed dwelling",
+        "Preservation history and contemporary Tribal cultural continuity"
+      ],
+      "preservation": {
+        "status": "National Register of Historic Places (1969); Oklahoma Historical Society archaeological center",
+        "access": "Public interpretation only; check OHS visitor information and stay on designated routes.",
+        "official_url": "https://www.okhistory.org/sites/spiromounds",
+        "visitor_url": "https://www.okhistory.org/sites/visit-spiro-mounds"
+      },
+      "documentation": {
+        "milestone": "1913–1914",
+        "note": "Thoburn visited in winter 1913–1914; this is a documented archaeological milestone, not discovery or first Indigenous knowledge."
+      },
+      "timeline": [
+        {
+          "date_label": "c. 800 CE",
+          "event_type": "occupation",
+          "description": "Permanent settlement begins in the OHS chronology.",
+          "source_ids": [
+            "US-001-S01"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "c. 900–1300 CE",
+          "event_type": "occupation",
+          "description": "Period of major political and ceremonial activity.",
+          "source_ids": [
+            "US-001-S01"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "c. 1450 CE",
+          "event_type": "occupation",
+          "description": "Mound center declines; later settlement persists for a time.",
+          "source_ids": [
+            "US-001-S01"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "Late 1800s",
+          "event_type": "historical_context",
+          "description": "Choctaw and Choctaw Freedmen cultivated the land without major disturbance of the site.",
+          "source_ids": [
+            "US-001-S01"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "1913–1914",
+          "event_type": "documentation_milestone",
+          "description": "Early documented archaeological visit by Joseph B. Thoburn.",
+          "source_ids": [
+            "US-001-S02",
+            "US-001-S03"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "1930s",
+          "event_type": "preservation_history",
+          "description": "Commercial looting caused extensive damage, followed by institutional archaeological work and preservation efforts.",
+          "source_ids": [
+            "US-001-S01",
+            "US-001-S06"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "1969",
+          "event_type": "designation",
+          "description": "Listed on the National Register of Historic Places.",
+          "source_ids": [
+            "US-001-S01"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "May 9, 1978",
+          "event_type": "public_interpretation",
+          "description": "Archaeological center opened to the public.",
+          "source_ids": [
+            "US-001-S01"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "2011",
+          "event_type": "research",
+          "description": "Collaborative Spiro Landscape Archaeological Project began.",
+          "source_ids": [
+            "US-001-S04"
+          ],
+          "verification": "reviewed_public_source"
+        },
+        {
+          "date_label": "Modern exhibition",
+          "event_type": "cultural_interpretation",
+          "description": "Museum exhibition developed with the Caddo Nation and Wichita and Affiliated Tribes.",
+          "source_ids": [
+            "US-001-S05",
+            "US-001-S08"
+          ],
+          "verification": "reviewed_public_source"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "No site-specific LiDAR publication verified in this package; geophysical research is separately cataloged.",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.okhistory.org/sites/spiromounds",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-001-M01",
+            "site_id": "US-001",
+            "role": "hero",
+            "kind": "reconstruction_photo",
+            "commons_title": "File:House at spiro mounds.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:House_at_spiro_mounds.jpg",
+            "caption": "Reconstructed dwelling at Spiro Mounds",
+            "alt_text": "Reconstructed dwelling at Spiro Mounds",
+            "review_status": "source_candidate_review_required",
+            "license_status": "source_page_reviewed_pending_publication_review",
+            "local_path": null,
+            "author": "Smallchief",
+            "license": "CC BY-SA 3.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+            "original_file_url": "https://upload.wikimedia.org/wikipedia/commons/1/15/House_at_spiro_mounds.jpg"
+          },
+          {
+            "media_id": "US-001-M02",
+            "site_id": "US-001",
+            "role": "gallery",
+            "kind": "reconstruction_photo",
+            "commons_title": "File:Woolaroc - Rekonstruktion Spiro Dorf 1.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Woolaroc_-_Rekonstruktion_Spiro_Dorf_1.jpg",
+            "caption": "Woolaroc museum model of ancient Spiro, view 1",
+            "alt_text": "Photograph of a museum reconstruction of the Spiro settlement, view 1",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null,
+            "review_note": "Confirm permission for underlying model as well as the photograph; do not publish until reviewed."
+          },
+          {
+            "media_id": "US-001-M03",
+            "site_id": "US-001",
+            "role": "gallery",
+            "kind": "reconstruction_photo",
+            "commons_title": "File:Woolaroc - Rekonstruktion Spiro Dorf 2.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Woolaroc_-_Rekonstruktion_Spiro_Dorf_2.jpg",
+            "caption": "Woolaroc museum model of ancient Spiro, view 2",
+            "alt_text": "Photograph of a museum reconstruction of the Spiro settlement, view 2",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null,
+            "review_note": "Confirm permission for underlying model as well as the photograph; do not publish until reviewed."
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-001-S01",
+        "US-001-S03",
+        "US-001-S05"
+      ],
+      "sources": [
+        {
+          "source_id": "US-001-S01",
+          "title": "Oklahoma Historical Society — Archaeological Center",
+          "url": "https://www.okhistory.org/sites/spiromounds",
+          "category": "official_reference",
+          "verification": "reviewed_public_source"
+        },
+        {
+          "source_id": "US-001-S02",
+          "title": "James A. Brown — The Spiro Ceremonial Center (1996)",
+          "url": "https://www.jstor.org/stable/10.3998/mpub.11395516",
+          "category": "historical_reference",
+          "verification": "reviewed_public_source"
+        },
+        {
+          "source_id": "US-001-S03",
+          "title": "OHS Encyclopedia — Spiro Mounds",
+          "url": "https://www.okhistory.org/publications/enc/entry?entry=SP012",
+          "category": "historical_reference",
+          "verification": "reviewed_public_source"
+        },
+        {
+          "source_id": "US-001-S04",
+          "title": "Oklahoma Archeological Survey — Spiro Landscape Archaeological Project",
+          "url": "https://www.ou.edu/cas/oklahoma-archeological-survey/research",
+          "category": "research_project",
+          "verification": "reviewed_public_source"
+        },
+        {
+          "source_id": "US-001-S05",
+          "title": "National Cowboy & Western Heritage Museum — Spiro exhibition",
+          "url": "https://nationalcowboymuseum.org/exhibitions/spiro-and-the-art-of-the-mississippian-world/",
+          "category": "museum_reference",
+          "verification": "reviewed_public_source"
+        },
+        {
+          "source_id": "US-001-S06",
+          "title": "Arkansas Archeological Survey — Investigating Spiro Mounds",
+          "url": "https://archeology.uark.edu/who-we-are/50moments/spiromounds/",
+          "category": "research_reference",
+          "verification": "reviewed_public_source"
+        },
+        {
+          "source_id": "US-001-S07",
+          "title": "OHS — Plan your visit",
+          "url": "https://www.okhistory.org/sites/visit-spiro-mounds",
+          "category": "visitor_reference",
+          "verification": "reviewed_public_source"
+        },
+        {
+          "source_id": "US-001-S08",
+          "title": "Spiro exhibition — Tribal and institutional acknowledgments",
+          "url": "https://www.spiromounds.com/acknowledgments/",
+          "category": "cultural_context",
+          "verification": "reviewed_public_source"
+        }
+      ],
+      "related_site_ids": [
+        "US-002",
+        "US-003",
+        "US-004"
+      ],
+      "cultural_context_note": "Archaeological labels are scholarly terms, not necessarily the names used by the communities themselves. The museum exhibition was developed with the Caddo Nation and Wichita and Affiliated Tribes; their perspectives should inform interpretation. No exclusive affiliation is inferred. Cultural review is pending.",
+      "related_research": [
+        {
+          "research_id": "US-001-R01",
+          "start_year": 2011,
+          "method": "geophysical survey and archaeological research",
+          "title": "Spiro Landscape Archaeological Project (SLAP)",
+          "summary": "Collaborative University of Oklahoma and University of Arkansas research on the history of habitation at the public archaeological complex.",
+          "source_ids": [
+            "US-001-S04",
+            "US-001-S06"
+          ],
+          "is_lidar": false
+        }
+      ],
+      "related_site_note": "Regional comparative reading, not a claim of direct political affiliation."
+    },
+    {
+      "site_id": "US-002",
+      "slug": "plum-bayou-mounds-formerly-toltec",
+      "name": "Plum Bayou Mounds (formerly Toltec)",
+      "aliases": [
+        "Toltec Mounds (historical name)"
+      ],
+      "subtitle": "Regional ceremonial gathering place",
+      "location": {
+        "locality": "Scott",
+        "state": "AR",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Plum Bayou ceremonial gathering center",
+      "culture": "Plum Bayou",
+      "occupation_period": "c. 650–1050 CE",
+      "summary": "This central Arkansas complex served as a social, political and religious gathering place for communities of the Plum Bayou tradition.",
+      "significance": "The complex demonstrates regional ceremonial organization and Indigenous landscape engineering.",
+      "highlights": [
+        "Mound-and-plaza architecture",
+        "Woodland-period community traditions",
+        "Indigenous agricultural interpretation"
+      ],
+      "preservation": {
+        "status": "National Historic Landmark; state archaeological park",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://archeology.uark.edu/who-we-are/research-stations/plum-bayou/"
+      },
+      "documentation": {
+        "milestone": "1879; 1882",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1879; 1882",
+          "event_type": "documentation_milestone",
+          "description": "Museum and Bureau of Ethnology investigations; renamed in 2022 after Tribal consultation.",
+          "source_ids": [
+            "US-002-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "2022",
+          "event_type": "Renaming",
+          "description": "The park and research station adopted the name Plum Bayou Mounds.",
+          "source_ids": [
+            "US-002-S01"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://archeology.uark.edu/who-we-are/research-stations/plum-bayou/",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-002-M01",
+            "site_id": "US-002",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Chromesun toltec mounds photo01.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Chromesun_toltec_mounds_photo01.jpg",
+            "caption": "Landscape at Plum Bayou Mounds",
+            "alt_text": "Landscape at Plum Bayou Mounds",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-002-M02",
+            "site_id": "US-002",
+            "role": "gallery",
+            "kind": "illustration",
+            "commons_title": "File:Toltec Mounds Archeological Site Overview HRoe 2013.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Toltec_Mounds_Archeological_Site_Overview_HRoe_2013.jpg",
+            "caption": "Illustrated interpretation of Plum Bayou Mounds",
+            "alt_text": "Illustrated interpretation of Plum Bayou Mounds",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-002-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-002-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://archeology.uark.edu/who-we-are/research-stations/plum-bayou/",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-002-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://archeology.uark.edu/who-we-are/research-stations/toltec-renamed-plum-bayou-mounds/",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-002-S03",
+          "title": "Additional site reference from original dataset",
+          "url": "https://encyclopediaofarkansas.net/entries/toltec-mounds-archeological-state-park-1257/",
+          "category": "site_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-003",
+      "slug": "parkin-archeological-state-park",
+      "name": "Parkin Archeological State Park",
+      "aliases": [],
+      "subtitle": "Village and early-contact history",
+      "location": {
+        "locality": "Parkin",
+        "state": "AR",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian village",
+      "culture": "Mississippian",
+      "occupation_period": "c. 1000–1550 CE",
+      "summary": "Parkin preserves the history of a Mississippian community in northeastern Arkansas. Scholars have proposed a connection with Casqui, described by the de Soto expedition, but this identification is not definitive.",
+      "significance": "The site supports study of Indigenous community life and the transition into the colonial contact era.",
+      "highlights": [
+        "Village organization",
+        "Early-contact history",
+        "Archaeological research and interpretation"
+      ],
+      "preservation": {
+        "status": "State archaeological park and research station",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://archeology.uark.edu/who-we-are/research-stations/parkin/"
+      },
+      "documentation": {
+        "milestone": "1990 (research station)",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1990 (research station)",
+          "event_type": "documentation_milestone",
+          "description": "Modern research station established; earliest written archaeological record not established here. Possible Casqui association, not definitive.",
+          "source_ids": [
+            "US-003-S01"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://archeology.uark.edu/who-we-are/research-stations/parkin/",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-003-M01",
+            "site_id": "US-003",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Parkin Site mound and moat HRoe 2006.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Parkin_Site_mound_and_moat_HRoe_2006.jpg",
+            "caption": "Landscape at Parkin Archeological State Park",
+            "alt_text": "Landscape at Parkin Archeological State Park",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-003-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-003-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://archeology.uark.edu/who-we-are/research-stations/parkin/",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-003-S02",
+          "title": "Additional site reference from original dataset",
+          "url": "https://encyclopediaofarkansas.net/entries/parkin-archeological-state-park-1246/",
+          "category": "site_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-004",
+      "slug": "cahokia-mounds",
+      "name": "Cahokia Mounds",
+      "aliases": [],
+      "subtitle": "Major urban and ceremonial center",
+      "location": {
+        "locality": "Collinsville",
+        "state": "IL",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian urban center",
+      "culture": "Mississippian",
+      "occupation_period": "c. 1050–1350 CE; major urban era",
+      "summary": "Cahokia developed into a large Indigenous urban center with monumental architecture and civic spaces. Its urban growth and social organization are central to the archaeology of eastern North America.",
+      "significance": "Cahokia demonstrates the scale and complexity of Indigenous urbanism before European colonization.",
+      "highlights": [
+        "Monumental earthen architecture",
+        "Urban organization",
+        "World Heritage interpretation"
+      ],
+      "preservation": {
+        "status": "UNESCO World Heritage Site; state historic site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://whc.unesco.org/en/list/198"
+      },
+      "documentation": {
+        "milestone": "1811; 1814",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1811; 1814",
+          "event_type": "documentation_milestone",
+          "description": "Brackenridge visited in 1811; account published in 1814.",
+          "source_ids": [
+            "US-004-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "1982",
+          "event_type": "Designation",
+          "description": "Inscribed on the UNESCO World Heritage List.",
+          "source_ids": [
+            "US-004-S01"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [
+        {
+          "year": 2025,
+          "title": "Midcontinental Journal of Archaeology",
+          "summary": "Published remote-sensing research at the established Cahokia complex; included here as a bibliographic reference, not as a new-site discovery.",
+          "source_id": "US-004-S04",
+          "url": "https://doi.org/10.5406/23274271.50.1.02"
+        },
+        {
+          "year": 2026,
+          "title": "Remote Sensing 18(13), 2229",
+          "summary": "Published remote-sensing research at the established Cahokia complex; included here as a bibliographic reference, not as a new-site discovery.",
+          "source_id": "US-004-S05",
+          "url": "https://doi.org/10.3390/rs18132229"
+        }
+      ],
+      "lidar_research_status": "references_included",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://whc.unesco.org/en/list/198",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-004-M01",
+            "site_id": "US-004",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Monks Mound - Summer 2024.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Monks_Mound_-_Summer_2024.jpg",
+            "caption": "Monks Mound, photographed in 2024",
+            "alt_text": "Monks Mound, photographed in 2024",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-004-M02",
+            "site_id": "US-004",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:Cahokia Woodhenge and Monk's Mound.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Cahokia_Woodhenge_and_Monk%27s_Mound.jpg",
+            "caption": "Woodhenge reconstruction and Monks Mound",
+            "alt_text": "Woodhenge reconstruction and Monks Mound",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-004-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-004-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://whc.unesco.org/en/list/198",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-004-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://transcription.si.edu/projects/libraries-archives/8620/SIL-39088003128519_0355/view",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-004-S03",
+          "title": "Additional site reference from original dataset",
+          "url": "https://www.nga.mil/news/NGA_SLU_team_up_to_survey_Cahokia_Mounds_archaeolo.html",
+          "category": "site_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-004-S04",
+          "title": "Midcontinental Journal of Archaeology",
+          "url": "https://doi.org/10.5406/23274271.50.1.02",
+          "category": "lidar_research",
+          "verification": "publication_reference_reviewed"
+        },
+        {
+          "source_id": "US-004-S05",
+          "title": "Remote Sensing 18(13), 2229",
+          "url": "https://doi.org/10.3390/rs18132229",
+          "category": "lidar_research",
+          "verification": "publication_reference_reviewed"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-005",
+      "slug": "poverty-point",
+      "name": "Poverty Point",
+      "aliases": [],
+      "subtitle": "Monumental earthwork landscape",
+      "location": {
+        "locality": "Epps",
+        "state": "LA",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Late Archaic monumental earthworks",
+      "culture": "Late Archaic; Poverty Point",
+      "occupation_period": "c. 1700–1100 BCE (approximate)",
+      "summary": "Poverty Point is an extensive Late Archaic complex built by Indigenous communities with far-reaching exchange relationships. Its monumental construction predates the Mississippian tradition by many centuries.",
+      "significance": "The site challenges assumptions about the social organization needed to create large public earthworks.",
+      "highlights": [
+        "Curving earthen ridges",
+        "Monumental construction",
+        "Long-distance exchange"
+      ],
+      "preservation": {
+        "status": "UNESCO World Heritage Site; state historic site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://whc.unesco.org/en/list/1435/"
+      },
+      "documentation": {
+        "milestone": "1873",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1873",
+          "event_type": "documentation_milestone",
+          "description": "Early published report; ridges were initially interpreted as natural.",
+          "source_ids": [
+            "US-005-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "1972",
+          "event_type": "Preservation",
+          "description": "Opened as a state historic site.",
+          "source_ids": [
+            "US-005-S01"
+          ],
+          "verification": "public_reference"
+        },
+        {
+          "date_label": "2014",
+          "event_type": "Designation",
+          "description": "Inscribed on the UNESCO World Heritage List.",
+          "source_ids": [
+            "US-005-S01"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [
+        {
+          "year": 2013,
+          "title": "National Park Service",
+          "summary": "LiDAR used to document topography and inform erosion / earthwork stability research.",
+          "source_id": "US-005-S03",
+          "url": "https://www.nps.gov/articles/000/dendrogeomorphological-analysis-of-earthwork-stability-at-poverty-point-shs-louisiana.htm"
+        },
+        {
+          "year": 2023,
+          "title": "Antiquity, Convergence at Poverty Point",
+          "summary": "LiDAR elevation model included in revised occupation chronology study; not a newly discovered site.",
+          "source_id": "US-005-S04",
+          "url": "https://www.cambridge.org/core/journals/antiquity/article/convergence-at-poverty-point-a-revised-chronology-of-the-late-archaic-lower-mississippi-valley/121431E2E3469A819185F44BF7AB81EA"
+        }
+      ],
+      "lidar_research_status": "references_included",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://whc.unesco.org/en/list/1435/",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-005-M01",
+            "site_id": "US-005",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Mound A at the Monumental Earthworks Poverty Point World Heritage Site.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Mound_A_at_the_Monumental_Earthworks_Poverty_Point_World_Heritage_Site.jpg",
+            "caption": "Monumental earthwork at Poverty Point",
+            "alt_text": "Monumental earthwork at Poverty Point",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-005-M02",
+            "site_id": "US-005",
+            "role": "gallery",
+            "kind": "historical_photo",
+            "commons_title": "File:Poverty point 1938 USACE.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Poverty_point_1938_USACE.jpg",
+            "caption": "Historical aerial photograph of the public Poverty Point complex, 1938",
+            "alt_text": "Historical aerial photograph of the public Poverty Point complex, 1938",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-005-M03",
+            "site_id": "US-005",
+            "role": "gallery",
+            "kind": "illustration",
+            "commons_title": "File:Poverty Point Mounds overview HRoe 2013.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Poverty_Point_Mounds_overview_HRoe_2013.jpg",
+            "caption": "Illustrated interpretation of Poverty Point",
+            "alt_text": "Illustrated interpretation of Poverty Point",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-005-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-005-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://whc.unesco.org/en/list/1435/",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-005-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://www.metmuseum.org/de/essays/poverty-point-2000-1000-b-c",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-005-S03",
+          "title": "National Park Service",
+          "url": "https://www.nps.gov/articles/000/dendrogeomorphological-analysis-of-earthwork-stability-at-poverty-point-shs-louisiana.htm",
+          "category": "lidar_research",
+          "verification": "publication_reference_reviewed"
+        },
+        {
+          "source_id": "US-005-S04",
+          "title": "Antiquity, Convergence at Poverty Point",
+          "url": "https://www.cambridge.org/core/journals/antiquity/article/convergence-at-poverty-point-a-revised-chronology-of-the-late-archaic-lower-mississippi-valley/121431E2E3469A819185F44BF7AB81EA",
+          "category": "lidar_research",
+          "verification": "publication_reference_reviewed"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-006",
+      "slug": "moundville-archaeological-park",
+      "name": "Moundville Archaeological Park",
+      "aliases": [],
+      "subtitle": "Regional population and political center",
+      "location": {
+        "locality": "Moundville",
+        "state": "AL",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian population center",
+      "culture": "Mississippian",
+      "occupation_period": "c. 1000–1450 CE",
+      "summary": "Moundville was a substantial Mississippian community in central Alabama with a formal ceremonial landscape.",
+      "significance": "The park helps explain regional political organization and the changing roles of large Mississippian centers.",
+      "highlights": [
+        "Plaza-centered community",
+        "Platform architecture",
+        "Public museum interpretation"
+      ],
+      "preservation": {
+        "status": "Public archaeological park",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.moundvillealabama.com/community/parks/archaeological-park"
+      },
+      "documentation": {
+        "milestone": "1869",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1869",
+          "event_type": "documentation_milestone",
+          "description": "Early published scholarly attention; subsequent excavations in early 1900s.",
+          "source_ids": [
+            "US-006-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.moundvillealabama.com/community/parks/archaeological-park",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-006-M01",
+            "site_id": "US-006",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Moundville Archaeological Site Alabama.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Moundville_Archaeological_Site_Alabama.jpg",
+            "caption": "Moundville Archaeological Site",
+            "alt_text": "Moundville Archaeological Site",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-006-M02",
+            "site_id": "US-006",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:Moundville Archaeological Park 01.JPG",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Moundville_Archaeological_Park_01.JPG",
+            "caption": "Jones Archaeological Museum at Moundville",
+            "alt_text": "Jones Archaeological Museum at Moundville",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-006-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-006-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.moundvillealabama.com/community/parks/archaeological-park",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-006-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://encyclopediaofalabama.org/article/moundville-archaeological-park/",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-007",
+      "slug": "etowah-indian-mounds",
+      "name": "Etowah Indian Mounds",
+      "aliases": [],
+      "subtitle": "Political and ceremonial center",
+      "location": {
+        "locality": "Cartersville",
+        "state": "GA",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian political center",
+      "culture": "Mississippian",
+      "occupation_period": "c. 1000–1500 CE",
+      "summary": "Etowah represents a major Mississippian center in northern Georgia, reflecting complex political and ceremonial institutions.",
+      "significance": "The preserved complex illustrates the importance of monumental public architecture in southeastern Indigenous societies.",
+      "highlights": [
+        "Platform mounds",
+        "Civic and ceremonial spaces",
+        "Southeastern cultural history"
+      ],
+      "preservation": {
+        "status": "State historic site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://gastateparks.org/EtowahIndianMounds"
+      },
+      "documentation": {
+        "milestone": "1883–1885",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1883–1885",
+          "event_type": "documentation_milestone",
+          "description": "Smithsonian-era excavations; historical sources vary on the exact start date.",
+          "source_ids": [
+            "US-007-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://gastateparks.org/EtowahIndianMounds",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-007-M01",
+            "site_id": "US-007",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Etowah Indian Mound A.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Etowah_Indian_Mound_A.jpg",
+            "caption": "Earthwork at Etowah Indian Mounds State Historic Site",
+            "alt_text": "Earthwork at Etowah Indian Mounds State Historic Site",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-007-M02",
+            "site_id": "US-007",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:Etowah Indian Mounds.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Etowah_Indian_Mounds.jpg",
+            "caption": "Etowah Indian Mounds historic landscape",
+            "alt_text": "Etowah Indian Mounds historic landscape",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-007-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-007-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://gastateparks.org/EtowahIndianMounds",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-007-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://sah-archipedia.org/buildings/GA-01-015-0001",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-007-S03",
+          "title": "Additional site reference from original dataset",
+          "url": "https://www.georgiaencyclopedia.org/articles/history-archaeology/etowah-mounds/",
+          "category": "site_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-008",
+      "slug": "ocmulgee-mounds",
+      "name": "Ocmulgee Mounds",
+      "aliases": [],
+      "subtitle": "Multiperiod cultural landscape",
+      "location": {
+        "locality": "Macon",
+        "state": "GA",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Multiperiod Indigenous settlement / Mississippian center",
+      "culture": "Multiple Indigenous traditions; Mississippian; Muscogee history",
+      "occupation_period": "Multiple periods; major mound-town era c. 900–1100 CE",
+      "summary": "Ocmulgee preserves evidence of Indigenous history across thousands of years, including an important Mississippian town. The place remains significant to living Indigenous nations.",
+      "significance": "The park connects long-term occupation, changing community traditions and living Indigenous heritage.",
+      "highlights": [
+        "Monumental architecture",
+        "Earth lodge interpretation",
+        "Multiperiod cultural history"
+      ],
+      "preservation": {
+        "status": "National historical park",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.nps.gov/ocmu/learn/historyculture/index.htm"
+      },
+      "documentation": {
+        "milestone": "1933–1934",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1933–1934",
+          "event_type": "documentation_milestone",
+          "description": "Large archaeological investigation began; known in earlier historical accounts.",
+          "source_ids": [
+            "US-008-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.nps.gov/ocmu/learn/historyculture/index.htm",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-008-M01",
+            "site_id": "US-008",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:17 08 192 ocmulgee.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:17_08_192_ocmulgee.jpg",
+            "caption": "Temple mound landscape at Ocmulgee",
+            "alt_text": "Temple mound landscape at Ocmulgee",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-008-M02",
+            "site_id": "US-008",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:15 30 161 ocmulgee.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:15_30_161_ocmulgee.jpg",
+            "caption": "Landscape viewed from the Temple Mound",
+            "alt_text": "Landscape viewed from the Temple Mound",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-008-S01",
+        "US-008-S04"
+      ],
+      "sources": [
+        {
+          "source_id": "US-008-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.nps.gov/ocmu/learn/historyculture/index.htm",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-008-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://npshistory.com/handbooks/historical/24/hh24a.htm",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-008-S03",
+          "title": "Additional site reference from original dataset",
+          "url": "https://npshistory.com/publications/ocmu/index.htm",
+          "category": "site_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-008-S04",
+          "title": "National Park Service: Mississippian culture",
+          "url": "https://www.nps.gov/ocmu/learn/historyculture/mississippian-culture.htm",
+          "category": "cultural_history",
+          "verification": "reviewed_search_result"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-009",
+      "slug": "newark-earthworks",
+      "name": "Newark Earthworks",
+      "aliases": [],
+      "subtitle": "Geometric ceremonial earthworks",
+      "location": {
+        "locality": "Newark",
+        "state": "OH",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Hopewell geometric ceremonial earthworks",
+      "culture": "Hopewell",
+      "occupation_period": "Broad Hopewell era c. 1–400 CE; some construction earlier",
+      "summary": "Newark contains monumental geometric earthworks built by Indigenous communities of the Ohio region. The architecture reflects sophisticated planning and ceremonial relationships.",
+      "significance": "The complex is internationally recognized for its geometric design and cultural significance.",
+      "highlights": [
+        "Geometric architecture",
+        "Ceremonial gathering",
+        "World Heritage interpretation"
+      ],
+      "preservation": {
+        "status": "Part of Hopewell Ceremonial Earthworks UNESCO World Heritage Site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.ohiohistory.org/visit/browse-historical-sites/newark-earthworks-site-history/"
+      },
+      "documentation": {
+        "milestone": "1848",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1848",
+          "event_type": "documentation_milestone",
+          "description": "Published Squier and Davis map; earlier descriptions exist.",
+          "source_ids": [
+            "US-009-S01"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "2023",
+          "event_type": "Designation",
+          "description": "Included in the Hopewell Ceremonial Earthworks World Heritage inscription.",
+          "source_ids": [
+            "US-009-S01",
+            "US-009-S02"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [
+        {
+          "year": 2008,
+          "title": "Ohio State University, Romain and Burks",
+          "summary": "LiDAR exhibit and documentation of the known earthworks; not a new city discovery.",
+          "source_id": "US-009-S03",
+          "url": "https://earthworks.osu.edu/story/lidar-exhibit"
+        }
+      ],
+      "lidar_research_status": "references_included",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.ohiohistory.org/visit/browse-historical-sites/newark-earthworks-site-history/",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-009-M01",
+            "site_id": "US-009",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Ohio Newark Great Circle09.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Ohio_Newark_Great_Circle09.jpg",
+            "caption": "Great Circle Earthworks at Newark",
+            "alt_text": "Great Circle Earthworks at Newark",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-009-M02",
+            "site_id": "US-009",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:End of a ditch at the Great Circle in Newark.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:End_of_a_ditch_at_the_Great_Circle_in_Newark.jpg",
+            "caption": "Earthwork landscape at the Great Circle",
+            "alt_text": "Earthwork landscape at the Great Circle",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-009-S01",
+        "US-009-S02"
+      ],
+      "sources": [
+        {
+          "source_id": "US-009-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.ohiohistory.org/visit/browse-historical-sites/newark-earthworks-site-history/",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-009-S02",
+          "title": "UNESCO: Hopewell Ceremonial Earthworks",
+          "url": "https://whc.unesco.org/en/list/1689/",
+          "category": "designation",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-009-S03",
+          "title": "Ohio State University, Romain and Burks",
+          "url": "https://earthworks.osu.edu/story/lidar-exhibit",
+          "category": "lidar_research",
+          "verification": "publication_reference_reviewed"
+        }
+      ],
+      "related_site_ids": [
+        "US-010",
+        "US-011"
+      ],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-010",
+      "slug": "mound-city-group",
+      "name": "Mound City Group",
+      "aliases": [],
+      "subtitle": "Ceremonial earthwork group",
+      "location": {
+        "locality": "Chillicothe",
+        "state": "OH",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Hopewell ceremonial earthworks",
+      "culture": "Hopewell",
+      "occupation_period": "c. 1–400 CE (broad cultural era)",
+      "summary": "Mound City Group is an Ohio Hopewell ceremonial landscape that has undergone extensive historical research and restoration.",
+      "significance": "The site offers an opportunity to understand Hopewell ceremonial traditions and the changing history of archaeological preservation.",
+      "highlights": [
+        "Ceremonial architecture",
+        "Restoration history",
+        "National park interpretation"
+      ],
+      "preservation": {
+        "status": "National historical park; component of UNESCO World Heritage Site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.nps.gov/hocu/learn/historyculture/mound-city-group.htm"
+      },
+      "documentation": {
+        "milestone": "1848",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1848",
+          "event_type": "documentation_milestone",
+          "description": "Squier and Davis published survey; restoration in the 1920s.",
+          "source_ids": [
+            "US-010-S01"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "1920s",
+          "event_type": "Restoration",
+          "description": "Ohio History Connection funded reconstruction.",
+          "source_ids": [
+            "US-010-S01",
+            "US-010-S02"
+          ],
+          "verification": "public_reference"
+        },
+        {
+          "date_label": "2023",
+          "event_type": "Designation",
+          "description": "Included in the Hopewell Ceremonial Earthworks World Heritage inscription.",
+          "source_ids": [
+            "US-010-S01",
+            "US-010-S02"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.nps.gov/hocu/learn/historyculture/mound-city-group.htm",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-010-M01",
+            "site_id": "US-010",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Mound City Chillicothe Ohio HRoe 2008.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Mound_City_Chillicothe_Ohio_HRoe_2008.jpg",
+            "caption": "Publicly interpreted Mound City Group landscape",
+            "alt_text": "Publicly interpreted Mound City Group landscape",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-010-M02",
+            "site_id": "US-010",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:Mound City Group Visitor Center, Hopewell Culture National Historical Park.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Mound_City_Group_Visitor_Center%2C_Hopewell_Culture_National_Historical_Park.jpg",
+            "caption": "Mound City Group visitor center",
+            "alt_text": "Mound City Group visitor center",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-010-S01",
+        "US-010-S02"
+      ],
+      "sources": [
+        {
+          "source_id": "US-010-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.nps.gov/hocu/learn/historyculture/mound-city-group.htm",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-010-S02",
+          "title": "UNESCO: Hopewell Ceremonial Earthworks",
+          "url": "https://whc.unesco.org/en/list/1689/",
+          "category": "designation",
+          "verification": "reviewed_search_result"
+        }
+      ],
+      "related_site_ids": [
+        "US-009",
+        "US-011"
+      ],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-011",
+      "slug": "hopewell-mound-group",
+      "name": "Hopewell Mound Group",
+      "aliases": [],
+      "subtitle": "Ceremonial enclosure complex",
+      "location": {
+        "locality": "Chillicothe",
+        "state": "OH",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Hopewell ceremonial earthworks",
+      "culture": "Hopewell",
+      "occupation_period": "c. 1–400 CE (broad cultural era)",
+      "summary": "Hopewell Mound Group is a defining archaeological reference site for the Hopewell tradition of the Ohio region.",
+      "significance": "It provides historical context for the development of the archaeological term Hopewell and for the study of ceremonial landscapes.",
+      "highlights": [
+        "Large-scale earthworks",
+        "History of archaeological interpretation",
+        "World Heritage significance"
+      ],
+      "preservation": {
+        "status": "National historical park; component of UNESCO World Heritage Site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.nps.gov/hocu/learn/historyculture/hopewell-mound-group.htm"
+      },
+      "documentation": {
+        "milestone": "1848",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1848",
+          "event_type": "documentation_milestone",
+          "description": "Squier and Davis published mapping; older records exist.",
+          "source_ids": [
+            "US-011-S01"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "2023",
+          "event_type": "Designation",
+          "description": "Included in the Hopewell Ceremonial Earthworks World Heritage inscription.",
+          "source_ids": [
+            "US-011-S01",
+            "US-011-S02"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.nps.gov/hocu/learn/historyculture/hopewell-mound-group.htm",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-011-M01",
+            "site_id": "US-011",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Hopewell Mound Group.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Hopewell_Mound_Group.jpg",
+            "caption": "Fields at the Hopewell Mound Group public park",
+            "alt_text": "Fields at the Hopewell Mound Group public park",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-011-S01",
+        "US-011-S02"
+      ],
+      "sources": [
+        {
+          "source_id": "US-011-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.nps.gov/hocu/learn/historyculture/hopewell-mound-group.htm",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-011-S02",
+          "title": "UNESCO: Hopewell Ceremonial Earthworks",
+          "url": "https://whc.unesco.org/en/list/1689/",
+          "category": "designation",
+          "verification": "reviewed_search_result"
+        }
+      ],
+      "related_site_ids": [
+        "US-009",
+        "US-010"
+      ],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-012",
+      "slug": "serpent-mound",
+      "name": "Serpent Mound",
+      "aliases": [],
+      "subtitle": "Monumental serpent effigy",
+      "location": {
+        "locality": "Peebles",
+        "state": "OH",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Effigy earthwork",
+      "culture": "Attribution debated; Adena and later traditions proposed",
+      "occupation_period": "Construction date debated",
+      "summary": "Serpent Mound is a monumental animal-shaped earthwork in southern Ohio. Its construction history and cultural attribution remain subjects of archaeological debate.",
+      "significance": "The site demonstrates Indigenous artistic expression in monumental earth architecture and the need to distinguish evidence from interpretation.",
+      "highlights": [
+        "Effigy architecture",
+        "Debated chronology",
+        "Public preservation"
+      ],
+      "preservation": {
+        "status": "Public historic site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.ohiohistory.org/visit/browse-historical-sites/serpent-mound/"
+      },
+      "documentation": {
+        "milestone": "1848",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1848",
+          "event_type": "documentation_milestone",
+          "description": "First formal documentation per Ohio History Connection.",
+          "source_ids": [
+            "US-012-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "1991",
+          "event_type": "Research",
+          "description": "Radiocarbon dating renewed debate over construction chronology.",
+          "source_ids": [
+            "US-012-S01"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.ohiohistory.org/visit/browse-historical-sites/serpent-mound/",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-012-M01",
+            "site_id": "US-012",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Great Serpent Mound.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Great_Serpent_Mound.jpg",
+            "caption": "Panoramic view of Serpent Mound",
+            "alt_text": "Panoramic view of Serpent Mound",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-012-M02",
+            "site_id": "US-012",
+            "role": "gallery",
+            "kind": "historical_illustration",
+            "commons_title": "File:Serpent Mound by William Jacob Baer.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Serpent_Mound_by_William_Jacob_Baer.jpg",
+            "caption": "Historical artistic interpretation of Serpent Mound",
+            "alt_text": "Historical artistic interpretation of Serpent Mound",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-012-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-012-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.ohiohistory.org/visit/browse-historical-sites/serpent-mound/",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-012-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://www.ohiohistory.org/the-snakes-tale-how-old-is-serpent-mound/",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-013",
+      "slug": "pinson-mounds",
+      "name": "Pinson Mounds",
+      "aliases": [],
+      "subtitle": "Large ceremonial complex",
+      "location": {
+        "locality": "Pinson",
+        "state": "TN",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Middle Woodland ceremonial complex",
+      "culture": "Middle Woodland",
+      "occupation_period": "Middle Woodland; broadly c. 0–500 CE",
+      "summary": "Pinson Mounds is a major Middle Woodland ceremonial landscape in western Tennessee. Its monumental architecture reflects community gatherings and regional connections.",
+      "significance": "The complex is an important reference for ceremonial organization before the Mississippian period.",
+      "highlights": [
+        "Monumental earthworks",
+        "Middle Woodland ceremonial traditions",
+        "Public archaeological interpretation"
+      ],
+      "preservation": {
+        "status": "State archaeological park",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.tn.gov/environment/program-areas/archaeology/arch-parks/pinson-mounds.html"
+      },
+      "documentation": {
+        "milestone": "1820",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1820",
+          "event_type": "documentation_milestone",
+          "description": "State management plan dates modern survey documentation to 1820.",
+          "source_ids": [
+            "US-013-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.tn.gov/environment/program-areas/archaeology/arch-parks/pinson-mounds.html",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-013-M01",
+            "site_id": "US-013",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Pinson-mounds-sauls-mound.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Pinson-mounds-sauls-mound.jpg",
+            "caption": "Sauls Mound at Pinson Mounds State Archaeological Park",
+            "alt_text": "Sauls Mound at Pinson Mounds State Archaeological Park",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-013-M02",
+            "site_id": "US-013",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:Pinson-mounds-saul-view1.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Pinson-mounds-saul-view1.jpg",
+            "caption": "Landscape at Pinson Mounds",
+            "alt_text": "Landscape at Pinson Mounds",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-013-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-013-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.tn.gov/environment/program-areas/archaeology/arch-parks/pinson-mounds.html",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-013-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://comptroller.aem.tn.extglb.tn.gov/environment/conservation/ppp/mgt-plans/drafts/pinson-mounds-plan.html",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-014",
+      "slug": "angel-mounds",
+      "name": "Angel Mounds",
+      "aliases": [],
+      "subtitle": "Indigenous town on the Ohio River",
+      "location": {
+        "locality": "Evansville",
+        "state": "IN",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian town",
+      "culture": "Mississippian",
+      "occupation_period": "Mississippian period; community moved elsewhere by c. 1450 CE",
+      "summary": "Angel Mounds preserves the history of a substantial Mississippian town. It continues to hold sacred significance for present-day Tribal nations.",
+      "significance": "The site illustrates Indigenous town life and the continuity of community histories beyond the period of occupation.",
+      "highlights": [
+        "Town organization",
+        "Monumental architecture",
+        "Living Tribal heritage"
+      ],
+      "preservation": {
+        "status": "State historic site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.indianamuseum.org/historic-sites/angel-mounds-historic-site/"
+      },
+      "documentation": {
+        "milestone": "1894",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1894",
+          "event_type": "documentation_milestone",
+          "description": "Federal fieldwork report; systematic excavations began in 1939.",
+          "source_ids": [
+            "US-014-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.indianamuseum.org/historic-sites/angel-mounds-historic-site/",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-014-M01",
+            "site_id": "US-014",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Mound A from near the visitor center at Angel Mounds, Indiana.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Mound_A_from_near_the_visitor_center_at_Angel_Mounds%2C_Indiana.jpg",
+            "caption": "Landscape at Angel Mounds State Historic Site",
+            "alt_text": "Landscape at Angel Mounds State Historic Site",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-014-M02",
+            "site_id": "US-014",
+            "role": "gallery",
+            "kind": "reconstruction_photo",
+            "commons_title": "File:Reconstructed palisade at Angel Mounds, Indiana.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Reconstructed_palisade_at_Angel_Mounds%2C_Indiana.jpg",
+            "caption": "Reconstructed palisade at Angel Mounds",
+            "alt_text": "Reconstructed palisade at Angel Mounds",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-014-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-014-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.indianamuseum.org/historic-sites/angel-mounds-historic-site/",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-014-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://www.in.gov/history/state-historical-markers/find-a-marker/find-historical-markers-by-county/indiana-historical-markers-by-county/glenn-a-black-1900-1964/",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-015",
+      "slug": "wickliffe-mounds",
+      "name": "Wickliffe Mounds",
+      "aliases": [],
+      "subtitle": "River-valley village",
+      "location": {
+        "locality": "Wickliffe",
+        "state": "KY",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian village",
+      "culture": "Mississippian",
+      "occupation_period": "c. 1100–1350 CE",
+      "summary": "Wickliffe was a Mississippian farming community near the confluence of the Ohio and Mississippi rivers. The public site interprets village life and the history of archaeological research.",
+      "significance": "The community illustrates regional settlement patterns and the importance of river-valley societies.",
+      "highlights": [
+        "Village life",
+        "Public architecture",
+        "Museum interpretation"
+      ],
+      "preservation": {
+        "status": "State historic site",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://archaeology.ky.gov/Find-a-Site/Pages/Wickliffe.aspx"
+      },
+      "documentation": {
+        "milestone": "1932–1946",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1932–1946",
+          "event_type": "documentation_milestone",
+          "description": "Early large-scale excavations; later established as state historic site.",
+          "source_ids": [
+            "US-015-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "2004",
+          "event_type": "Preservation",
+          "description": "Incorporated into the Kentucky state parks system.",
+          "source_ids": [
+            "US-015-S01"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://archaeology.ky.gov/Find-a-Site/Pages/Wickliffe.aspx",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-015-M01",
+            "site_id": "US-015",
+            "role": "hero",
+            "kind": "reconstruction_photo",
+            "commons_title": "File:Wickliffe Mounds Mound A.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Wickliffe_Mounds_Mound_A.jpg",
+            "caption": "Public interpretation of the ceremonial mound with reconstructed building",
+            "alt_text": "Public interpretation of the ceremonial mound with reconstructed building",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-015-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-015-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://archaeology.ky.gov/Find-a-Site/Pages/Wickliffe.aspx",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-015-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://sah-archipedia.org/buildings/KY-01-007-0095",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-016",
+      "slug": "emerald-mound",
+      "name": "Emerald Mound",
+      "aliases": [],
+      "subtitle": "Ancestral Natchez ceremonial center",
+      "location": {
+        "locality": "Natchez",
+        "state": "MS",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Ancestral Natchez ceremonial center",
+      "culture": "Ancestral Natchez; Mississippian tradition",
+      "occupation_period": "Late precontact period; principal Natchez center before c. 1680",
+      "summary": "Emerald Mound was an important center in the history of the Natchez Nation before the capital shifted to Grand Village.",
+      "significance": "Its monumental architecture illustrates the political and ceremonial history of ancestral Natchez communities.",
+      "highlights": [
+        "Monumental platform architecture",
+        "Natchez history",
+        "Public heritage interpretation"
+      ],
+      "preservation": {
+        "status": "Protected site interpreted by National Park Service",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.nps.gov/natr/learn/historyculture/emeraldmound.htm"
+      },
+      "documentation": {
+        "milestone": "1838",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1838",
+          "event_type": "documentation_milestone",
+          "description": "First archaeological excavations according to NPS.",
+          "source_ids": [
+            "US-016-S01"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.nps.gov/natr/learn/historyculture/emeraldmound.htm",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-016-M01",
+            "site_id": "US-016",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Emerald Mound high end.JPG",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Emerald_Mound_high_end.JPG",
+            "caption": "Landscape at Emerald Mound",
+            "alt_text": "Landscape at Emerald Mound",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-016-S01"
+      ],
+      "sources": [
+        {
+          "source_id": "US-016-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.nps.gov/natr/learn/historyculture/emeraldmound.htm",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-016-S02",
+          "title": "Additional site reference from original dataset",
+          "url": "https://trails.mdah.ms.gov/emerald",
+          "category": "site_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        }
+      ],
+      "related_site_ids": [
+        "US-017"
+      ],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-017",
+      "slug": "grand-village-of-the-natchez-indians",
+      "name": "Grand Village of the Natchez Indians",
+      "aliases": [
+        "Natchez Tribal History Center",
+        "Grand Village"
+      ],
+      "subtitle": "Historic Natchez ceremonial capital",
+      "location": {
+        "locality": "Natchez",
+        "state": "MS",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Historic Natchez ceremonial capital",
+      "culture": "Natchez Nation",
+      "occupation_period": "c. 1682–1730 CE (main center)",
+      "summary": "Grand Village was a political and ceremonial center of the Natchez Nation during the early colonial era. Its history is also part of the continuing heritage of Natchez people.",
+      "significance": "The site connects Indigenous political history, colonial encounters and Tribal-led cultural interpretation.",
+      "highlights": [
+        "Natchez political history",
+        "Colonial-era records",
+        "Living Tribal history"
+      ],
+      "preservation": {
+        "status": "State historic site; Natchez Tribal History Center",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.mdah.ms.gov/explore-mississippi/grand-village-natchez-indians"
+      },
+      "documentation": {
+        "milestone": "1700; 1930",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1700; 1930",
+          "event_type": "documentation_milestone",
+          "description": "D’Iberville direct written description in 1700; archaeological investigation in 1930.",
+          "source_ids": [
+            "US-017-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.mdah.ms.gov/explore-mississippi/grand-village-natchez-indians",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-017-M01",
+            "site_id": "US-017",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Temple mound grand village natchez.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Temple_mound_grand_village_natchez.jpg",
+            "caption": "Temple mound landscape at Grand Village of the Natchez Indians",
+            "alt_text": "Temple mound landscape at Grand Village of the Natchez Indians",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-017-S01",
+        "US-017-S03"
+      ],
+      "sources": [
+        {
+          "source_id": "US-017-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.mdah.ms.gov/explore-mississippi/grand-village-natchez-indians",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-017-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://jsr.fsu.edu/issues/vol14/leavelle.html",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-017-S03",
+          "title": "Mississippi Mound Trail: Natchez Tribal History Center",
+          "url": "https://trails.mdah.ms.gov/grandvillage",
+          "category": "cultural_history",
+          "verification": "reviewed_search_result"
+        }
+      ],
+      "related_site_ids": [
+        "US-016"
+      ],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-018",
+      "slug": "aztalan-state-park",
+      "name": "Aztalan State Park",
+      "aliases": [],
+      "subtitle": "Northern Mississippian village",
+      "location": {
+        "locality": "Lake Mills",
+        "state": "WI",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Mississippian / Woodland settlement",
+      "culture": "Late Woodland and Mississippian",
+      "occupation_period": "c. 1000–1300 CE (major village era)",
+      "summary": "Aztalan preserves a village associated with Mississippian and Woodland traditions in present-day Wisconsin.",
+      "significance": "The site helps interpret cultural interactions and the northern extent of Mississippian influence.",
+      "highlights": [
+        "Village architecture",
+        "Cross-cultural interaction",
+        "State park interpretation"
+      ],
+      "preservation": {
+        "status": "National Historic Landmark; state park",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://dnr.wisconsin.gov/topic/parks/aztalan/history"
+      },
+      "documentation": {
+        "milestone": "1837; 1850",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1837; 1850",
+          "event_type": "documentation_milestone",
+          "description": "Hyer published description in 1837; Lapham studied the site in 1850.",
+          "source_ids": [
+            "US-018-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "1835",
+          "event_type": "Historical documentation",
+          "description": "European settler Timothy Johnson recorded awareness of the site, according to Milwaukee Public Museum.",
+          "source_ids": [
+            "US-018-S01",
+            "US-018-S03"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://dnr.wisconsin.gov/topic/parks/aztalan/history",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-018-M01",
+            "site_id": "US-018",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Aztalan State Park part of stockade and one mound.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Aztalan_State_Park_part_of_stockade_and_one_mound.jpg",
+            "caption": "Earthwork and reconstructed stockade at Aztalan",
+            "alt_text": "Earthwork and reconstructed stockade at Aztalan",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-018-M02",
+            "site_id": "US-018",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:Aztalan platform mound.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Aztalan_platform_mound.jpg",
+            "caption": "Restored platform mound at Aztalan",
+            "alt_text": "Restored platform mound at Aztalan",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-018-S01",
+        "US-018-S03"
+      ],
+      "sources": [
+        {
+          "source_id": "US-018-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://dnr.wisconsin.gov/topic/parks/aztalan/history",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-018-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://legacy.wisconsinhistory.org/Records/Article/CS386",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-018-S03",
+          "title": "Milwaukee Public Museum: Aztalan site history",
+          "url": "https://www.mpm.edu/research-collections/anthropology/online-collections-research/aztalan-collection/site-history",
+          "category": "historical",
+          "verification": "reviewed_search_result"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-019",
+      "slug": "effigy-mounds-national-monument",
+      "name": "Effigy Mounds National Monument",
+      "aliases": [],
+      "subtitle": "Sacred effigy earthwork landscape",
+      "location": {
+        "locality": "Harpers Ferry",
+        "state": "IA",
+        "country": "US",
+        "precision": "generalized locality only"
+      },
+      "classification": "Woodland effigy and ceremonial landscape",
+      "culture": "Woodland; Effigy Moundbuilders",
+      "occupation_period": "Woodland period; effigy tradition principally Late Woodland",
+      "summary": "Effigy Mounds National Monument protects an Indigenous ceremonial landscape with animal-shaped and other earthen monuments. These places remain sacred to culturally associated Tribal nations.",
+      "significance": "The monument highlights the artistic and spiritual heritage of Indigenous communities of the Upper Mississippi region.",
+      "highlights": [
+        "Animal-shaped earthworks",
+        "Woodland traditions",
+        "Tribal stewardship and preservation"
+      ],
+      "preservation": {
+        "status": "National monument",
+        "access": "Consult the official site for current access and preservation guidance.",
+        "official_url": "https://www.nps.gov/efmo/learn/historyculture/index.htm"
+      },
+      "documentation": {
+        "milestone": "1880s–1890s",
+        "note": "A surviving written or research milestone; not the date Indigenous peoples discovered or first knew the place."
+      },
+      "timeline": [
+        {
+          "date_label": "1880s–1890s",
+          "event_type": "documentation_milestone",
+          "description": "Lewis–Hill survey mapped mounds in the present national monument.",
+          "source_ids": [
+            "US-019-S02"
+          ],
+          "verification": "inherited_milestone_not_necessarily_earliest_record"
+        },
+        {
+          "date_label": "1949",
+          "event_type": "Designation",
+          "description": "Effigy Mounds National Monument established.",
+          "source_ids": [
+            "US-019-S01",
+            "US-019-S04"
+          ],
+          "verification": "public_reference"
+        }
+      ],
+      "lidar_research": [],
+      "lidar_research_status": "not_yet_cataloged",
+      "media": {
+        "cover_image_url": null,
+        "gallery": [],
+        "media_reference_url": "https://www.nps.gov/efmo/learn/historyculture/index.htm",
+        "status": "Media candidates cataloged; local files not yet downloaded or approved.",
+        "candidates": [
+          {
+            "media_id": "US-019-M01",
+            "site_id": "US-019",
+            "role": "hero",
+            "kind": "photograph",
+            "commons_title": "File:Gfp-iowa-effigy-mounds-river-view.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Gfp-iowa-effigy-mounds-river-view.jpg",
+            "caption": "Mississippi River landscape from Effigy Mounds National Monument",
+            "alt_text": "Mississippi River landscape from Effigy Mounds National Monument",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          },
+          {
+            "media_id": "US-019-M02",
+            "site_id": "US-019",
+            "role": "gallery",
+            "kind": "photograph",
+            "commons_title": "File:Gfp-iowa-effigy-mounds-looking-at-mounds-hill.jpg",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Gfp-iowa-effigy-mounds-looking-at-mounds-hill.jpg",
+            "caption": "Public park landscape at Effigy Mounds National Monument",
+            "alt_text": "Public park landscape at Effigy Mounds National Monument",
+            "review_status": "source_candidate_review_required",
+            "license_status": "fetch_from_commons_then_review",
+            "local_path": null
+          }
+        ]
+      },
+      "source_ids_for_overview": [
+        "US-019-S01",
+        "US-019-S04"
+      ],
+      "sources": [
+        {
+          "source_id": "US-019-S01",
+          "title": "Public site history / interpretation",
+          "url": "https://www.nps.gov/efmo/learn/historyculture/index.htm",
+          "category": "official_reference",
+          "verification": "reviewed_search_result"
+        },
+        {
+          "source_id": "US-019-S02",
+          "title": "Historical documentation reference from original dataset",
+          "url": "https://npshistory.com/publications/efmo/hrs/chap6.htm",
+          "category": "historical_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-019-S03",
+          "title": "Additional site reference from original dataset",
+          "url": "https://www.nps.gov/efmo/learn/historyculture/archeology.htm",
+          "category": "site_reference",
+          "verification": "inherited_reference_not_independently_rechecked"
+        },
+        {
+          "source_id": "US-019-S04",
+          "title": "National Park Service: Effigy Moundbuilders",
+          "url": "https://home.nps.gov/efmo/learn/historyculture/effigy-moundbuilders.htm",
+          "category": "cultural_history",
+          "verification": "reviewed_search_result"
+        }
+      ],
+      "related_site_ids": [],
+      "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    }
+  ]
+}

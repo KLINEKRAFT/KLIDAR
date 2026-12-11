@@ -41,7 +41,13 @@ export interface AppState {
   showKnown: boolean;
   /** Site being added (from a long-press) or edited (from its marker). */
   siteDraft: SiteDraft | null;
+  /** Full-screen page over the map: the site directory or one site profile. */
+  page: Page;
+  /** Show the generalized public reference sites on the map. */
+  showPublic: boolean;
 }
+
+export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string };
 
 export type SiteDraft = Partial<KnownSite> & { lat: number; lng: number };
 
@@ -84,5 +90,7 @@ export function initialState(): AppState {
     knownSites: [],
     showKnown: true,
     siteDraft: null,
+    page: { name: 'map' },
+    showPublic: true,
   };
 }

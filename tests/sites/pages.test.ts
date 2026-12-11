@@ -1,0 +1,146 @@
+import { parseRoute, routeHash, mountRouter } from '../../src/sites/router';
+import { mountSitesPages } from '../../src/sites/pages';
+import { buildRegistry, RAW } from '../../src/sites/registry';
+import { createStore, initialState, type AppState } from '../../src/state/store';
+import type { SiteProfile } from '../../src/sites/types';
+
+const reg = buildRegistry(RAW);
+
+function open(page: AppState['page'], r = reg) {
+  const store = createStore({ ...initialState(), page });
+  const root = document.createElement('div');
+  document.body.append(root);
+  mountSitesPages(root, store, () => r);
+  return { store, root };
+}
+const heads = (root: HTMLElement) => [...root.querySelectorAll('h2')].map((h) => h.textContent);
+const button = (root: HTMLElement, text: string) => [...root.querySelectorAll<HTMLElement>('button, a')].find((b) => b.textContent?.trim() === text)!;
+
+afterEach(() => { document.body.innerHTML = ''; });
+
+test('routes parse and round-trip', () => {
+  expect(parseRoute('')).toEqual({ name: 'map' });
+  expect(parseRoute('#/sites')).toEqual({ name: 'sites' });
+  expect(parseRoute('#/sites/spiro-mounds')).toEqual({ name: 'site', slug: 'spiro-mounds' });
+  expect(parseRoute('#/elsewhere')).toEqual({ name: 'map' });
+  expect(routeHash({ name: 'site', slug: 'spiro-mounds' })).toBe('#/sites/spiro-mounds');
+  expect(routeHash({ name: 'map' })).toBe('');
+});
+
+test('the router keeps the hash and the page in step', () => {
+  const store = createStore({ ...initialState() });
+  location.hash = '#/sites/spiro-mounds';
+  mountRouter(store);
+  expect(store.get().page).toEqual({ name: 'site', slug: 'spiro-mounds' });
+  store.set({ page: { name: 'sites' } });
+  expect(location.hash).toBe('#/sites');
+  store.set({ page: { name: 'map' } });
+  expect(location.hash).toBe('');
+});
+
+test('the directory lists all 19 sites and searches', () => {
+  const { root } = open({ name: 'sites' });
+  expect(root.querySelectorAll('.site-card')).toHaveLength(19);
+  const q = root.querySelector<HTMLInputElement>('input[type="search"]')!;
+  q.value = 'spiro';
+  q.dispatchEvent(new Event('input'));
+  expect(root.querySelectorAll('.site-card')).toHaveLength(1);
+  expect(root.querySelector('.site-card')!.textContent).toContain('Spiro Mounds');
+  q.value = 'zzzz';
+  q.dispatchEvent(new Event('input'));
+  expect(root.textContent).toContain('No sites match');
+});
+
+test('directory filters by state, cultural period and classification', () => {
+  const { root } = open({ name: 'sites' });
+  const sel = (name: string, v: string) => { const s = root.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!; s.value = v; s.dispatchEvent(new Event('change')); };
+  sel('state', 'OH');
+  expect(root.querySelectorAll('.site-card')).toHaveLength(4);
+  sel('period', 'Hopewell');
+  expect(root.querySelectorAll('.site-card')).toHaveLength(3);
+  sel('state', ''); sel('period', ''); sel('classification', 'Effigy earthworks');
+  expect(root.querySelectorAll('.site-card')).toHaveLength(2);
+});
+
+test('tapping a card opens its profile', () => {
+  const { root, store } = open({ name: 'sites' });
+  root.querySelector<HTMLElement>('.site-card')!.click();
+  expect(store.get().page).toEqual({ name: 'site', slug: 'spiro-mounds' });
+});
+
+test('Spiro profile shows the full editorial layout', () => {
+  const { root } = open({ name: 'site', slug: 'spiro-mounds' });
+  expect(root.querySelector('h1')!.textContent).toBe('Spiro Mounds');
+  const hero = root.querySelector<HTMLImageElement>('.profile-hero img')!;
+  expect(hero.getAttribute('src')).toBe('/site-media/US-001/US-001-M01.webp');
+  expect(hero.alt).toBe('Reconstructed dwelling at Spiro Mounds');
+  expect(root.querySelector('.profile-hero')!.textContent).toContain('Photograph of a reconstruction');
+  expect(root.querySelector('.profile-hero')!.textContent).toContain('Smallchief · CC BY-SA 3.0');
+  expect(heads(root)).toEqual(['Overview', 'Chronology', 'Significance', 'Cultural context', 'Highlights', 'Images', 'LiDAR research', 'Related research', 'Sources', 'Related sites', 'On the map', 'Preservation and visiting']);
+  const chrono = root.querySelector('[data-section="chronology"]')!;
+  expect([...chrono.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Occupation', 'Documentation', 'Research', 'Preservation and public history']);
+  expect(chrono.querySelectorAll('li')).toHaveLength(10);
+  expect(root.querySelector('[data-section="lidar"]')!.textContent).toContain('No site-specific LiDAR publication verified');
+  expect(root.querySelector('[data-section="research"]')!.textContent).toContain('Spiro Landscape Archaeological Project');
+  expect(root.querySelectorAll('[data-section="sources"] a')).toHaveLength(8);
+  expect(root.querySelectorAll('[data-section="related"] button')).toHaveLength(3);
+  expect(root.querySelector('[data-section="images"]')!.textContent).toContain('2 images held for review');
+});
+
+test('source links open safely in a new tab', () => {
+  const { root } = open({ name: 'site', slug: 'spiro-mounds' });
+  const a = root.querySelector<HTMLAnchorElement>('[data-section="sources"] a')!;
+  expect(a.target).toBe('_blank');
+  expect(a.rel).toContain('noopener');
+});
+
+test('Cahokia lists its LiDAR publications and has a keyboard lightbox', () => {
+  const { root } = open({ name: 'site', slug: reg.byId.get('US-004')!.slug });
+  const lidar = root.querySelector('[data-section="lidar"]')!;
+  expect(lidar.querySelectorAll('li')).toHaveLength(2);
+  expect(lidar.textContent).toContain('2025');
+  const thumbs = root.querySelectorAll<HTMLButtonElement>('[data-section="images"] .thumb');
+  expect(thumbs.length).toBe(2);
+  expect(thumbs[0].querySelector('img')!.getAttribute('loading')).toBe('lazy');
+  thumbs[0].click();
+  const box = document.querySelector('.lightbox')!;
+  expect(box.getAttribute('role')).toBe('dialog');
+  expect(box.textContent).toContain('1 of 2');
+  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  expect(box.textContent).toContain('2 of 2');
+  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(document.querySelector('.lightbox')).toBeNull();
+});
+
+test('empty sections are hidden and a missing photo says so', () => {
+  const base = reg.byId.get('US-003')!;
+  const bare: SiteProfile = { ...base, significance: '', highlights: [], culturalContext: '', relatedIds: [], relatedResearch: [], media: [], heldMedia: [], lidar: [], lidarStatus: '' };
+  const r = { ...reg, sites: [bare], byId: new Map([[bare.id, bare]]), bySlug: new Map([[bare.slug, bare]]) };
+  const { root } = open({ name: 'site', slug: bare.slug }, r);
+  expect(heads(root)).not.toContain('Significance');
+  expect(heads(root)).not.toContain('Highlights');
+  expect(heads(root)).not.toContain('Related sites');
+  expect(root.querySelector('.profile-hero')!.textContent).toContain('No approved photograph yet');
+  expect(root.querySelector('[data-section="lidar"]')!.textContent).toContain('No LiDAR research cataloged');
+});
+
+test('an unknown site shows a plain not-found page', () => {
+  const { root } = open({ name: 'site', slug: 'nowhere' });
+  expect(root.textContent).toContain('Site not found');
+});
+
+test('Show on map goes to the generalized locality and closes the page', () => {
+  const { root, store } = open({ name: 'site', slug: 'spiro-mounds' });
+  const heard: unknown[] = [];
+  window.addEventListener('klidar:flyto', (e) => heard.push((e as CustomEvent).detail));
+  button(root, 'Show on map').click();
+  expect(heard).toEqual([{ lng: -94.6, lat: 35.2, zoom: 11 }]);
+  expect(store.get().page).toEqual({ name: 'map' });
+  expect(root.querySelector('[data-section="map"]')).toBeNull();
+});
+
+test('the back button returns to the directory from a profile', () => {
+  const { root, store } = open({ name: 'site', slug: 'spiro-mounds' });
+  root.querySelector<HTMLButtonElement>('[aria-label="Back to sites"]')!.click();
+  expect(store.get().page).toEqual({ name: 'sites' });
+});
