@@ -41,3 +41,5 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .rail { position: fixed; right: 12px; display: flex; flex-direction: column; }
 .chip-hit { display: inline-flex; align-items: center; margin: -6px 0; }
 .chips { align-items: center; }
+.search-hint { position: fixed; top: calc(var(--safe-top) + 56px); left: 14px; right: 64px; color: var(--text); text-shadow: 0 0 6px var(--bg); }
+.search-hint:empty { display: none; }
