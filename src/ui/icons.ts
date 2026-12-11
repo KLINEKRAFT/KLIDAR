@@ -10,6 +10,8 @@ const PATHS: Record<string, string> = {
   chevronDown: 'M6 9l6 6l6 -6',
   bookmark: 'M18 7v14l-6 -4l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4z',
   x: 'M18 6l-12 12 M6 6l12 12',
+  chevronLeft: 'M15 6l-6 6l6 6',
+  book: 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0 M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0 M3 6l0 13 M12 6l0 13 M21 6l0 13',
 };
 
 export function icon(name: keyof typeof PATHS | string): SVGSVGElement {

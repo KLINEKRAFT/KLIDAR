@@ -21,6 +21,9 @@ import { mountAccuracy } from './ui/accuracy';
 import { defaultService, refreshSites } from './data/service';
 import { getClient } from './data/supabase';
 import { toKnownLatLng } from './data/knownSites';
+import { mountRouter } from './sites/router';
+import { mountSitesPages } from './sites/pages';
+import { mountPublicLayer } from './sites/publicLayer';
 
 const store = createStore({ ...initialState(), theme: savedTheme() });
 applyTheme(store.get().theme);
@@ -56,6 +59,18 @@ mountReticles(map, store, maplibregl.Marker);
 mountKnownLayer(map, store, maplibregl.Marker);
 mountSiteSheet(sheetRoot, store);
 mountAccuracy(sheetRoot, store);
+
+// Earthwork site profiles: loaded on first use, kept out of the start-up bundle.
+const loadSites = () => import('./sites/registry').then((m) => m.registry());
+const pagesRoot = document.createElement('div');
+ui.append(pagesRoot);
+mountSitesPages(pagesRoot, store, loadSites);
+mountPublicLayer(map, store, maplibregl.Marker, loadSites);
+window.addEventListener('klidar:flyto', (e) => {
+  const d = (e as CustomEvent<{ lng: number; lat: number; zoom: number }>).detail;
+  map.flyTo({ center: [d.lng, d.lat], zoom: d.zoom, speed: 2.4 });
+});
+mountRouter(store);
 const sites = defaultService();
 void refreshSites(store, sites);
 getClient()?.auth.onAuthStateChange(() => void refreshSites(store, sites));

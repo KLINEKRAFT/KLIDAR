@@ -96,3 +96,10 @@ test('the site sheet asks to sign in first when signed out', () => {
 });
 
 void mountToast;
+
+test('a known site carrying a reference id links to its public profile', () => {
+  const { root, store } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { ...SPIRO, ext_id: 'US-001' } });
+  btn(root, 'View profile').click();
+  expect(store.get().page).toEqual({ name: 'site', slug: 'us-001' });
+  expect(store.get().sheet).toBe('none');
+});

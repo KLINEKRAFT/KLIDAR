@@ -31,6 +31,7 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
     { className: 'rail', style: { top: `calc(var(--safe-top) + ${RAIL_TOP}px)`, gap: `${RAIL_GAP}px` } },
     btn('Layers', 'layers', () => store.set({ sheet: 'layers' })),
     btn('Compass', 'compass', () => window.dispatchEvent(new CustomEvent('klidar:north'))),
+    btn('Sites', 'book', () => store.set({ page: { name: 'sites' } })),
     btn('3D view', 'box', () => window.dispatchEvent(new CustomEvent('klidar:toast', { detail: '3D view arrives in a later build' }))),
   );
 

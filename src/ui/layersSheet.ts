@@ -30,6 +30,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
     );
     const sun = slider('Sun angle', 0, 359, v => store.set({ sunAzimuth: v }));
     const ve = slider('Height exaggeration', 1, 8, v => store.set({ exaggeration: v }));
+    const pub = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => store.set({ showPublic: v === 'show' }));
     const known = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => store.set({ showKnown: v === 'show' }));
     const ctx = (name: string, src: string) =>
       el('div', { className: 'ctx-row' }, el('div', {}, el('div', { text: name }), el('div', { className: 'mono hint', text: src })), el('span', { className: 'cap', text: 'Coming soon' }));
@@ -41,6 +42,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       el('p', { className: 'hint', text: 'Relief, sun angle and exaggeration take full effect when scanning arrives.' }),
       sun.node, ve.node,
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Known sites' }), known.node),
+      el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Public sites' }), pub.node),
       el('div', { className: 'cap sec', text: 'Context' }),
       ctx('Water', 'USGS NHD'), ctx('Historic topo', 'USGS topoView'), ctx('Aerial photos', 'USDA NAIP'), ctx('Soils', 'USDA SSURGO'),
     );
@@ -48,6 +50,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
     return s => {
       view.set(s.view);
       known.set(s.showKnown ? 'show' : 'hide');
+      pub.set(s.showPublic ? 'show' : 'hide');
       scale.set(s.reliefScale);
       sun.input.value = String(s.sunAzimuth);
       sun.readout.textContent = `${s.sunAzimuth}° ${compassPoint(s.sunAzimuth)}`;
