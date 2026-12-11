@@ -77,6 +77,14 @@ export interface AppState {
   topoYear: number;
   /** NAIP photo year at the map centre, once looked up. */
   aerialYear: number | null;
+  /** Native Land territories at the map centre, looked up only while on and never stored. */
+  territories: TerritoryState;
+}
+
+export interface TerritoryState {
+  on: boolean;
+  status: 'idle' | 'loading' | 'ready' | 'no-key' | 'unavailable' | 'offline';
+  names: string[];
 }
 
 export type ContextLayer = 'water' | 'topo' | 'aerial' | 'soils';
@@ -118,6 +126,7 @@ export function initialState(): AppState {
     context: { water: false, topo: false, aerial: false, soils: false },
     topoYear: 1940,
     aerialYear: null,
+    territories: { on: false, status: 'idle', names: [] },
     sheet: 'none',
     dock: { expanded: false, index: 0 },
     candidates: [],
