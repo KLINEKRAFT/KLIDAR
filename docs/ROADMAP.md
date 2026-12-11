@@ -1,0 +1,168 @@
+# KLIDAR roadmap
+
+Written 2026-12-11 for the handoff to Claude Code. Read `CLAUDE.md` first: its hard rules apply to every milestone.
+
+## Where things stand
+
+**Done and merged** (PRs 1 to 5):
+
+- Map shell, with terrain from the 3DEP ImageServer.
+- On-device scan engine (relief, rise height, blob metrics, dome template, drainage penalties, scoring).
+- Candidate reticles and the swipe card.
+- 19 public earthwork site profiles (`#/sites`).
+- Known-sites table, preloaded.
+- Email and password sign-in inside the home-screen app.
+
+**Done, in PR 6 (`design/notebook`):**
+
+- Saved finds and comparison against new scans.
+- Snapshots.
+- Notebook page.
+- KMZ and ZIP exports.
+- The migration has been run on Supabase and Colin has checked the preview.
+
+**Not built yet**, from the original 12-screen design (`docs/superpowers/specs/2026-12-11-klidar-design.md`):
+
+- candidate detail
+- first-launch legal screen
+- the no-coverage screen
+- section-township-range search
+- sky view and the sun-angle slider
+- the rest of Settings
+- context layers
+- 3D point clouds
+- Canada
+- hunt mode
+- field mode
+- the Oklahoma Archeological Survey (OAS) report
+
+## How to work
+
+- One milestone per branch and per PR. Merge only when Colin asks.
+- Brainstorm and plan with Colin before any milestone marked **Ask first**. Those milestones have open product questions.
+- Run migrations through the Supabase connection with `apply_migration`, and commit the same SQL file to `supabase/migrations/`.
+- After pushing, check that the Vercel preview built. Use `get_runtime_errors` on any function change.
+
+---
+
+## M0. Close out the notebook (small)
+
+1. Merge PR 6 once Colin says so.
+2. Fix the deferred minors from the notebook review:
+   - Find numbers are reused after the highest find is deleted. Add a per-owner counter table and have `next_find_seq` increment it.
+   - Add `set search_path = ''` to `next_find_seq` and `finds_touch`, and schema-qualify the names inside them. Then run `get_advisors` and fix what it reports.
+   - On Delete, remove the `find_snapshots` rows together with the files, so a partial failure can't leave broken thumbnails.
+   - Remove the find sheet's `klidar:snapshot-saved` listener when the sheet closes.
+   - Remove the no-op `triggerRepaint` in `captureFind`.
+   - CSV export: prefix any cell that starts with `= + - @` with `'`.
+   - Make the export sheet read `store.get().finds` when the export is pressed.
+   - When the error is `'offline'`, the toast should say "Can't reach the notebook right now".
+3. Add the tests the review asked for:
+   - the main.ts snapshot path (jump, settle, capture);
+   - `afterScan` with a hanging service;
+   - delete with an orphaned file present.
+4. Add GitHub Actions CI that runs `npm test` and `npm run build` on every PR.
+
+**Done when:** the advisor shows no warnings, CI is green on a PR, and the suite passes.
+
+## M1. Candidate detail (screen 6)
+
+Opening a candidate card, or tapping a reticle, opens a full sheet with:
+
+- Four sun-angle hillshade tiles (NW, NE, SE, SW), rendered on the phone from the scan grid that is already in the worker. Keep the last scan's grid in the worker and ask it for a tile.
+- A cross-section line through the long and short axes, drawn as an inline SVG profile with Geist Mono metres.
+- Measurements, evidence bars for each score component (from `src/scan/score.ts`), and the "could also be" line.
+- Actions: Save, 3D (still the toast until M6), Maps (opens Apple Maps at the coordinates, and only on tap), and Dismiss.
+- Dismiss hides the candidate. Keep a small local list of dismissed positions so they stay hidden on rescans. Use localStorage wrapped in try/catch; no server needed.
+
+**Done when:** every part is tested, and the 390 x 844 screenshot passes the look-and-feel rules.
+
+## M2. First launch, Settings and search
+
+- **First-launch screen** (screen 11): what KLIDAR does, the legal ground rules (the laws, and the OAS number), and a one-time "I understand" that is stored locally. It must appear before the map is usable on first run.
+- **Settings** (screen 12). Add:
+  - Coordinate format: decimal, DMS, UTM.
+  - Scan sensitivity, which maps to the score cutoff.
+  - Data sources, showing which elevation source the last scan used.
+  - Cache: clear the tile cache.
+  - Laws and reporting page.
+  - About, with the version and `ENGINE_VERSION`.
+- **Search** (screen 2):
+  - Oklahoma section-township-range input, from the BLM PLSS service. Test CORS first; use the proxy if CORS fails, after adding the host to `api/proxy.ts`.
+  - Recent spots, kept locally.
+- **No-coverage screen** (screen 4): when a scan finds no 1 m tiles, show the lidar coverage outline and a "nearest coverage" button.
+
+## M3. Terrain views
+
+- **Sky-view factor** as a terrain view. The Layers option is currently disabled. Compute it in the worker from the DEM over 8 to 16 directions.
+- **Sun-angle (azimuth) slider** for hillshade.
+- **Height exaggeration slider**, if it isn't already wired to the terrain.
+- Cache computed rasters per window so switching views doesn't recompute them.
+
+## M4. Context layers (screen 3)
+
+Endpoint status is in `docs/endpoint-tests.md`.
+
+| Layer | Source | Use |
+| --- | --- | --- |
+| Water | NHDPlus HR (CORS ok) | Map layer. Also feed NHD flowlines into the scan's drainage penalty, beside the D8 flow already there. |
+| Historic topo | USGS topoView (1884 to 2006) | Map layer with a year picker |
+| Aerial | NAIP on the new FPAC host | Map layer |
+| Soils | SSURGO WMS (CORS ok) | Map layer, plus a soil line on candidate detail |
+| Territories | Native Land API (needs a free key; set `NATIVE_LAND_KEY` in Vercel) | **Ask first:** check the Data Sovereignty terms and whether territories are still served |
+
+Each layer shows its source and year in the Layers sheet.
+
+## M5. Scan quality (Ask first)
+
+- Use the notebook's statuses (Promising and Ruled out) and the known sites as a labelled set. Add a "Scan accuracy" report in Settings that compares engine scores against those labels. Part of this exists already in `src/ui/accuracy.ts`.
+- Tune the kernel sizes and penalty weights against that report, and bump `ENGINE_VERSION`.
+- Machine learning stays out until there are enough labelled finds. Revisit then.
+
+## M6. 3D point clouds (screens 7 and 3D buttons). Ask first
+
+- Source: 3DEP Entwine Point Tiles in `usgs-lidar-public`. GET has CORS but the preflight is refused. Test a real `ept.json` and a data file first; if needed, add the bucket host to the proxy.
+- Show the points around a candidate (about 150 m box) with three.js or a lightweight EPT/COPC reader in a worker.
+- Controls Colin asked for:
+  - colour by height, class or intensity, with user-adjustable colours;
+  - exaggeration;
+  - slice;
+  - an exploded layer view modelled on his wireframe analysis-poster reference.
+- Wire up the 3D buttons on the card, the detail sheet and the rail.
+
+## M7. Canada
+
+- NRCan HRDEM 1 m mosaic COGs, found through the STAC API (CORS and range requests both pass).
+- Route elevation by country in `src/elevation/tiles.ts`.
+- Point clouds (NRCan COPC) come after M6.
+
+## M8. Hunt mode (Ask first)
+
+- Colin draws an area, such as a county.
+- A server job runs the same scan module, tile by tile, and writes a ranked review queue.
+- Options to raise with Colin:
+  - a Vercel Cron plus queue function;
+  - a Supabase Edge Function with `pg_cron`;
+  - a Vercel Sandbox.
+- New tables: `hunts` and `hunt_candidates`, both owner-only RLS. The results feed the same card and notebook flow.
+- The scan module must stay shared (no forked copy) so the phone and the job score identically.
+
+## M9. Field mode (later; Ask first)
+
+- Offline areas: cache tiles and the notebook for an area.
+- GPS position, and a direction and distance to a find.
+- Phone photos attached to a find.
+- No public sharing.
+
+## M10. OAS report (later; Ask first)
+
+- A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).
+- Add a "Sent" status and a sent date.
+- The report is only ever saved or shared by Colin by hand.
+
+## Ops, ongoing
+
+- Keep `get_advisors` (security and performance) clean after each migration.
+- Confirm Vercel deployment protection is still on for production and previews.
+- Supabase storage cleanup: deleting an auth user doesn't remove their snapshot files. Add a cleanup step if accounts are ever removed.
+- Watch storage size; snapshots are about 200 to 400 KB each.
