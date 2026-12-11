@@ -107,9 +107,10 @@ Extends the existing `Candidate` type: id, score, centre (lat/lng), outline, hei
 - Fill and smoothing method details.
 - Port RVT formulas with attribution after checking its licence.
 
-## Open item
+## Supabase project
 
-- The Supabase connector here sees three projects (Manager Notices, Wealth Builder, Principal Damage) but no KLIDAR project. It may sit in another organisation. Colin to share the project URL, or connect that organisation.
+- Project ref `tbmanlryzjvxzybzzhxr`, API URL `https://tbmanlryzjvxzybzzhxr.supabase.co`.
+- The Supabase connector in Claude cannot reach it (different organisation). Until it can, schema changes ship as SQL migration files in `supabase/migrations/` for Colin to run in the SQL editor; if the connector is reconnected with that organisation, Claude applies them directly.
 
 ## Sources
 
