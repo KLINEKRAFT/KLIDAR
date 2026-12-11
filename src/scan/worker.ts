@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { findTiles } from '../elevation/tiles';
-import { readWindow, windowForView } from '../elevation/read';
+import { assertCoverage, readWindow, windowBounds, windowForView } from '../elevation/read';
 import { toUtm } from '../geo/utm';
 import { runPipeline } from './pipeline';
 import type { WorkerIn, WorkerOut } from './client';
@@ -12,8 +12,10 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
   try {
     post({ type: 'step', step: 'fetch', pct: 0 });
     const win = windowForView(bounds);
-    const tiles = await findTiles(bounds);
+    // Ask only for the tiles under the window actually scanned (the centre 2 km at most).
+    const tiles = await findTiles(windowBounds(win));
     const grid = await readWindow(tiles, win);
+    assertCoverage(grid);
     const knownPts = known.map((k) => {
       const [x, y] = toUtm(k.lng, k.lat, win.zone);
       return { id: k.id, x, y, radiusM: k.radiusM };

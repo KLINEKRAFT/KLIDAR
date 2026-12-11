@@ -71,3 +71,21 @@ test('Spiro: finds the clear round mounds, near the top, in time', () => {
   expect(rank('small-b')).toBeGreaterThanOrEqual(0);
   expect(rank('small-b')).toBeLessThan(10);
 });
+
+test('a mound cut by the scan edge is dropped', () => {
+  const g = flat(200, 200);
+  dome(g, 6, 100, 15, 1.5); // centre 6 m from the west edge
+  dome(g, 120, 100, 15, 1.5);
+  const c = runPipeline(g);
+  expect(c).toHaveLength(1);
+  expect(c[0].x - g.x0).toBeGreaterThan(100);
+});
+
+test('rough ground with no real mounds gives no candidates', () => {
+  const g = flat(400, 400);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  for (let i = 0; i < g.data.length; i++) g.data[i] += rnd() * 0.6;
+  const c = runPipeline(g);
+  expect(c).toEqual([]);
+});

@@ -39,6 +39,8 @@ export const MAX_CANDIDATES = 20;
 export const MIN_RISE_M = 0.4;
 /** Share of a footprint allowed to sit on filled no-data. */
 const MAX_NODATA_SHARE = 0.1;
+/** Rises within this many cells of the scan edge are cut off by it (the border itself always reads as zero rise). */
+const EDGE_MARGIN = 3;
 
 const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'AbortError' });
 
@@ -65,7 +67,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     for (const i of b.cells) {
       bad += nodata[i];
       const y = (i / g.w) | 0, x = i - y * g.w;
-      if (x === 0 || y === 0 || x === g.w - 1 || y === g.h - 1) edge = true;
+      if (x < EDGE_MARGIN || y < EDGE_MARGIN || x >= g.w - EDGE_MARGIN || y >= g.h - EDGE_MARGIN) edge = true;
     }
     // Rises cut by the scan edge are unmeasurable; pan to see them whole.
     return !edge && bad / b.cells.length <= MAX_NODATA_SHARE;

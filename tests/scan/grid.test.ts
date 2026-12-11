@@ -26,3 +26,12 @@ test('loadSpiro gives an 1100 x 800 m clip with real relief', () => {
   expect(nan).toBe(0);
   expect(hi - lo).toBeGreaterThan(2);
 });
+
+test('fillNoData stays fast when half a big grid is missing', () => {
+  const g = flat(1024, 1024, 5);
+  for (let r = 0; r < 1024; r++) for (let c = 512; c < 1024; c++) g.data[r * 1024 + c] = NaN;
+  const t = performance.now();
+  const f = fillNoData(g);
+  expect(performance.now() - t).toBeLessThan(1500);
+  expect(f.data.some(Number.isNaN)).toBe(false);
+});

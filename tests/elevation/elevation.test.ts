@@ -77,3 +77,20 @@ test('windowForView clips to 2048 m around the centre', () => {
 test('ElevationError carries a code', () => {
   expect(new ElevationError('offline', 'x').code).toBe('offline');
 });
+
+test('windowBounds turns a UTM window back into its lng/lat box', async () => {
+  const { windowBounds } = await import('../../src/elevation/read');
+  const win = windowForView([-94.7, 35.2, -94.4, 35.4]);
+  const [w, s, e, n] = windowBounds(win);
+  expect(e - w).toBeLessThan(0.03); // about 2 km, not the whole view
+  expect(n - s).toBeLessThan(0.02);
+  expect((w + e) / 2).toBeCloseTo(-94.55, 1);
+});
+
+test('a window that is almost all no-data is reported as no lidar', async () => {
+  const { assertCoverage } = await import('../../src/elevation/read');
+  const g = { w: 10, h: 10, cell: 1, x0: 0, y0: 0, zone: 15, data: new Float32Array(100).fill(NaN) };
+  expect(() => assertCoverage(g)).toThrow(expect.objectContaining({ code: 'no-tiles' }));
+  g.data.fill(1, 0, 50);
+  expect(() => assertCoverage(g)).not.toThrow();
+});

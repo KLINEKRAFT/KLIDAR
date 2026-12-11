@@ -23,32 +23,44 @@ export const cellCenter = (g: Grid, col: number, row: number): [number, number] 
 ];
 
 /**
- * Fill no-data cells by repeatedly averaging known 8-neighbours, growing inward
- * from the edges of each hole. Returns a new grid.
+ * Fill no-data cells by growing inward from the edges of each hole: each ring
+ * takes the mean of its already-known 8-neighbours. Only the cells next to the
+ * last ring are visited, so the cost stays linear. Returns a new grid.
  */
 export function fillNoData(g: Grid): Grid {
   const { w, h } = g;
   const d = new Float32Array(g.data);
-  let frontier: number[] = [];
-  for (let i = 0; i < d.length; i++) if (Number.isNaN(d[i])) frontier.push(i);
-  if (frontier.length === d.length) return withData(g, d.fill(0));
-  while (frontier.length) {
-    const next: number[] = [];
-    const updates: [number, number][] = [];
-    for (const i of frontier) {
-      const r = (i / w) | 0, c = i - r * w;
-      let s = 0, n = 0;
-      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-        const rr = r + dr, cc = c + dc;
-        if (rr < 0 || cc < 0 || rr >= h || cc >= w) continue;
-        const v = d[rr * w + cc];
-        if (!Number.isNaN(v)) { s += v; n++; }
-      }
-      if (n) updates.push([i, s / n]); else next.push(i);
+  const queued = new Uint8Array(d.length);
+  let ring: number[] = [];
+  let missing = 0;
+  for (let i = 0; i < d.length; i++) if (Number.isNaN(d[i])) missing++;
+  if (!missing) return withData(g, d);
+  if (missing === d.length) return withData(g, d.fill(0));
+  const neighbours = (i: number, f: (j: number) => void) => {
+    const r = (i / w) | 0, c = i - r * w;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const rr = r + dr, cc = c + dc;
+      if (rr >= 0 && cc >= 0 && rr < h && cc < w) f(rr * w + cc);
     }
-    for (const [i, v] of updates) d[i] = v;
-    if (next.length === frontier.length) break;
-    frontier = next;
+  };
+  // First ring: no-data cells touching real data.
+  for (let i = 0; i < d.length; i++) {
+    if (!Number.isNaN(d[i])) continue;
+    let touches = false;
+    neighbours(i, (j) => { if (!Number.isNaN(d[j])) touches = true; });
+    if (touches) { ring.push(i); queued[i] = 1; }
+  }
+  while (ring.length) {
+    const vals = ring.map((i) => {
+      let s = 0, n = 0;
+      neighbours(i, (j) => { const v = d[j]; if (!Number.isNaN(v)) { s += v; n++; } });
+      return s / n;
+    });
+    ring.forEach((i, k) => { d[i] = vals[k]; });
+    const next: number[] = [];
+    for (const i of ring) neighbours(i, (j) => { if (!queued[j] && Number.isNaN(d[j])) { queued[j] = 1; next.push(j); } });
+    ring = next;
   }
   return withData(g, d);
 }

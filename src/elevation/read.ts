@@ -1,6 +1,6 @@
 import { fromUrl } from 'geotiff';
 import type { Grid } from '../scan/grid';
-import { toUtm, utmZone } from '../geo/utm';
+import { fromUtm, toUtm, utmZone } from '../geo/utm';
 import type { TileRef } from './tiles';
 import { ElevationError } from './errors';
 
@@ -91,11 +91,31 @@ export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener 
         const gi = gy * win.w + gx;
         if (!Number.isNaN(data[gi])) continue;
         const v = band[(r - r0) * bw + (c - c0)];
-        if (v < -1e30 || (nd !== null && v === nd)) continue;
+        if (Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd)) continue;
         data[gi] = v;
         left--;
       }
     }
   }
   return { w: win.w, h: win.h, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data };
+}
+
+/** The lng/lat box of a UTM window (for asking which tiles cover it). */
+export function windowBounds(win: UtmWindow): [number, number, number, number] {
+  const corners = [
+    fromUtm(win.x0, win.y0, win.zone), fromUtm(win.x0 + win.w, win.y0, win.zone),
+    fromUtm(win.x0, win.y0 - win.h, win.zone), fromUtm(win.x0 + win.w, win.y0 - win.h, win.zone),
+  ];
+  const lngs = corners.map((c) => c[0]), lats = corners.map((c) => c[1]);
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
+}
+
+/** Share of a window that must hold real elevation before it is worth scanning. */
+export const MIN_COVERAGE = 0.2;
+
+/** Throw no-tiles when the window is almost all no-data. */
+export function assertCoverage(g: Grid): void {
+  let ok = 0;
+  for (const v of g.data) if (!Number.isNaN(v)) ok++;
+  if (ok / g.data.length < MIN_COVERAGE) throw new ElevationError('no-tiles', 'No 1 m lidar here yet');
 }
