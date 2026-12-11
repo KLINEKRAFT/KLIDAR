@@ -31,7 +31,7 @@ import { mountFindsLayer } from './notebook/findsLayer';
 import { captureFind } from './notebook/snapshot';
 import { mountExportSheet } from './notebook/exportSheet';
 import { defaultFinds } from './ui/dock';
-import { windowBounds, windowForView } from './elevation/window';
+import { windowForView } from './elevation/window';
 
 const store = createStore({ ...initialState(), theme: savedTheme() });
 applyTheme(store.get().theme);
@@ -62,7 +62,7 @@ ui.append(scanRoot);
 window.addEventListener('klidar:scan', () => {
   const b = map.getBounds();
   const bounds: [number, number, number, number] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
-  void runScan(scanRoot, store, { bounds }, { known: toKnownLatLng(store.get().knownSites), onResults: (c) => afterScan(store, defaultFinds(), c, windowBounds(windowForView(bounds))) });
+  void runScan(scanRoot, store, { bounds }, { known: toKnownLatLng(store.get().knownSites), onResults: (c) => afterScan(store, defaultFinds(), c, windowForView(bounds)) });
 });
 mountReticles(map, store, maplibregl.Marker);
 mountKnownLayer(map, store, maplibregl.Marker);

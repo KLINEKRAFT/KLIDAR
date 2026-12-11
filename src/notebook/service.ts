@@ -54,16 +54,21 @@ export function createFindsService(client: SupabaseClient | null = getClient()):
         seq, lat: c.lat, lng: c.lng, outline: c.outline, score: c.score, height_m: c.riseM, diameter_m: c.diameterM,
         evidence: c.evidence, alt: c.alt, status: 'new',
       }).select().single()) as Find;
-      check(await db.from('find_sightings').insert({ find_id: find.id, score: c.score, height_m: c.riseM, diameter_m: c.diameterM, engine_version: engine }));
+      // The first sighting is best effort: failing here must not make a retry create a duplicate find.
+      await db.from('find_sightings').insert({ find_id: find.id, score: c.score, height_m: c.riseM, diameter_m: c.diameterM, engine_version: engine });
       return find;
     }),
     addSightings: (rows) => run(async (db) => { if (rows.length) check(await db.from('find_sightings').insert(rows)); return null; }),
     update: (id, patch) => run(async (db) => { check(await db.from('finds').update(patch).eq('id', id)); return null; }),
     markMissing: (ids, missing) => run(async (db) => { if (ids.length) check(await db.from('finds').update({ last_scan_missing: missing }).in('id', ids)); return null; }),
-    remove: (id) => run(async (db) => {
-      const snaps = check(await db.from('find_snapshots').select('id, path').eq('find_id', id)) as Pick<Snapshot, 'path'>[];
-      if (snaps.length) {
-        const r = await db.storage.from(BUCKET).remove(snaps.map((s) => s.path));
+    remove: (id) => run(async (db, user) => {
+      // Remove everything in the find's folder, including images whose row was never recorded.
+      const folder = `${user}/${id}`;
+      const listed = await db.storage.from(BUCKET).list(folder, { limit: 1000 });
+      if (listed.error) return { error: listed.error.message };
+      const paths = (listed.data ?? []).map((o) => `${folder}/${o.name}`);
+      if (paths.length) {
+        const r = await db.storage.from(BUCKET).remove(paths);
         if (r.error) return { error: r.error.message };
       }
       check(await db.from('finds').delete().eq('id', id));
@@ -81,7 +86,12 @@ export function createFindsService(client: SupabaseClient | null = getClient()):
       const path = `${user}/${findId}/${Date.now()}.jpg`;
       const up = await db.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
       if (up.error) return { error: up.error.message };
-      return check(await db.from('find_snapshots').insert({ find_id: findId, path, view: meta.view, width: meta.width, height: meta.height, caption: meta.caption ?? null }).select().single()) as Snapshot;
+      const row = await db.from('find_snapshots').insert({ find_id: findId, path, view: meta.view, width: meta.width, height: meta.height, caption: meta.caption ?? null }).select().single();
+      if (row.error) {
+        await db.storage.from(BUCKET).remove([path]);
+        throw Object.assign(new Error(row.error.message), { db: true });
+      }
+      return row.data as Snapshot;
     }),
     snapshotBytes: (path) => run(async (db) => {
       const r = await db.storage.from(BUCKET).download(path);

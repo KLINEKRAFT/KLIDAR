@@ -1,4 +1,6 @@
 import { matchScan, MATCH_MIN_M } from '../../src/notebook/match';
+import { toUtm, utmZone } from '../../src/geo/utm';
+import type { UtmWindow } from '../../src/elevation/window';
 import type { Find } from '../../src/notebook/types';
 import type { Candidate } from '../../src/state/store';
 
@@ -11,7 +13,9 @@ const find = (id: string, dx: number, dy: number, diameter = 20): Find => ({
   status: 'new', confidence: null, notes: null, first_seen: '', last_seen: '', last_scan_missing: false,
 });
 const cand = (id: string, dx: number, dy: number): Candidate => ({ id, score: 80, title: '', diameterM: 20, riseM: 1, alt: 'Unknown', ...at(dx, dy), outline: [], evidence: [], recorded: false });
-const win: [number, number, number, number] = [lng0 - 0.01, lat0 - 0.01, lng0 + 0.01, lat0 + 0.01];
+const zone = utmZone(lng0);
+const [cx, cy] = toUtm(lng0, lat0, zone);
+const win: UtmWindow = { x0: Math.round(cx - 1000), y0: Math.round(cy + 1000), w: 2000, h: 2000, zone };
 
 test('a candidate on a saved find matches it', () => {
   const r = matchScan([cand('C-01', 3, 2)], [find('f1', 0, 0)], win);
@@ -42,4 +46,16 @@ test('the match radius is at least 15 m', () => {
   expect(matchScan([cand('C-01', 14, 0)], [find('f1', 0, 0, 10)], win).matches.size).toBe(1);
   expect(matchScan([cand('C-01', 20, 0)], [find('f1', 0, 0, 10)], win).matches.size).toBe(0);
   expect(matchScan([cand('C-01', 25, 0)], [find('f1', 0, 0, 60)], win).matches.size).toBe(1);
+});
+
+test('a find too close to the scan edge to come back as a candidate is not marked missing', () => {
+  const r = matchScan([], [find('edge', 990, 0), find('deep', 500, 0)], win);
+  expect(r.missing.map((f) => f.id)).toEqual(['deep']);
+});
+
+test('when the scan hit its candidate cap, finds scoring below the cut are not marked missing', () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ ...cand(`C-${i}`, -900 + i * 40, 800), score: 60 + i }));
+  const low = { ...find('low', 0, -500), score: 55 };
+  const high = { ...find('high', 0, -300), score: 95 };
+  expect(matchScan(twenty, [low, high], win).missing.map((f) => f.id)).toEqual(['high']);
 });

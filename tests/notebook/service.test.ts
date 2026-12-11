@@ -22,8 +22,8 @@ test('save numbers the find and stores the candidate with status new and a first
   expect(sight.payload).toMatchObject({ find_id: 'finds-1', score: 82, engine_version: ENGINE_VERSION });
 });
 
-test('remove deletes the snapshot files before the row', async () => {
-  const { client, calls } = fakeClient({ rows: { find_snapshots: [{ id: 's1', path: 'uid-1/f1/1.jpg' }, { id: 's2', path: 'uid-1/f1/2.jpg' }] } });
+test('remove deletes every file in the find folder (orphans too) before the row', async () => {
+  const { client, calls } = fakeClient({ files: ['1.jpg', '2.jpg'], rows: { find_snapshots: [{ id: 's1', path: 'uid-1/f1/1.jpg' }] } });
   await createFindsService(client).remove('f1');
   const ops = calls.map((c) => `${c.op}:${c.table}`);
   expect(ops.indexOf('remove:find-snapshots')).toBeLessThan(ops.indexOf('delete:finds'));
@@ -37,6 +37,26 @@ test('addSnapshot uploads into the user folder and records it', async () => {
   expect(up.table).toBe('find-snapshots');
   expect((up.args as { path: string }).path).toMatch(/^uid-1\/f1\/\d+\.jpg$/);
   expect('data' in r && r.data.view).toBe('slope');
+});
+
+test('addSnapshot removes the uploaded image when its row cannot be recorded', async () => {
+  const { client, calls } = fakeClient({ failInsert: 'find_snapshots' });
+  const r = await createFindsService(client).addSnapshot('f1', new Blob(['x']), { view: 'slope', width: 1, height: 1 });
+  expect('error' in r).toBe(true);
+  const up = (calls.find((c) => c.op === 'upload')!.args as { path: string }).path;
+  expect(calls.find((c) => c.op === 'remove')!.args).toEqual([up]);
+});
+
+test('save returns the find even when its first sighting cannot be recorded', async () => {
+  const { client } = fakeClient({ failInsert: 'find_sightings', seq: 4 });
+  const r = await createFindsService(client).save(CANDS[0], ENGINE_VERSION);
+  expect('data' in r && r.data.seq).toBe(4);
+});
+
+test('migration: child rows must point at a find the caller owns', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync('supabase/migrations/20261211_notebook.sql', 'utf8');
+  expect(sql).toMatch(/exists \(select 1 from public\.finds f where f\.id = find_id and f\.owner = auth\.uid\(\)\)/);
 });
 
 test('snapshots come back with short-lived signed URLs', async () => {

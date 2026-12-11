@@ -14,6 +14,9 @@ export const defaultFinds = () => (sharedFinds ??= createFindsService());
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
+/** Candidate ids with a save in flight; survives card re-renders. */
+const saving = new Set<string>();
+
 function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElement {
   const head = el('div', { className: 'cand-head' },
     el('span', { className: 'cap', text: c.id }),
@@ -21,6 +24,7 @@ function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElem
     el('span', { className: 'mono cand-score', text: String(c.score) }));
   const saved = !!c.findId;
   const save = tapTarget(el('button', { className: `${saved ? 'outline' : 'accent'} cap cand-act` }, icon('bookmark'), saved ? `Saved · ${c.findNumber}` : 'Save'));
+  if (saving.has(c.id)) save.setAttribute('disabled', '');
   const three = tapTarget(el('button', { className: 'outline cap cand-act' }, icon('box'), '3D'));
   three.addEventListener('click', () => showToast('3D view arrives in a later build'));
   const article = frame(el('article', { className: 'panel cand' },
@@ -33,8 +37,10 @@ function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElem
   save.addEventListener('click', async () => {
     if (c.findId) { store.set({ findId: c.findId, sheet: 'find' }); return; }
     if (!store.get().account) { showToast('Sign in from Settings to save finds'); return; }
+    if (saving.has(c.id)) return;
+    saving.add(c.id);
     save.setAttribute('disabled', '');
-    const r = await svc.save(c, ENGINE_VERSION);
+    const r = await svc.save(c, ENGINE_VERSION).finally(() => saving.delete(c.id));
     save.removeAttribute('disabled');
     if (!('data' in r)) { showToast(r.error === 'signed-out' ? 'Sign in from Settings to save finds' : 'Could not save. Try again.'); return; }
     void drawOnce(article);

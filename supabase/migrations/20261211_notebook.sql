@@ -69,6 +69,18 @@ begin
   end loop;
 end $$;
 
+-- Child rows may only point at a find the caller owns (FK checks ignore RLS).
+do $$
+declare t text;
+begin
+  foreach t in array array['find_sightings', 'find_snapshots'] loop
+    execute format('drop policy if exists %I on public.%I', t || '_insert_own', t);
+    execute format('drop policy if exists %I on public.%I', t || '_update_own', t);
+    execute format('create policy %I on public.%I for insert to authenticated with check (owner = auth.uid() and exists (select 1 from public.finds f where f.id = find_id and f.owner = auth.uid()))', t || '_insert_own', t);
+    execute format('create policy %I on public.%I for update to authenticated using (owner = auth.uid()) with check (owner = auth.uid() and exists (select 1 from public.finds f where f.id = find_id and f.owner = auth.uid()))', t || '_update_own', t);
+  end loop;
+end $$;
+
 -- Next find number for the signed-in user (N-01, N-02, ...).
 create or replace function public.next_find_seq() returns integer
 language sql stable security invoker as $$
