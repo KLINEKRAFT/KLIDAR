@@ -33,16 +33,16 @@ test('enter with valid coordinates calls onGo', () => {
   expect(go).toHaveBeenCalledWith({ lat: 36.07, lng: -95.08 });
 });
 
-test('enter with bad input shows a hint and does not call onGo', () => {
+test('a word that is not a place shows a hint, does not call onGo, and the hint clears on typing', async () => {
   const root = document.createElement('div');
   const go = vi.fn();
-  mountSearchBar(root, createStore(initialState()), go);
+  mountSearchBar(root, createStore(initialState()), go, { places: async () => ({ data: [] }) });
   const input = root.querySelector('input')!;
-  input.value = 'tulsa';
+  input.value = 'qwxyz';
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  await vi.waitFor(() => expect(root.textContent).toContain('No place found'));
   expect(go).not.toHaveBeenCalled();
-  expect(root.textContent).toContain('Enter coordinates like 36.07, -95.08');
   input.value = '36';
   input.dispatchEvent(new Event('input'));
-  expect(root.textContent).not.toContain('Enter coordinates like');
+  expect(root.textContent).not.toContain('No place found');
 });
