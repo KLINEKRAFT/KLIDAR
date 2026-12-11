@@ -80,11 +80,11 @@ test('Spiro profile shows the full editorial layout', () => {
   const chrono = root.querySelector('[data-section="chronology"]')!;
   expect([...chrono.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Occupation', 'Documentation', 'Research', 'Preservation and public history']);
   expect(chrono.querySelectorAll('li')).toHaveLength(10);
-  expect(root.querySelector('[data-section="lidar"]')!.textContent).toContain('No site-specific LiDAR publication verified');
+  expect(root.querySelector('[data-section="lidar"]')!.textContent).toContain('Preprint, not peer reviewed');
   expect(root.querySelector('[data-section="research"]')!.textContent).toContain('Spiro Landscape Archaeological Project');
-  expect(root.querySelectorAll('[data-section="sources"] a')).toHaveLength(8);
+  expect(root.querySelectorAll('[data-section="sources"] a')).toHaveLength(10);
   expect(root.querySelectorAll('[data-section="related"] button')).toHaveLength(3);
-  expect(root.querySelector('[data-section="images"]')!.textContent).toContain('2 images held for review');
+  expect(root.querySelector('[data-section="images"]')!.textContent).not.toContain('held for review');
 });
 
 test('source links open safely in a new tab', () => {

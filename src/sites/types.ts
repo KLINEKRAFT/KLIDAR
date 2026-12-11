@@ -36,7 +36,7 @@ export interface RawMediaResult {
   original_file_url?: string; credit?: string; photo_date?: string; width?: number; height?: number; changes?: string;
 }
 export interface MediaReview {
-  media_id: string; site_id: string; decision: 'approved' | 'held'; reviewed_by: string; reviewed_on: string;
+  media_id: string; site_id: string; decision: 'approved' | 'held' | 'rejected'; reviewed_by: string; reviewed_on: string;
   display_kind: string; author: string; checks: Record<string, string>; note: string;
 }
 export interface RawFeature { id: string; geometry: { type: 'Point'; coordinates: [number, number] }; properties: Record<string, string> }
@@ -66,6 +66,8 @@ export interface SiteProfile {
   relatedResearch: RawResearch[];
   relatedIds: string[]; relatedNote: string;
   media: SiteMedia[]; heldMedia: { media_id: string; site_id: string; caption: string; note: string }[];
+  /** Candidates removed by decision; never shown. */
+  rejectedMedia: { media_id: string; site_id: string; note: string }[];
   mediaReferenceUrl?: string;
   overviewSourceIds: string[]; sources: RawSource[];
   /** Generalized municipal anchor [lng, lat]; not archaeological coordinates. */

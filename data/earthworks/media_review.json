@@ -1,5 +1,5 @@
 {
-  "note": "Editorial and licence review of downloaded candidates. Only approved items are copied to public/site-media and shown in the app.",
+  "note": "Editorial and licence review of downloaded candidates. Only approved items are copied to public/site-media and shown; rejected items are removed and never shown.",
   "items": [
     {
       "media_id": "US-001-M01",
@@ -22,8 +22,8 @@
     {
       "media_id": "US-001-M02",
       "site_id": "US-001",
-      "decision": "held",
-      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "decision": "rejected",
+      "reviewed_by": "Colin Kline",
       "reviewed_on": "2026-12-11",
       "display_kind": "Photograph of a reconstruction",
       "author": "Wolfgang Sauber",
@@ -35,13 +35,13 @@
         "underlying_rights": "not established",
         "cultural": "depicts people in a museum model; needs review"
       },
-      "note": "Photograph of a museum diorama (Woolaroc). The photograph is CC BY-SA, but rights in the underlying model are not established, and the model depicts people. Held for owner and cultural review."
+      "note": "Removed by Colin Kline on 2026-12-11: museum-model photographs are not published."
     },
     {
       "media_id": "US-001-M03",
       "site_id": "US-001",
-      "decision": "held",
-      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "decision": "rejected",
+      "reviewed_by": "Colin Kline",
       "reviewed_on": "2026-12-11",
       "display_kind": "Photograph of a reconstruction",
       "author": "Wolfgang Sauber",
@@ -53,7 +53,7 @@
         "underlying_rights": "not established",
         "cultural": "depicts people in a museum model; needs review"
       },
-      "note": "Photograph of a museum diorama (Woolaroc). The photograph is CC BY-SA, but rights in the underlying model are not established, and the model depicts people. Held for owner and cultural review."
+      "note": "Removed by Colin Kline on 2026-12-11: museum-model photographs are not published."
     },
     {
       "media_id": "US-002-M01",

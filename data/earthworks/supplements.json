@@ -1,0 +1,34 @@
+{
+  "note": "Additions to the version 02 handoff, from sources Colin supplied on 2026-12-11. Kept separate so the handoff files stay verbatim.",
+  "sites": [
+    {
+      "site_id": "US-001",
+      "sources": [
+        {
+          "source_id": "US-001-S09",
+          "title": "Wikipedia \u2014 Spiro Mounds",
+          "url": "https://en.wikipedia.org/wiki/Spiro_Mounds",
+          "category": "general_reference",
+          "verification": "public_reference"
+        },
+        {
+          "source_id": "US-001-S10",
+          "title": "F. Andrew Dowdy \u2014 Lidar and the Mystery of the Mounds (2024, ResearchGate preprint)",
+          "url": "https://www.researchgate.net/publication/378461308_Lidar_and_the_Mystery_of_the_Mounds",
+          "category": "lidar_research",
+          "verification": "preprint_not_peer_reviewed"
+        }
+      ],
+      "lidar_research": [
+        {
+          "year": 2024,
+          "title": "Lidar and the Mystery of the Mounds (F. Andrew Dowdy)",
+          "summary": "Preprint, not peer reviewed. Uses USGS 3DEP hillshade to show the major park mounds, including one on the lower terrace at the eastern end, and many small \"pimple\" mounds on the higher terrace northwest of the park, whose origin the author argues may be partly human.",
+          "source_id": "US-001-S10",
+          "url": "https://www.researchgate.net/publication/378461308_Lidar_and_the_Mystery_of_the_Mounds"
+        }
+      ],
+      "lidar_research_status": "No peer-reviewed site-specific LiDAR publication verified; one preprint is listed. Geophysical research is cataloged separately."
+    }
+  ]
+}
