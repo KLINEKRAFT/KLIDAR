@@ -31,3 +31,13 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .hint { font-size: 13px; color: var(--dim); }
 .status-root { position: fixed; left: 12px; right: 12px; top: calc(var(--safe-top) + 160px); display: flex; justify-content: center; pointer-events: none; }
 .status { padding: 12px 16px; font-size: 14px; max-width: 320px; text-align: center; }
+.search { position: fixed; top: calc(var(--safe-top) + 8px); left: 12px; right: 64px; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--dim); }
+.search input { flex: 1; min-width: 0; height: 44px; background: none; border: 0; outline: 0; color: var(--text); font: 400 16px var(--font); }
+.search input::placeholder { color: var(--dim); }
+.menu-btn { position: fixed; top: calc(var(--safe-top) + 8px); right: 12px; }
+.chips { position: fixed; left: 12px; display: flex; gap: 6px; }
+.chip { padding: 8px 10px; min-height: 32px; display: inline-flex; align-items: center; background: var(--panel); }
+.chip.accent { background: var(--accent); color: var(--on-accent); }
+.rail { position: fixed; right: 12px; display: flex; flex-direction: column; }
+.chip-hit { display: inline-flex; align-items: center; margin: -6px 0; }
+.chips { align-items: center; }
