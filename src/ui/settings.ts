@@ -129,7 +129,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       el('div', { className: 'cap sec', text: 'Coordinates' }), coords.node,
       el('div', { className: 'cap sec', text: 'Scan sensitivity' }), sens.node, sensNote,
       el('div', { className: 'cap sec', text: 'Data sources' }), sources,
-      el('p', { className: 'hint', text: 'Streams from the USGS National Hydrography Dataset. In Oklahoma, scans also check Oklahoma Corporation Commission well records so rises on mapped oil and gas well pads score lower. Only the scanned box is sent.' }),
+      el('p', { className: 'hint', text: 'Streams, ponds and reservoirs from the USGS National Hydrography Dataset. Scans also look for pond water in the lidar itself, so a rise at a pond edge reads as a likely pond dam or spoil. In Oklahoma, scans check Oklahoma Corporation Commission well records too, so rises on mapped oil and gas well pads score lower. Only the scanned box is sent.' }),
       el('div', { className: 'cap sec', text: 'Cache' }),
       el('div', { className: 'ctx-row' }, el('span', { className: 'hint', text: 'Map tiles and the last scan' }), clear),
       el('div', { className: 'acct-row' }, laws),

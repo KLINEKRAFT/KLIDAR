@@ -6,6 +6,7 @@ import { flowAccumulation, penalties } from './context.js';
 import { burnStreams, linesToUtm } from './nhd.js';
 import { scoreBlob, type ScoreComponents } from './score.js';
 import { wellsToUtm, type Well, type WellUtm } from './wells.js';
+import { pondsToUtm, waterMask } from './ponds.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -41,10 +42,12 @@ export interface PipelineOptions {
   wells?: Well[];
   /** The same, already in the grid's UTM zone. */
   wellsUtm?: WellUtm[];
+  /** USGS NHD lake, pond and reservoir outlines (lng/lat rings); pond surfaces are also found in the lidar. */
+  ponds?: [number, number][][];
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.4.0';
+export const ENGINE_VERSION = '0.5.0';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -70,6 +73,8 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   onStep('clean', 0);
   const nodata = new Uint8Array(input.data.length);
   for (let i = 0; i < nodata.length; i++) if (Number.isNaN(input.data[i])) nodata[i] = 1;
+  // Pond surfaces are read from the raw grid: smoothing and filling would blur them into fields.
+  const water = { mask: waterMask(input), ponds: pondsToUtm(opts.ponds ?? [], input.zone) };
   const g = smooth3(fillNoData(input));
   onGrid?.(g);
   check();
@@ -101,7 +106,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
     const ci = row * g.w + col;
     const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells));
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });

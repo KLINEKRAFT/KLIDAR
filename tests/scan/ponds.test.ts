@@ -1,0 +1,135 @@
+import { waterMask, fetchWaterbodies, pondsToUtm, NHD_WATERBODY_URL } from '../../src/scan/ponds';
+import { flowAccumulation, penalties, POND_WEIGHT } from '../../src/scan/context';
+import { domeMatch, scoreBlob } from '../../src/scan/score';
+import { findBlobs } from '../../src/scan/blobs';
+import { riseHeight } from '../../src/scan/relief';
+import { runPipeline } from '../../src/scan/pipeline';
+import { flat, dome } from './synth';
+import type { Grid } from '../../src/scan/grid';
+
+/** Ploughed-field speckle: about 1 cm, the roughness 1 m lidar shows on dry ground. */
+function speckle(g: Grid, amp = 0.015): Grid {
+  for (let i = 0; i < g.data.length; i++) {
+    let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+    g.data[i] += ((h >>> 0) / 4294967296 * 2 - 1) * amp;
+  }
+  return g;
+}
+
+/** A dug pond: dead-level water `depth` below the ground, radius r. */
+function pond(g: Grid, cx: number, cy: number, r: number, depth: number): Grid {
+  const level = 100 - depth;
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < r) g.data[y * g.w + x] = level;
+  return g;
+}
+
+const count = (m: Uint8Array) => m.reduce((a, v) => a + v, 0);
+
+describe('waterMask', () => {
+  it('finds a level pond surface sunk below the ground around it', () => {
+    const g = pond(speckle(flat(120, 120)), 60, 60, 9, 0.5);
+    const m = waterMask(g);
+    expect(m[60 * 120 + 60]).toBe(1);
+    expect(count(m)).toBeGreaterThan(150);
+    expect(m[10 * 120 + 10]).toBe(0);
+  });
+  it('ignores ordinary ground, a smooth field patch level with its surroundings, and no-data', () => {
+    expect(count(waterMask(speckle(flat(80, 80))))).toBe(0);
+    // A smooth patch at field level, as a fresh-rolled field can read: not sunk, so not water.
+    const g = speckle(flat(80, 80));
+    for (let y = 25; y < 55; y++) for (let x = 25; x < 55; x++) g.data[y * 80 + x] = 100;
+    expect(count(waterMask(g))).toBe(0);
+    const n = pond(speckle(flat(80, 80)), 40, 40, 9, 0.5);
+    for (let i = 0; i < n.data.length; i++) if (n.data[i] < 99.9) n.data[i] = NaN;
+    expect(count(waterMask(n))).toBe(0);
+  });
+  it('does not take smooth level ground around a rise for a pond, since the rise is an island, not a bank', () => {
+    const g = dome(flat(120, 120), 60, 60, 12, 1.2);
+    expect(count(waterMask(g))).toBe(0);
+  });
+  it('leaves out a smooth patch that tilts, as a field on a slope can read: water lies level', () => {
+    const g = speckle(flat(120, 120));
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) {
+      const i = y * 120 + x;
+      g.data[i] += x * 0.01; // a 1 % slope
+      if (Math.hypot(x + 0.5 - 60, y + 0.5 - 60) < 10) g.data[i] = 99.5 + x * 0.01; // smooth, sunk, but tilted
+    }
+    expect(count(waterMask(g))).toBe(0);
+  });
+  it('leaves out a small puddle and a river-sized surface', () => {
+    expect(count(waterMask(pond(speckle(flat(60, 60)), 30, 30, 4, 0.5)))).toBe(0);
+    const big = pond(speckle(flat(260, 260)), 130, 130, 100, 0.5);
+    expect(count(waterMask(big))).toBeGreaterThan(20000);
+    expect(count(waterMask(big, { maxM2: 20000 }))).toBe(0);
+  });
+});
+
+function judge(g: Grid, opts: { mask?: Uint8Array; ponds?: [number, number][][] }) {
+  const blobs = findBlobs(g, riseHeight(g));
+  const b = blobs.find((o) => Math.hypot(o.cx - 150, o.cy - (300 - 178)) < 6)!;
+  const flow = flowAccumulation(g);
+  const pens = penalties(g, b, blobs, flow, [], opts);
+  return { b, pens, ...scoreBlob(b, 3, domeMatch(g, b), pens) };
+}
+
+describe('pond penalty', () => {
+  // A 1.2 m rise at (150, 178) in cells whose foot sits a few metres from a pond's edge.
+  const site = () => dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 1.2);
+
+  it('a rise at the edge of a pond surface in the lidar reads as a likely pond dam or spoil', () => {
+    const g = site();
+    const clean = judge(g, {});
+    const r = judge(g, { mask: waterMask(g) });
+    expect(r.pens.map((p) => p.kind)).toEqual(['pond']);
+    expect(r.pens[0].weight).toBe(POND_WEIGHT);
+    expect(r.alt).toBe('Pond dam or spoil');
+    expect(r.score).toBeLessThan(clean.score - 30);
+    expect(r.evidence.join(' ')).toMatch(/level water surface/i);
+  });
+
+  it('a mapped pond or reservoir near the rise does the same, naming the map', () => {
+    const g = dome(speckle(flat(300, 300)), 150, 178, 14, 1.2);
+    // Square pond outline 20 m across, its edge 5 m beyond the rise's foot (UTM: y = y0 - row).
+    const ring: [number, number][] = [[140, 300 - 140], [160, 300 - 140], [160, 300 - 159], [140, 300 - 159], [140, 300 - 140]];
+    const r = judge(g, { ponds: [ring] });
+    expect(r.pens.map((p) => p.kind)).toEqual(['pond']);
+    expect(r.evidence.join(' ')).toMatch(/Mapped pond or reservoir \d+ m away \(USGS NHD\)/);
+  });
+
+  it('a pond well away from the rise changes nothing', () => {
+    const g = dome(pond(speckle(flat(300, 300)), 60, 60, 10, 0.5), 150, 178, 14, 1.2);
+    const far: [number, number][] = [[20, 280], [40, 280], [40, 260], [20, 260], [20, 280]];
+    expect(judge(g, { mask: waterMask(g), ponds: [far] }).pens).toEqual([]);
+  });
+});
+
+const json = (b: unknown) => new Response(JSON.stringify(b));
+const BOX: [number, number, number, number] = [-94.58, 35.30, -94.55, 35.33];
+
+test('mapped ponds and reservoirs come from NHD for the scan box only; anything else gives none', async () => {
+  const sq = [[-94.57, 35.31], [-94.569, 35.31], [-94.569, 35.311], [-94.57, 35.31]];
+  const fetcher = vi.fn(async (_u: string) => json({ features: [
+    { properties: { FTYPE: 390 }, geometry: { type: 'Polygon', coordinates: [sq] } },
+    { properties: { ftype: 436 }, geometry: { type: 'MultiPolygon', coordinates: [[sq], [sq]] } },
+    { properties: { FTYPE: 466 }, geometry: { type: 'Polygon', coordinates: [sq] } },
+  ] }));
+  const got = await fetchWaterbodies(BOX, fetcher as never);
+  expect(got).toHaveLength(3);
+  const url = new URL(String(fetcher.mock.calls[0][0]));
+  expect(url.origin + url.pathname).toBe(`${NHD_WATERBODY_URL}/query`);
+  expect(url.searchParams.get('geometry')).toBe(BOX.join(','));
+  expect(await fetchWaterbodies(BOX, (async () => { throw new Error('down'); }) as never)).toEqual([]);
+  expect(await fetchWaterbodies(BOX, (async () => new Response('x', { status: 500 })) as never)).toEqual([]);
+  expect(pondsToUtm(got, 15)[0][0][0]).toBeGreaterThan(300000);
+});
+
+test('the pipeline finds lidar ponds itself and takes mapped ponds in lng/lat', () => {
+  const g = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 1.2);
+  const plain = dome(speckle(flat(300, 300)), 150, 178, 14, 1.2);
+  const near = (cs: ReturnType<typeof runPipeline>) => cs.find((c) => Math.hypot(c.x - 150, c.y - (300 - 178)) < 6);
+  const base = near(runPipeline(structuredClone(plain), { minScore: 0 }))!;
+  const withPond = near(runPipeline(structuredClone(g), { minScore: 0 }));
+  expect(base.alt).not.toBe('Pond dam or spoil');
+  expect(withPond!.alt).toBe('Pond dam or spoil');
+  expect(withPond!.score).toBeLessThan(base.score);
+});

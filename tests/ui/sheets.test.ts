@@ -157,3 +157,9 @@ test('oil and gas wells can be shown from Layers, with the view status', () => {
   store.set({ wells: { on: true, status: 'outside', count: 0 } });
   expect(row.textContent).toContain('Oklahoma only');
 });
+
+test('Settings explains that scans mark rises at a pond edge as likely pond dams or spoil', () => {
+  const s = open('settings');
+  expect(s.root.textContent).toMatch(/pond/i);
+  expect(s.root.textContent).toMatch(/Only the scanned box is sent/);
+});

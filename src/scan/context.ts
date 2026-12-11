@@ -3,14 +3,24 @@ import type { Blob } from './blobs.js';
 import { Heap } from './relief.js';
 
 import type { WellUtm } from './wells.js';
+import { distanceToRing } from './ponds.js';
 
-export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well';
+export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond';
 /** note: a line for the candidate's evidence, such as the well record found. */
 export interface Penalty { kind: PenaltyKind; weight: number; note?: string }
 
 /** A state well record within this far of a rise's edge marks it as a likely well pad. */
 export const WELL_REACH_M = 30;
 export const WELL_WEIGHT = 0.5;
+
+/** Pond surfaces (from the lidar mask) or mapped outlines (UTM rings) for the pond check. */
+export interface WaterContext { mask?: Uint8Array; ponds?: [number, number][][] }
+/** Lidar water within this far of a rise's foot, and at least this much of it, marks a likely pond dam or spoil. */
+export const POND_REACH_M = 8;
+export const POND_MIN_M2 = 20;
+/** Mapped outlines are often 5 to 15 m off, so they get a wider margin. */
+export const MAPPED_POND_REACH_M = 15;
+export const POND_WEIGHT = 0.5;
 
 /** Upslope area (m2) at or above which a cell counts as a channel. */
 export const CHANNEL_M2 = 20000;
@@ -69,8 +79,12 @@ export function flowAccumulation(g: Grid): Float32Array {
 }
 
 /** Context checks for the common things that look like mounds but are not. */
-export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = []): Penalty[] {
+export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}): Penalty[] {
   const out: Penalty[] = [];
+
+  // Pond dam or spoil: a rise at the edge of a pond.
+  const pond = pondNote(g, b, water);
+  if (pond) out.push({ kind: 'pond', weight: POND_WEIGHT, note: pond });
 
   // Oil or gas well pad: a state well record on or right beside the rise.
   let nearest: WellUtm | null = null, nearestD = Infinity;
@@ -130,6 +144,37 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
     }
   }
   return out;
+}
+
+function pondNote(g: Grid, b: Blob, water: WaterContext): string | null {
+  const notes: string[] = [];
+  const radius = b.diameterM / 2;
+  if (water.mask) {
+    const { w, h, cell } = g;
+    const mx = (b.cx - g.x0) / cell - 0.5, my = (g.y0 - b.cy) / cell - 0.5;
+    const R = (radius + POND_REACH_M) / cell;
+    let top = -Infinity;
+    for (const i of b.cells) if (g.data[i] > top) top = g.data[i];
+    let cells = 0, sumZ = 0, nearest = Infinity;
+    for (let y = Math.max(0, Math.floor(my - R)); y <= Math.min(h - 1, Math.ceil(my + R)); y++) {
+      for (let x = Math.max(0, Math.floor(mx - R)); x <= Math.min(w - 1, Math.ceil(mx + R)); x++) {
+        const i = y * w + x;
+        if (!water.mask[i]) continue;
+        const d = Math.hypot(x - mx, y - my);
+        if (d > R) continue;
+        cells++; sumZ += g.data[i];
+        nearest = Math.min(nearest, d * cell);
+      }
+    }
+    // Enough water close by, and lying below the top of the rise.
+    if (cells * cell * cell >= POND_MIN_M2 && sumZ / cells < top - 0.2) {
+      notes.push(`Level water surface ${Math.max(0, Math.round(nearest - radius))} m from the rise in the lidar: a likely pond`);
+    }
+  }
+  let best = Infinity;
+  for (const r of water.ponds ?? []) best = Math.min(best, distanceToRing(b.cx, b.cy, r));
+  if (best - radius <= MAPPED_POND_REACH_M) notes.push(`Mapped pond or reservoir ${Math.max(0, Math.round(best - radius))} m away (USGS NHD)`);
+  return notes.length ? notes.join('; ') : null;
 }
 
 /** Least-squares plane z = a x + b y + c through [x, y, z] points. */

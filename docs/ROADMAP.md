@@ -193,6 +193,11 @@ Built (v0.7.0):
 - **Views:** two more computed views in Layers, worked out in the scan worker from the 1 m window already read: **Openness** (half the difference of positive and negative openness, 15 m radius, 8 directions) lights rounded rises and darkens ditches whatever the sun direction; **Contours** draws a line every 0.25 m over a dimmed hillshade, brighter on whole metres, from a lightly smoothed surface so lidar speckle does not draw lines.
 - **Wording:** the Layers copy says a ring or bright dome can also be a natural knoll, spoil or a modern pad. Nothing new is fetched or sent.
 
+## Ponds and dams as look-alikes (added after openness)
+
+- **Lidar ponds:** the scan finds pond water in the 1 m lidar itself: a very smooth patch (under 4 mm of roughness against 6 to 10 mm on a ploughed field), lying level (tilt under 0.35 %), 100 m2 to 5 ha, with the ground around it standing higher. A rise with at least 20 m2 of that water within 8 m of its foot, and standing above it, is penalised as a likely pond dam or spoil, and the evidence says so. Checked on 1 m 3DEP near Spiro (five farm ponds found, no field patches) and in Payne County (four lakes and ponds outlined exactly).
+- **Mapped ponds:** USGS NHD lake, pond and reservoir outlines for the scanned box back the lidar check up, within 15 m of a rise's foot since the outlines are often 5 to 15 m off. The lookup has the same 12 s limit as the streams; a slow or failed one gives none and the scan goes on. Engine 0.5.0.
+
 ## M10. OAS report (later; Ask first)
 
 - A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).

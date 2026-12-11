@@ -17,6 +17,7 @@ const ALT: Record<PenaltyKind, string> = {
   'linear-ridge': 'Terrace or berm',
   'tree-throw': 'Tree throw',
   'mapped-well': 'Oil or gas well pad',
+  pond: 'Pond dam or spoil',
 };
 
 /** 1 inside the 0.5 to 4 m target, fading outside it. */

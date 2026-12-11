@@ -57,3 +57,19 @@ test('a mapped well on the rise marks it as a likely pad; a failed well lookup c
   expect(d.score).toBeLessThan(c.score);
   expect(d.evidence.join(' ')).toMatch(/State well record/);
 });
+
+test('mapped ponds reach the scan; a failed pond lookup changes nothing', async () => {
+  const readWindow = vi.fn(async (_t: unknown, win: UtmWindow) => patch(win));
+  const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
+  const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], ponds: async () => { throw new Error('down'); } });
+  if (!('candidates' in base)) throw new Error('expected candidates');
+  const c = base.candidates[0];
+  const d = 0.0002;
+  const ring: [number, number][] = [[c.lng - d, c.lat - d], [c.lng + d, c.lat - d], [c.lng + d, c.lat + d], [c.lng - d, c.lat + d], [c.lng - d, c.lat - d]];
+  const withPond = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], ponds: async () => [ring] });
+  if (!('candidates' in withPond)) throw new Error('expected candidates');
+  const p = withPond.candidates.find((x) => Math.abs(x.lng - c.lng) < 1e-5)!;
+  expect(p.score).toBeLessThan(c.score);
+  expect(p.alt).toBe('Pond dam or spoil');
+  expect(p.evidence.join(' ')).toMatch(/Mapped pond or reservoir/);
+});

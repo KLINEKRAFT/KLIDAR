@@ -5,6 +5,7 @@ import { toUtm } from '../geo/utm';
 import { runPipeline } from './pipeline';
 import { fetchFlowlines, NHD_TIMEOUT_MS } from './nhd';
 import { fetchWells } from './wells';
+import { fetchWaterbodies } from './ponds';
 import { createWindowCache } from '../elevation/windowCache';
 import { candidateDetail } from './detail';
 import { covers, lineSection } from './profile';
@@ -92,13 +93,17 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     // The window actually scanned (the centre 2 km at most); reused when the computed view already read it.
     // NHD flowlines join the D8 flow for the drainage check; a failed lookup gives none.
     // State well records (Oklahoma only) mark rises on mapped oil and gas wells as likely pads.
-    const [{ grid, tiles }, streams, wells] = await Promise.all([windows.get(win), fetchFlowlines(windowBounds(win), timed(NHD_TIMEOUT_MS)), fetchWells(windowBounds(win), timed(8000))]);
+    // NHD pond and reservoir outlines back up the lidar's own pond check; a slow lookup gives none.
+    const box = windowBounds(win);
+    const [{ grid, tiles }, streams, wells, ponds] = await Promise.all([
+      windows.get(win), fetchFlowlines(box, timed(NHD_TIMEOUT_MS)), fetchWells(box, timed(8000)), fetchWaterbodies(box, timed(NHD_TIMEOUT_MS)),
+    ]);
     assertCoverage(grid);
     const knownPts = known.map((k) => {
       const [x, y] = toUtm(k.lng, k.lat, win.zone);
       return { id: k.id, x, y, radiusM: k.radiusM };
     });
-    const candidates = runPipeline(grid, { known: knownPts, minScore, streams, wells, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', step, pct }) });
+    const candidates = runPipeline(grid, { known: knownPts, minScore, streams, wells, ponds, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', step, pct }) });
     post({ type: 'done', candidates, zone: win.zone, sources: [...new Set(tiles.map((t) => t.project))] });
   } catch (err) {
     const code = (err as { code?: string }).code ?? 'read-failed';
