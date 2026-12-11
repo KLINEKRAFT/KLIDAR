@@ -114,3 +114,29 @@ test('install also keeps the Geist stylesheet and its font files', async () => {
   await settle();
   expect([...store.get('klidar-shell-v1')!.keys()]).toEqual(expect.arrayContaining([css, woff]));
 });
+
+const TILE512 = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?bbox=1,2,3,4&size=512,512&f=image';
+const img = (body: string) => withType(new Response(body, { headers: { 'content-type': 'image/png' } }), 'cors');
+
+test('viewed terrain tiles are kept so a second visit is instant', async () => {
+  const fetcher = vi.fn(async () => img('net'));
+  const { fire, settle } = load(fetcher);
+  expect(await (await fire(TILE512))!.text()).toBe('net');
+  await settle();
+  expect(await (await fire(TILE512))!.text()).toBe('net');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  // Errors are not kept.
+  const bad = vi.fn(async () => withType(new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } }), 'cors'));
+  const two = load(bad);
+  await two.fire(TILE512.replace('1,2', '5,5'));
+  await two.settle();
+  await two.fire(TILE512.replace('1,2', '5,5'));
+  expect(bad).toHaveBeenCalledTimes(2);
+});
+
+test('offline, an area saved with the older 256 px tiles still answers', async () => {
+  const fetcher = vi.fn(async () => { throw new TypeError('offline'); });
+  const { fire, api } = load(fetcher);
+  await (await api.open('klidar-area-a1')).put(TILE512.replace('size=512,512', 'size=256,256'), new Response('saved256'));
+  expect(await (await fire(TILE512))!.text()).toBe('saved256');
+});

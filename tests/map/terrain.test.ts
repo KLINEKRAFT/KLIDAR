@@ -70,3 +70,13 @@ test('Canada draws from the NRCan HRDEM WMS: DTM hillshade, or grey slope for th
   expect(s).toContain('LAYERS=dtm-slope');
   expect(s).toContain('STYLES=slope_grey');
 });
+
+test('retina screens get 512 px terrain tiles drawn into the same 256 px slots', async () => {
+  const { tilePx } = await import('../../src/map/terrain');
+  expect(tilePx(1)).toBe(256);
+  expect(tilePx(2)).toBe(512);
+  expect(tilePx(3)).toBe(512);
+  expect(exportImageTileUrl('hillshade', { viaProxy: false, px: 512 })).toContain('size=512,512');
+  expect(exportImageTileUrl('hillshade', { viaProxy: false, px: 256 })).toContain('size=256,256');
+  expect(canadaTileUrl('hillshade', 512)).toContain('WIDTH=512&HEIGHT=512');
+});

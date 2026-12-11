@@ -40,3 +40,23 @@ test('a profile comes back from the same worker; failures are error codes', asyn
   expect(await requestProfile([-110, 36], [-110, 36.001], create)).toEqual({ error: 'no-tiles' });
   expect(create).toHaveBeenCalledTimes(1);
 });
+
+test('a scan runs in the worker that drew the computed view; a failed scan keeps it for views', async () => {
+  const { startScan } = await import('../../src/scan/client');
+  const msgs: { type: string; reqId?: number }[] = [];
+  let w: ReturnType<typeof fakeWorker> | null = null;
+  const create = vi.fn(() => {
+    w = fakeWorker((m) => { msgs.push(m as never); return (m as unknown as { type: string }).type === 'render' ? { type: 'render', reqId: m.reqId, error: 'no-tiles' } : { type: 'step', step: 'fetch', pct: 0 }; });
+    return w as unknown as Worker;
+  });
+  await requestRender([-95, 36, -94.99, 36.01], P, create);
+  const job = startScan({ bounds: [-95, 36, -94.99, 36.01] }, [], create);
+  expect(create).toHaveBeenCalledTimes(1);
+  await Promise.resolve();
+  expect(msgs.at(-1)).toMatchObject({ type: 'scan' });
+  w!.onmessage!({ data: { type: 'error', code: 'no-tiles', message: 'none' } });
+  await expect(job.done).rejects.toMatchObject({ code: 'no-tiles' });
+  expect(w!.terminate).not.toHaveBeenCalled();
+  expect(await requestRender([-95, 36, -94.99, 36.01], P, create)).toEqual({ error: 'no-tiles' });
+  expect(create).toHaveBeenCalledTimes(1);
+});

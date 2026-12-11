@@ -130,23 +130,54 @@ export function requestDetail(c: Pick<Candidate, 'lat' | 'lng' | 'outline' | 'di
   });
 }
 
+/** Answer every waiting request from a worker that is going away. */
+function failWaiting(code: string): void {
+  pending.forEach((resolve) => resolve(null));
+  pending.clear();
+  renders.forEach((resolve) => resolve({ error: code }));
+  renders.clear();
+  profiles.forEach((resolve) => resolve({ error: code }));
+  profiles.clear();
+}
+
+/**
+ * Run a scan of the view. It runs in the worker that already drew the computed
+ * view, so lidar it has read for this spot is not downloaded again.
+ */
 export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () => Worker = makeWorker): ScanJob {
-  dropLive();
-  const w = create();
+  const w = live ?? viewWorker ?? create();
+  // While it scans, the worker still answers view and profile requests; its old scan grid is gone.
+  live = null;
+  viewWorker = w;
+  pending.forEach((resolve) => resolve(null));
+  pending.clear();
   let stepCb: (s: ScanStep, pct: number) => void = () => {};
   let settled = false;
   let used: string[] = [];
   let rejectFn: (e: unknown) => void = () => {};
+  const lose = (code: string) => {
+    w.terminate();
+    if (viewWorker === w) viewWorker = null;
+    if (live === w) live = null;
+    failWaiting(code);
+  };
   const done = new Promise<Candidate[]>((resolve, reject) => {
     rejectFn = reject;
     w.onmessage = (e: MessageEvent<WorkerOut>) => {
       const m = e.data;
-      if (m.type === 'step') stepCb(m.step, m.pct);
+      if (m.type === 'step') { if (!settled) stepCb(m.step, m.pct); }
       else if (m.type === 'detail' || m.type === 'render' || m.type === 'profile') reply(m);
-      else if (m.type === 'done') { settled = true; live = w; used = m.sources ?? []; resolve(toCandidates(m.candidates, m.zone)); }
-      else { settled = true; w.terminate(); reject(Object.assign(new Error(m.message), { code: m.code })); }
+      else if (settled) return;
+      else if (m.type === 'done') { settled = true; live = w; viewWorker = null; used = m.sources ?? []; resolve(toCandidates(m.candidates, m.zone)); }
+      // A failed scan leaves the worker usable for views; only the scan is over.
+      else { settled = true; reject(Object.assign(new Error(m.message), { code: m.code })); }
     };
-    w.onerror = () => { settled = true; w.terminate(); reject(Object.assign(new Error('Scan failed'), { code: 'read-failed' })); };
+    w.onerror = () => {
+      const was = settled;
+      settled = true;
+      lose('read-failed');
+      if (!was) reject(Object.assign(new Error('Scan failed'), { code: 'read-failed' }));
+    };
   });
   w.postMessage({ type: 'scan', bounds: view.bounds, known, minScore: view.minScore } satisfies WorkerIn);
   return {
@@ -154,7 +185,7 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
     cancel() {
       if (settled) return;
       settled = true;
-      w.terminate();
+      lose('cancelled');
       rejectFn(Object.assign(new Error('Scan cancelled'), { name: 'AbortError', code: 'aborted' }));
     },
     onStep(cb) { stepCb = cb; },

@@ -9,6 +9,9 @@ const LAYERS = [3, 4];
 type LngLat = [number, number];
 type Geom = { type: 'LineString'; coordinates: LngLat[] } | { type: 'MultiLineString'; coordinates: LngLat[][] };
 
+/** How long a scan waits for NHD; the service has been seen to take over 100 s. */
+export const NHD_TIMEOUT_MS = 12000;
+
 /**
  * NHD flowlines (lng/lat lines) inside a bbox, for the scan's drainage check.
  * Never throws: a failed lookup gives no lines and the scan relies on D8 flow alone.

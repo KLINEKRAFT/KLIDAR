@@ -30,13 +30,13 @@ export function flowAccumulation(g: Grid): Float32Array {
   const done = new Uint8Array(n);
   const order = new Uint32Array(n);
   let k = 0;
-  const heap = new Heap();
+  const heap = new Heap(n);
   const EPS = 1e-4;
   const seed = (i: number) => { if (!done[i]) { done[i] = 1; filled[i] = data[i]; heap.push(filled[i], i); } };
   for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
   for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
   while (heap.size) {
-    const [lvl, i] = heap.pop();
+    const i = heap.pop(), lvl = heap.top;
     order[k++] = i;
     const y = (i / w) | 0, x = i - y * w;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
