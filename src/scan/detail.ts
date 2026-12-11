@@ -54,7 +54,7 @@ export function hillshade(g: Grid, centre: { col: number; row: number }, half: n
 }
 
 /** Bilinear elevation at a UTM point, clamped to the grid. */
-function sample(g: Grid, x: number, y: number): number {
+export function sample(g: Grid, x: number, y: number): number {
   const fc = (x - g.x0) / g.cell - 0.5, fr = (g.y0 - y) / g.cell - 0.5;
   const c0 = Math.floor(fc), r0 = Math.floor(fr), tx = fc - c0, ty = fr - r0;
   const z = (c: number, r: number) => g.data[clampIdx(r, g.h) * g.w + clampIdx(c, g.w)];

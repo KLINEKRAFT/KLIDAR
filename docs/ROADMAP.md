@@ -182,6 +182,12 @@ Built (v0.7.0):
 - Counties, incorporated places, Census-designated places and ZIP areas come from the Census Bureau's TIGERweb, so a county or ZIP fits its whole outline. OpenStreetMap's Nominatim fills in Canada, small communities and landmarks. Neither needs a key.
 - Only the typed place name is sent, and only when Enter is pressed. Coordinates and sections are still handled on the phone.
 
+## Profile tool and well records (added after place search)
+
+- **Profile:** the rail's Profile button (or Profile on a find) draws a line of up to 500 m. The scan worker reads the ground every metre along it from 1 m lidar, reusing the last scan's grid when it covers the line. The sheet shows the profile and a plain reading of its shape (rounded rise, flat-topped rise, dip, slope or flat), always worded as a possibility.
+- **Well records:** in Oklahoma, scans and the server hunt check the Oklahoma Corporation Commission's public well records (RBDMS). A rise within 30 m of its edge to a mapped well is penalised as a likely well pad, and the evidence names the record. Only the scanned box is sent; a slow or failed lookup (8 s limit) gives no wells and the scan goes on. Engine 0.4.0.
+- **Wells layer:** Layers, Oil and gas wells, draws the records for the view at zoom 12 and closer. A tap names the well.
+
 ## M10. OAS report (later; Ask first)
 
 - A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).

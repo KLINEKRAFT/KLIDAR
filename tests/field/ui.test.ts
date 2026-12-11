@@ -92,3 +92,14 @@ test('Add photo resizes the picture and saves it to the find as a private photo'
   expect(resize).toHaveBeenCalledWith(file);
   expect(svc.addSnapshot).toHaveBeenCalledWith('f', expect.any(Blob), expect.objectContaining({ view: 'photo', width: 2048, height: 1536 }));
 });
+
+test('Profile on a find opens an east-west line through it', () => {
+  const { store, root } = findSheet();
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Profile')!.click();
+  const p = store.get().profile!;
+  expect(store.get().sheet).toBe('profile');
+  expect(p.a![1]).toBeCloseTo(35.01, 6);
+  expect(p.b![1]).toBeCloseTo(35.01, 6);
+  expect(p.a![0]).toBeLessThan(-95);
+  expect(p.b![0]).toBeGreaterThan(-95);
+});

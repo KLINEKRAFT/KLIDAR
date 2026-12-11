@@ -2,7 +2,7 @@ import type { Candidate } from '../state/store';
 import { toCandidates } from './candidates';
 import type { ScanCandidate, ScanStep } from './pipeline';
 export { toCandidates } from './candidates';
-import type { Detail } from './detail';
+import type { Detail, Section } from './detail';
 import type { ViewParams } from './terrainViews';
 
 /** A computed terrain view, ready for a canvas: RGBA rows from the north, with lng/lat corners TL, TR, BR, BL. */
@@ -27,11 +27,13 @@ export interface ScanJob {
 export type WorkerIn =
   | { type: 'scan'; bounds: [number, number, number, number]; known: KnownLatLng[]; minScore?: number }
   | { type: 'detail'; reqId: number; lat: number; lng: number; outline: [number, number][]; diameterM: number }
-  | { type: 'render'; reqId: number; bounds: [number, number, number, number]; params: ViewParams };
+  | { type: 'render'; reqId: number; bounds: [number, number, number, number]; params: ViewParams }
+  | { type: 'profile'; reqId: number; a: [number, number]; b: [number, number] };
 export type WorkerOut =
   | { type: 'step'; step: ScanStep; pct: number }
   | { type: 'detail'; reqId: number; detail: Detail | null }
   | { type: 'render'; reqId: number; data?: RenderedView; error?: string }
+  | { type: 'profile'; reqId: number; section?: Section; error?: string }
   | { type: 'done'; candidates: ScanCandidate[]; zone: number; sources?: string[] }
   | { type: 'error'; code: string; message: string };
 
@@ -43,12 +45,15 @@ let live: Worker | null = null;
 let nextReq = 1;
 const pending = new Map<number, (d: Detail | null) => void>();
 const renders = new Map<number, (r: RenderResult) => void>();
+const profiles = new Map<number, (r: ProfileResult) => void>();
+export type ProfileResult = { data: Section } | { error: string };
 /** A worker for computed views when no scan has run yet. */
 let viewWorker: Worker | null = null;
 
 /** Replies any of our workers can send outside a scan. */
 function reply(m: WorkerOut): boolean {
   if (m.type === 'detail') { pending.get(m.reqId)?.(m.detail); pending.delete(m.reqId); return true; }
+  if (m.type === 'profile') { profiles.get(m.reqId)?.(m.section ? { data: m.section } : { error: m.error ?? 'read-failed' }); profiles.delete(m.reqId); return true; }
   if (m.type === 'render') { renders.get(m.reqId)?.(m.data ? { data: m.data } : { error: m.error ?? 'read-failed' }); renders.delete(m.reqId); return true; }
   return false;
 }
@@ -64,19 +69,39 @@ function dropViewWorker(): void {
  * view worker of its own. Never rejects.
  */
 export function requestRender(bounds: [number, number, number, number], params: ViewParams, create: () => Worker = makeWorker): Promise<RenderResult> {
-  let w = live;
-  if (!w) {
-    if (!viewWorker) {
-      viewWorker = create();
-      viewWorker.onmessage = (e: MessageEvent<WorkerOut>) => { reply(e.data); };
-      viewWorker.onerror = () => { renders.forEach((r) => r({ error: 'read-failed' })); renders.clear(); dropViewWorker(); };
-    }
-    w = viewWorker;
-  }
+  const w = anyWorker(create);
   const reqId = nextReq++;
   return new Promise((resolve) => {
     renders.set(reqId, resolve);
     w!.postMessage({ type: 'render', reqId, bounds, params } satisfies WorkerIn);
+  });
+}
+
+/** The last scan's worker, or a view worker of our own when no scan has run. */
+function anyWorker(create: () => Worker): Worker {
+  if (live) return live;
+  if (!viewWorker) {
+    viewWorker = create();
+    viewWorker.onmessage = (e: MessageEvent<WorkerOut>) => { reply(e.data); };
+    viewWorker.onerror = () => {
+      renders.forEach((r) => r({ error: 'read-failed' })); renders.clear();
+      profiles.forEach((r) => r({ error: 'read-failed' })); profiles.clear();
+      dropViewWorker();
+    };
+  }
+  return viewWorker;
+}
+
+/**
+ * Elevation every metre along a line between two [lng, lat] points, read from the
+ * last scan's grid when it covers the line, otherwise from the 1 m lidar. Never rejects.
+ */
+export function requestProfile(a: [number, number], b: [number, number], create: () => Worker = makeWorker): Promise<ProfileResult> {
+  const w = anyWorker(create);
+  const reqId = nextReq++;
+  return new Promise((resolve) => {
+    profiles.set(reqId, resolve);
+    w.postMessage({ type: 'profile', reqId, a, b } satisfies WorkerIn);
   });
 }
 
@@ -90,6 +115,8 @@ function dropLive(): void {
   pending.clear();
   renders.forEach((resolve) => resolve({ error: 'cancelled' }));
   renders.clear();
+  profiles.forEach((resolve) => resolve({ error: 'cancelled' }));
+  profiles.clear();
   dropViewWorker();
 }
 
@@ -115,7 +142,7 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
     w.onmessage = (e: MessageEvent<WorkerOut>) => {
       const m = e.data;
       if (m.type === 'step') stepCb(m.step, m.pct);
-      else if (m.type === 'detail' || m.type === 'render') reply(m);
+      else if (m.type === 'detail' || m.type === 'render' || m.type === 'profile') reply(m);
       else if (m.type === 'done') { settled = true; live = w; used = m.sources ?? []; resolve(toCandidates(m.candidates, m.zone)); }
       else { settled = true; w.terminate(); reject(Object.assign(new Error(m.message), { code: m.code })); }
     };

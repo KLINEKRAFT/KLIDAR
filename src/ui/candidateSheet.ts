@@ -51,7 +51,7 @@ function tileNode(t: Tile): HTMLElement {
 }
 
 /** Inline SVG profile with metre labels in Geist Mono. */
-export function sectionSvg(s: Section, label: string): SVGSVGElement {
+export function sectionSvg(s: Section, label: string, mid = true): SVGSVGElement {
   const W = 340, H = 96, padL = 46, padB = 16, padT = 8;
   const zMin = Math.min(...s.z), zMax = Math.max(...s.z);
   const span = Math.max(zMax - zMin, 0.5);
@@ -62,7 +62,7 @@ export function sectionSvg(s: Section, label: string): SVGSVGElement {
   const text = (x: number, y: number, t: string, anchor = 'start') => svg('text', { x, y, 'text-anchor': anchor, class: 'xsec-num' }, t);
   return svg('svg', { class: 'xsec', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${label} cross-section` },
     svg('line', { x1: padL, x2: W - 4, y1: H - padB, y2: H - padB, class: 'xsec-axis' }),
-    svg('line', { x1: X(0), x2: X(0), y1: padT, y2: H - padB, class: 'xsec-mid' }),
+    mid ? svg('line', { x1: X(0), x2: X(0), y1: padT, y2: H - padB, class: 'xsec-mid' }) : '',
     svg('path', { d: path, class: 'xsec-line' }),
     text(padL - 4, Y(zMax) + 4, `+${fmt(Math.round((zMax - zMin) * 10) / 10)} m`, 'end'),
     text(padL - 4, H - padB, '0', 'end'),

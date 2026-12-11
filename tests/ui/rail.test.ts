@@ -73,3 +73,12 @@ test('3D view opens the point-cloud view at the map centre', () => {
   root.querySelector<HTMLButtonElement>('[aria-label="3D view"]')!.click();
   expect(store.get().page).toEqual({ name: 'points', lat: 36.2, lng: -96.1, label: 'Map centre' });
 });
+
+test('Profile starts the line tool on the map and stops any hunt outline', () => {
+  const { store, root } = setup();
+  store.set({ huntDraw: { points: [] }, sheet: 'layers' });
+  root.querySelector<HTMLButtonElement>('[aria-label="Profile"]')!.click();
+  expect(store.get().profile).toEqual({ a: null, b: null });
+  expect(store.get().huntDraw).toBeNull();
+  expect(store.get().sheet).toBe('none');
+});

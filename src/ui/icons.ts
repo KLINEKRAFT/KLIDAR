@@ -2,6 +2,7 @@
 const PATHS: Record<string, string> = {
   layers: 'M12 4l-8 4l8 4l8 -4l-8 -4 M4 12l8 4l8 -4 M4 16l8 4l8 -4',
   compass: 'M8 16l2 -6l6 -2l-2 6l-6 2 M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0',
+  profile: 'M3 17l4 0l3 -6l4 0l3 6l4 0 M3 21l18 0',
   box: 'M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5 M12 12l8 -4.5 M12 12l0 9 M12 12l-8 -4.5',
   menu: 'M4 6l16 0 M4 12l16 0 M4 18l16 0',
   search: 'M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21l-6 -6',

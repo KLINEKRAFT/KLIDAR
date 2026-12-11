@@ -355,7 +355,8 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .draw-panel { position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 18px); padding: 12px 14px; z-index: 4; }
 .draw-panel .hint { margin: 6px 0; }
 .draw-stats.warn { color: var(--warn, #F2B8A0); }
-.hunt-drawing .scan-btn, .hunt-drawing .dock { visibility: hidden; }
+.hunt-drawing .scan-btn, .hunt-drawing .dock, .profile-drawing .scan-btn, .profile-drawing .dock { visibility: hidden; }
+.profile-reading { margin: 10px 0 4px; }
 .hunt-head { justify-content: space-between; align-items: center; }
 .hunt-head > button { padding: 0 16px; }
 

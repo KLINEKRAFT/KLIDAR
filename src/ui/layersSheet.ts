@@ -1,4 +1,4 @@
-import type { AppState, ContextLayer, ReliefScale, Store, TerrainView, TerritoryState } from '../state/store';
+import type { AppState, ContextLayer, ReliefScale, Store, TerrainView, TerritoryState, WellsState } from '../state/store';
 import { CONTEXT_SOURCES, TOPO_YEARS } from '../map/contextLayers';
 import { el } from './dom';
 import { mountSheet, segment } from './sheet';
@@ -19,6 +19,14 @@ const COMPUTE_TEXT: Record<string, string> = {
   ready: 'Computed view on',
   'no-tiles': 'No 1 m lidar here',
   offline: 'Offline: cannot read lidar',
+};
+
+const WELLS_TEXT: Record<WellsState['status'], (n: number) => string> = {
+  idle: () => '',
+  zoom: () => 'Zoom in closer to show wells',
+  outside: () => 'Well records cover Oklahoma only',
+  loading: () => 'Looking up wells...',
+  ready: (n) => (n ? `${n.toLocaleString('en-US')} in view` : 'None recorded in view'),
 };
 
 const TERRITORY_TEXT: Partial<Record<TerritoryState['status'], string>> = {
@@ -64,6 +72,11 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       store.set({ territories: { ...store.get().territories, on: v === 'show' } });
     });
     const terr = el('div', { className: 'ctx-row' }, el('div', {}, el('div', { text: 'Territories' }), el('div', { className: 'mono hint', text: 'Native Land Digital · map centre' }), terrSrc), terrSeg.node);
+    const wellsSrc = el('div', { className: 'mono hint wells-status' });
+    const wellsSeg = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => {
+      store.set({ wells: { ...store.get().wells, on: v === 'show' } });
+    });
+    const wellsRow = el('div', { className: 'ctx-row' }, el('div', {}, el('div', { text: 'Oil and gas wells' }), el('div', { className: 'mono hint', text: 'Oklahoma Corporation Commission · view' }), wellsSrc), wellsSeg.node);
     const topoYear = slider('Topo year', TOPO_YEARS[0], TOPO_YEARS[1], v => store.set({ topoYear: v }));
 
     body.append(
@@ -77,7 +90,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Public sites' }), pub.node),
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Saved finds' }), fnd.node),
       el('div', { className: 'cap sec', text: 'Context' }),
-      rows.water.node, rows.topo.node, topoYear.node, rows.aerial.node, rows.soils.node,
+      rows.water.node, rows.topo.node, topoYear.node, rows.aerial.node, rows.soils.node, wellsRow,
       el('p', { className: 'hint', text: 'Context layers come straight from public map services; they see the area on screen, as the terrain tiles do.' }),
       terr,
       el('p', { className: 'hint', text: 'Territories from Native Land Digital (native-land.ca). Approximate, not official or legal boundaries; check with the nations themselves. Looked up for the map centre only while shown, and never saved.' }),
@@ -90,6 +103,8 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       rows.topo.src.textContent = `${CONTEXT_SOURCES.topo} · newest on or before ${s.topoYear}`;
       rows.aerial.src.textContent = s.context.aerial && s.aerialYear ? `${CONTEXT_SOURCES.aerial} · ${s.aerialYear}` : `${CONTEXT_SOURCES.aerial} · newest year`;
       rows.soils.src.textContent = `${CONTEXT_SOURCES.soils} · current`;
+      wellsSeg.set(s.wells.on ? 'show' : 'hide');
+      wellsSrc.textContent = s.wells.on ? WELLS_TEXT[s.wells.status](s.wells.count) : '';
       terrSeg.set(s.territories.on ? 'show' : 'hide');
       terrSrc.textContent = s.territories.on ? (TERRITORY_TEXT[s.territories.status] ?? (s.territories.names.join(' · ') || 'None listed at the map centre')) : '';
       topoYear.input.value = String(s.topoYear);
