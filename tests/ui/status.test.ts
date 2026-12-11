@@ -8,7 +8,7 @@ test('status panel shows copy for each state', () => {
   s.set({ terrainStatus: 'no-coverage' });
   expect(root.textContent).toContain('No lidar here. Pan to the US or southern Canada.');
   s.set({ terrainStatus: 'unavailable' });
-  expect(root.textContent).toContain('Terrain unavailable. Retrying.');
+  expect(root.textContent).toContain('Terrain service not responding. Move the map to try again.');
   s.set({ terrainStatus: 'ok' });
   expect(root.textContent).toBe('');
 });

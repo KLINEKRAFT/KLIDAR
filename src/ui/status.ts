@@ -1,7 +1,7 @@
 import type { AppState, Store } from '../state/store';
 
 const COPY: Partial<Record<AppState['terrainStatus'], string>> = {
-  unavailable: 'Terrain unavailable. Retrying.',
+  unavailable: 'Terrain service not responding. Move the map to try again.',
   'no-coverage': 'No lidar here. Pan to the US or southern Canada.',
 };
 
