@@ -1,3 +1,4 @@
+import 'augmented-ui/augmented-ui.min.css';
 import './styles/base.css';
 import { applyTheme, savedTheme } from './theme/apply';
 import { createStore, initialState } from './state/store';
@@ -9,9 +10,11 @@ import { mountDock } from './ui/dock';
 import { mountToast } from './ui/toast';
 import { mountLayersSheet } from './ui/layersSheet';
 import { mountSettings } from './ui/settings';
-import { SAMPLE_CANDIDATES } from './data/sampleCandidates';
+import { mountCoords } from './ui/coords';
+import { mountBoot } from './ui/boot';
+import { runScanPreview } from './ui/scanPreview';
 
-const store = createStore({ ...initialState(), theme: savedTheme(), candidates: SAMPLE_CANDIDATES });
+const store = createStore({ ...initialState(), theme: savedTheme() });
 applyTheme(store.get().theme);
 
 const ui = document.getElementById('ui')!;
@@ -22,6 +25,7 @@ ui.append(statusRoot);
 const map = createMap(document.getElementById('map')!, store);
 mountSearchBar(ui, store, p => map.flyTo({ center: [p.lng, p.lat], zoom: 16, speed: 2.4 }));
 mountRail(ui, store);
+mountCoords(ui, store);
 const dockRoot = document.createElement('div');
 ui.append(dockRoot);
 mountDock(dockRoot, store);
@@ -34,3 +38,9 @@ mountLayersSheet(sheetRoot, store);
 mountSettings(sheetRoot, store);
 window.addEventListener('klidar:north', () => map.easeTo({ bearing: 0, pitch: 0 }));
 mountStatus(statusRoot, store);
+const scanRoot = document.createElement('div');
+ui.append(scanRoot);
+window.addEventListener('klidar:scan', () => void runScanPreview(scanRoot, store));
+const bootRoot = document.createElement('div');
+ui.append(bootRoot);
+mountBoot(bootRoot, store, { fontsReady: document.fonts?.ready ?? Promise.resolve() });

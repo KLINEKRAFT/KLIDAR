@@ -1,4 +1,5 @@
 import type { AppState, Store } from '../state/store';
+import { frame } from './aug';
 
 const COPY: Partial<Record<AppState['terrainStatus'], string>> = {
   unavailable: 'Terrain service not responding. Move the map to try again.',
@@ -13,7 +14,7 @@ export function mountStatus(root: HTMLElement, store: Store<AppState>): void {
     last = text;
     root.replaceChildren();
     if (!text) return;
-    const el = document.createElement('div');
+    const el = frame(document.createElement('div'));
     el.className = 'panel status';
     el.setAttribute('role', 'status');
     el.textContent = text;

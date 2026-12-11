@@ -61,12 +61,37 @@ test('empty candidates hides the dock but keeps the scan button', () => {
   expect(root.querySelector('.scan-btn')).not.toBeNull();
 });
 
-test('scan button shows a coming-soon toast', () => {
+test('scan button asks for a scan', () => {
   const { root } = setup();
+  const heard = vi.fn();
+  window.addEventListener('klidar:scan', heard);
+  root.querySelector<HTMLButtonElement>('.scan-btn')!.click();
+  expect(heard).toHaveBeenCalledTimes(1);
+  window.removeEventListener('klidar:scan', heard);
+});
+
+test('save traces the card border and says nothing was saved yet', () => {
+  const { store, root } = setup();
   const toastRoot = document.createElement('div');
   mountToast(toastRoot);
-  root.querySelector<HTMLButtonElement>('.scan-btn')!.click();
-  expect(toastRoot.textContent).toBe('Scanning arrives in the next build');
+  store.set({ dock: { expanded: true, index: 0 } });
+  const card = root.querySelector<HTMLElement>('.cand')!;
+  [...card.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Save'))!.click();
+  expect(card.classList.contains('draw')).toBe(true);
+  expect(toastRoot.textContent).toBe('Preview only. Saving arrives with the notebook.');
+});
+
+test('dock panels use augmented-ui frames', () => {
+  const { store, root } = setup();
+  expect(root.querySelector('.dock-bar')!.getAttribute('data-augmented-ui')).toBe('tl-clip br-clip border');
+  store.set({ dock: { expanded: true, index: 0 } });
+  expect(root.querySelector('.cand')!.getAttribute('data-augmented-ui')).toBe('tl-clip br-clip border');
+});
+
+test('coords readout sits clear of chips, rail and status', () => {
+  const b = layoutBoxes(375, 667, { safeTop: 20, safeBottom: 0, expanded: false });
+  expect(b.coords.top).toBeGreaterThanOrEqual(b.chips.bottom);
+  expect(b.status.top).toBeGreaterThanOrEqual(b.coords.bottom);
 });
 
 const overlaps = (a: Box, b: Box) => a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right;

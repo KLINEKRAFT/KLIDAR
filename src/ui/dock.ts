@@ -2,6 +2,7 @@ import type { AppState, Candidate, Store } from '../state/store';
 import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { showToast } from './toast';
+import { frame, drawOnce } from './aug';
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -11,20 +12,24 @@ function card(c: Candidate): HTMLElement {
     c.sample ? el('span', { className: 'cap sample', text: 'Sample data' }) : '',
     el('span', { className: 'mono cand-score', text: String(c.score) }));
   const save = tapTarget(el('button', { className: 'accent cap cand-act' }, icon('bookmark'), 'Save'));
-  save.addEventListener('click', () => showToast('Saving arrives with the notebook'));
   const three = tapTarget(el('button', { className: 'outline cap cand-act' }, icon('box'), '3D'));
   three.addEventListener('click', () => showToast('3D view arrives in a later build'));
-  return el('article', { className: 'panel cand' },
+  const article = frame(el('article', { className: 'panel cand' },
     head,
     el('h2', { className: 'cand-title', text: c.title }),
     el('div', { className: 'mono cand-meas', text: `${fmt(c.sizeM[0])}×${fmt(c.sizeM[1])} m · rise ${fmt(c.riseM)} m · ${c.form}` }),
     el('p', { className: 'cand-alt', text: `Could also be: ${c.alt}.` }),
-    el('div', { className: 'cand-acts' }, save, three));
+    el('div', { className: 'cand-acts' }, save, three)));
+  save.addEventListener('click', () => {
+    void drawOnce(article);
+    showToast('Preview only. Saving arrives with the notebook.');
+  });
+  return article;
 }
 
 export function mountDock(root: HTMLElement, store: Store<AppState>): void {
   const scan = tapTarget(el('button', { className: 'accent cap scan-btn' }, icon('scan'), 'Scan view'));
-  scan.addEventListener('click', () => showToast('Scanning arrives in the next build'));
+  scan.addEventListener('click', () => window.dispatchEvent(new CustomEvent('klidar:scan')));
   const dock = el('div', { className: 'dock' });
   root.append(scan, dock);
 
@@ -41,12 +46,12 @@ export function mountDock(root: HTMLElement, store: Store<AppState>): void {
 
     if (!s.dock.expanded) {
       const top = s.candidates.reduce((a, b) => (b.score > a.score ? b : a));
-      const bar = el('button', { className: 'panel dock-bar', attrs: { 'aria-label': 'Show candidates' } },
+      const bar = frame(el('button', { className: 'panel dock-bar', attrs: { 'aria-label': 'Show candidates' } },
         el('span', { className: 'dock-count mono', text: String(n) }),
         el('span', { className: 'dock-text' },
           el('span', { className: 'dock-title', text: `${n} candidate${n === 1 ? '' : 's'} in view` }),
           el('span', { className: 'cap', text: `Top · ${top.id} · ${top.score}` })),
-        icon('chevronUp'));
+        icon('chevronUp')));
       bar.addEventListener('click', () => store.set({ dock: { expanded: true, index: 0 } }));
       dock.append(tapTarget(bar));
       return;

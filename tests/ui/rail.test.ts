@@ -51,3 +51,10 @@ test('search bar shell has the placeholder', () => {
   mountSearchBar(root, createStore(initialState()), () => {});
   expect(root.querySelector('input')!.placeholder).toBe('Places or coordinates');
 });
+
+test('rail, menu and search use augmented-ui frames', () => {
+  const { root } = setup();
+  mountSearchBar(root, createStore(initialState()), () => {});
+  ['[aria-label="Layers"]', '[aria-label="Menu"]', '.search'].forEach(sel =>
+    expect(root.querySelector(sel)!.getAttribute('data-augmented-ui')).toBe('tl-clip br-clip border'));
+});

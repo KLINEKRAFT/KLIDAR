@@ -2,6 +2,7 @@ import type { AppState, Store } from '../state/store';
 import { parseCoordinates, type LatLng } from '../geo/coords';
 import { el } from './dom';
 import { icon } from './icons';
+import { frame } from './aug';
 
 export type { LatLng };
 
@@ -22,5 +23,5 @@ export function mountSearchBar(root: HTMLElement, _store: Store<AppState>, onGo:
     onGo(p);
   });
   input.addEventListener('input', () => { hint.textContent = ''; });
-  root.append(el('label', { className: 'panel search' }, icon('search'), input), hint);
+  root.append(frame(el('label', { className: 'panel search' }, icon('search'), input)), hint);
 }

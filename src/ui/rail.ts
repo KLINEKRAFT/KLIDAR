@@ -1,6 +1,7 @@
 import type { AppState, Store } from '../state/store';
 import { el, tapTarget } from './dom';
 import { icon } from './icons';
+import { frame } from './aug';
 import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
 
 function viewLabel(s: AppState): string {
@@ -10,7 +11,7 @@ function viewLabel(s: AppState): string {
 
 export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   const btn = (label: string, name: string, onTap: () => void) => {
-    const b = el('button', { className: 'panel btn', attrs: { 'aria-label': label } }, icon(name));
+    const b = frame(el('button', { className: 'panel btn', attrs: { 'aria-label': label } }, icon(name)));
     b.addEventListener('click', onTap);
     return tapTarget(b);
   };
