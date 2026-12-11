@@ -67,6 +67,9 @@ export function createFindsService(client: SupabaseClient | null = getClient()):
       const listed = await db.storage.from(BUCKET).list(folder, { limit: 1000 });
       if (listed.error) return { error: listed.error.message };
       const paths = (listed.data ?? []).map((o) => `${folder}/${o.name}`);
+      // Rows go first: if the files then fail to go, nothing points at a missing image,
+      // and the next Delete lists the folder again and removes what is left.
+      check(await db.from('find_snapshots').delete().eq('find_id', id));
       if (paths.length) {
         const r = await db.storage.from(BUCKET).remove(paths);
         if (r.error) return { error: r.error.message };

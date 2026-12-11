@@ -7,7 +7,7 @@ import type { FindsService } from '../notebook/service';
 import { createFindsService } from '../notebook/service';
 import { refreshFinds } from '../notebook/sync';
 import { ENGINE_VERSION } from '../scan/pipeline';
-import { findNumber } from '../notebook/types';
+import { findNumber, notebookError } from '../notebook/types';
 
 let sharedFinds: FindsService | undefined;
 export const defaultFinds = () => (sharedFinds ??= createFindsService());
@@ -42,7 +42,7 @@ function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElem
     save.setAttribute('disabled', '');
     const r = await svc.save(c, ENGINE_VERSION).finally(() => saving.delete(c.id));
     save.removeAttribute('disabled');
-    if (!('data' in r)) { showToast(r.error === 'signed-out' ? 'Sign in from Settings to save finds' : 'Could not save. Try again.'); return; }
+    if (!('data' in r)) { showToast(r.error === 'signed-out' ? 'Sign in from Settings to save finds' : notebookError(r.error, 'Could not save. Try again.')); return; }
     void drawOnce(article);
     const n = findNumber(r.data);
     store.set({ candidates: store.get().candidates.map((x) => (x.id === c.id ? { ...x, findId: r.data.id, findNumber: n } : x)) });

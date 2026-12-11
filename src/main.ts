@@ -28,7 +28,7 @@ import { afterScan, refreshFinds } from './notebook/sync';
 import { mountFindSheet } from './notebook/findSheet';
 import { mountNotebookPage } from './notebook/notebookPage';
 import { mountFindsLayer } from './notebook/findsLayer';
-import { captureFind } from './notebook/snapshot';
+import { snapshotFind } from './notebook/snapshot';
 import { mountExportSheet } from './notebook/exportSheet';
 import { defaultFinds } from './ui/dock';
 import { windowForView } from './elevation/window';
@@ -83,16 +83,7 @@ mountNotebookPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
 mountFindsLayer(map, store, maplibregl.Marker);
-window.addEventListener('klidar:snapshot', (e) => {
-  const id = (e as CustomEvent<string>).detail;
-  const f = store.get().finds.find((x) => x.id === id);
-  if (!f) return;
-  const inView = map.getBounds().contains([f.lng, f.lat]) && map.getZoom() >= 15;
-  if (!inView) map.jumpTo({ center: [f.lng, f.lat], zoom: Math.max(16, map.getZoom()) });
-  void captureFind(map, f, store, defaultFinds()).then((ok) => {
-    if (ok) window.dispatchEvent(new CustomEvent('klidar:snapshot-saved', { detail: id }));
-  });
-});
+window.addEventListener('klidar:snapshot', (e) => { void snapshotFind(map, store, defaultFinds(), (e as CustomEvent<string>).detail); });
 mountRouter(store);
 const sites = defaultService();
 void refreshSites(store, sites).then(() => refreshFinds(store, defaultFinds()));

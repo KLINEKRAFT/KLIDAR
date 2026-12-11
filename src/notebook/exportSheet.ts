@@ -41,8 +41,8 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 export function mountExportSheet(root: HTMLElement, store: Store<AppState>, svc: FindsService = defaultFinds()): void {
   mountSheet(root, store, 'export', (body) => {
-    const finds = store.get().finds;
     const run = async (btn: HTMLElement & { disabled?: boolean }, kind: 'kmz' | 'zip') => {
+      const finds = store.get().finds;
       if (!finds.length) { showToast('No saved finds to export.'); return; }
       btn.disabled = true;
       const label = btn.textContent;
@@ -62,12 +62,13 @@ export function mountExportSheet(root: HTMLElement, store: Store<AppState>, svc:
     const zip = tapTarget(el('button', { className: 'outline cap', text: 'ZIP (CSV, GeoJSON, images)' }));
     kmz.addEventListener('click', () => void run(kmz, 'kmz'));
     zip.addEventListener('click', () => void run(zip, 'zip'));
+    const count = el('p', { className: 'mono hint' });
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Export finds' })),
       el('p', { className: 'warn-box', text: 'These files hold the exact locations of every find. Keep them private. Do not post them or share them publicly; disturbing possible burial or archaeological sites is a crime under Oklahoma law and ARPA. To report a find, call the Oklahoma Archeological Survey at (405) 325-7211.' }),
-      el('p', { className: 'mono hint', text: `${finds.length} find${finds.length === 1 ? '' : 's'}, with snapshots` }),
+      count,
       el('div', { className: 'acct-row' }, kmz, zip),
     );
-    return () => {};
+    return (s) => { count.textContent = `${s.finds.length} find${s.finds.length === 1 ? '' : 's'}, with snapshots`; };
   });
 }
