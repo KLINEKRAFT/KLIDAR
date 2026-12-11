@@ -1,0 +1,41 @@
+import type { AppState, Store } from '../state/store';
+import { el, tapTarget } from './dom';
+import { icon } from './icons';
+import { frame } from './aug';
+import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
+
+function viewLabel(s: AppState): string {
+  if (s.view === 'relief') return `Relief ${s.reliefScale}m`;
+  return s.view === 'slope' ? 'Slope' : 'Hillshade';
+}
+
+export function mountRail(root: HTMLElement, store: Store<AppState>): void {
+  const btn = (label: string, name: string, onTap: () => void) => {
+    const b = frame(el('button', { className: 'panel btn', attrs: { 'aria-label': label } }, icon(name)));
+    b.addEventListener('click', onTap);
+    return tapTarget(b);
+  };
+
+  const menu = btn('Menu', 'menu', () => store.set({ sheet: 'settings' }));
+  menu.classList.add('menu-btn');
+
+  // The visible chip is 32px tall; the button around it keeps a 44px tap area.
+  const active = el('span', { className: 'chip accent cap' });
+  const activeBtn = tapTarget(el('button', { className: 'chip-hit', attrs: { 'aria-label': 'Terrain view' } }, active));
+  activeBtn.addEventListener('click', () => store.set({ sheet: 'layers' }));
+  const soon = (t: string) => el('span', { className: 'chip outline cap', text: t, attrs: { title: 'Coming soon' } });
+  const chips = el('div', { className: 'chips', style: { top: `calc(var(--safe-top) + ${CHIPS_TOP}px)` } }, activeBtn, soon('Water'), soon('Topo 1940'));
+
+  const rail = el(
+    'div',
+    { className: 'rail', style: { top: `calc(var(--safe-top) + ${RAIL_TOP}px)`, gap: `${RAIL_GAP}px` } },
+    btn('Layers', 'layers', () => store.set({ sheet: 'layers' })),
+    btn('Compass', 'compass', () => window.dispatchEvent(new CustomEvent('klidar:north'))),
+    btn('3D view', 'box', () => window.dispatchEvent(new CustomEvent('klidar:toast', { detail: '3D view arrives in a later build' }))),
+  );
+
+  root.append(menu, chips, rail);
+  const render = (s: AppState) => { active.textContent = viewLabel(s); };
+  store.subscribe(render);
+  render(store.get());
+}

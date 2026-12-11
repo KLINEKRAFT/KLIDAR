@@ -1,0 +1,89 @@
+import type { AppState, Candidate, Store } from '../state/store';
+import { el, tapTarget } from './dom';
+import { icon } from './icons';
+import { showToast } from './toast';
+import { frame, drawOnce } from './aug';
+
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+function card(c: Candidate): HTMLElement {
+  const head = el('div', { className: 'cand-head' },
+    el('span', { className: 'cap', text: c.id }),
+    c.sample ? el('span', { className: 'cap sample', text: 'Sample data' }) : '',
+    el('span', { className: 'mono cand-score', text: String(c.score) }));
+  const save = tapTarget(el('button', { className: 'accent cap cand-act' }, icon('bookmark'), 'Save'));
+  const three = tapTarget(el('button', { className: 'outline cap cand-act' }, icon('box'), '3D'));
+  three.addEventListener('click', () => showToast('3D view arrives in a later build'));
+  const article = frame(el('article', { className: 'panel cand' },
+    head,
+    el('h2', { className: 'cand-title', text: c.title }),
+    el('div', { className: 'mono cand-meas', text: `${fmt(c.sizeM[0])}×${fmt(c.sizeM[1])} m · rise ${fmt(c.riseM)} m · ${c.form}` }),
+    el('p', { className: 'cand-alt', text: `Could also be: ${c.alt}.` }),
+    el('div', { className: 'cand-acts' }, save, three)));
+  save.addEventListener('click', () => {
+    void drawOnce(article);
+    showToast('Preview only. Saving arrives with the notebook.');
+  });
+  return article;
+}
+
+export function mountDock(root: HTMLElement, store: Store<AppState>): void {
+  const scan = tapTarget(el('button', { className: 'accent cap scan-btn' }, icon('scan'), 'Scan view'));
+  scan.addEventListener('click', () => window.dispatchEvent(new CustomEvent('klidar:scan')));
+  const dock = el('div', { className: 'dock' });
+  root.append(scan, dock);
+
+  let lastKey = '';
+  const render = (s: AppState) => {
+    const n = s.candidates.length;
+    const index = Math.min(Math.max(s.dock.index, 0), Math.max(n - 1, 0));
+    const key = `${n}|${s.dock.expanded}|${index}|${s.candidates.map(c => c.id).join()}`;
+    if (key === lastKey) return;
+    lastKey = key;
+    root.classList.toggle('expanded', s.dock.expanded && n > 0);
+    dock.replaceChildren();
+    if (n === 0) return;
+
+    if (!s.dock.expanded) {
+      const top = s.candidates.reduce((a, b) => (b.score > a.score ? b : a));
+      const bar = frame(el('button', { className: 'panel dock-bar', attrs: { 'aria-label': 'Show candidates' } },
+        el('span', { className: 'dock-count mono', text: String(n) }),
+        el('span', { className: 'dock-text' },
+          el('span', { className: 'dock-title', text: `${n} candidate${n === 1 ? '' : 's'} in view` }),
+          el('span', { className: 'cap', text: `Top · ${top.id} · ${top.score}` })),
+        icon('chevronUp')));
+      bar.addEventListener('click', () => store.set({ dock: { expanded: true, index: 0 } }));
+      dock.append(tapTarget(bar));
+      return;
+    }
+
+    const track = el('div', { className: 'dock-track' }, ...s.candidates.map(card));
+    track.addEventListener('scroll', () => {
+      const first = track.firstElementChild as HTMLElement | null;
+      const step = first ? first.offsetWidth + 8 : 0;
+      if (!step) return;
+      const i = Math.round(track.scrollLeft / step);
+      if (i !== store.get().dock.index) { lastKey = `${n}|true|${i}|${s.candidates.map(c => c.id).join()}`; store.set({ dock: { expanded: true, index: i } }); paintPager(i); }
+    }, { passive: true });
+
+    const pager = el('div', { className: 'dock-pager' });
+    const squares = s.candidates.map((_, i) => {
+      const b = tapTarget(el('button', { attrs: { 'data-pager': '', 'data-i': String(i), 'aria-label': `Candidate ${i + 1}` } }, el('i')));
+      b.addEventListener('click', () => {
+        store.set({ dock: { expanded: true, index: i } });
+        const target = track.children[i] as HTMLElement | undefined;
+        target?.scrollIntoView?.({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+      });
+      return b;
+    });
+    const paintPager = (i: number) => squares.forEach((b, k) => b.classList.toggle('on', k === i));
+    paintPager(index);
+    const collapse = tapTarget(el('button', { className: 'dock-collapse', attrs: { 'aria-label': 'Collapse candidates' } }, icon('chevronDown')));
+    collapse.addEventListener('click', () => store.set({ dock: { expanded: false, index } }));
+    pager.append(...squares, collapse);
+    dock.append(track, pager);
+    requestAnimationFrame?.(() => (track.children[index] as HTMLElement | undefined)?.scrollIntoView?.({ inline: 'start', block: 'nearest' }));
+  };
+  store.subscribe(render);
+  render(store.get());
+}
