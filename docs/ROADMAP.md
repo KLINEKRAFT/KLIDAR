@@ -121,14 +121,15 @@ Each layer shows its source and year in the Layers sheet.
 
 ## M6. 3D point clouds (screens 7 and 3D buttons). Ask first
 
-- Source: 3DEP Entwine Point Tiles in `usgs-lidar-public`. GET has CORS but the preflight is refused. Test a real `ept.json` and a data file first; if needed, add the bucket host to the proxy.
+- Source: 3DEP Entwine Point Tiles in `usgs-lidar-public`. GET has CORS but the preflight is refused. Test a real `ept.json` and a data file first; if needed, add the bucket host to the proxy. Done: plain GETs work from the browser, so no proxy is needed. `/api/pointclouds` picks the datasets covering a spot from the public index; the worker reads and decodes the LAZ tiles with laz-perf.
 - Show the points around a candidate (about 150 m box) with three.js or a lightweight EPT/COPC reader in a worker.
 - Controls Colin asked for:
   - colour by height, class or intensity, with user-adjustable colours;
   - exaggeration;
   - slice;
   - an exploded layer view modelled on his wireframe analysis-poster reference.
-- Wire up the 3D buttons on the card, the detail sheet and the rail.
+- Wire up the 3D buttons on the card, the detail sheet and the rail. Done (the rail opens the map centre).
+- Open: match the exploded view to Colin's wireframe poster reference once he shares it; the first version stacks the classes with a wireframe frame under each layer.
 
 ## M7. Canada
 

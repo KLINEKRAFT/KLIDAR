@@ -1,0 +1,69 @@
+import { readPointsInBox, type LazModule } from '../../src/pointcloud/read';
+import { mercator } from '../../src/pointcloud/ept';
+
+const LAT = 36.15, LNG = -95.99;
+const [CX, CY] = mercator(LNG, LAT);
+const K = 1 / Math.cos((LAT * Math.PI) / 180);
+
+/** A LAS file stub: header plus format-1 records at the given mercator offsets from the spot. */
+function lasFile(pts: [number, number, number, number][]): Uint8Array {
+  const len = 28, b = new ArrayBuffer(227 + pts.length * len), v = new DataView(b);
+  v.setUint8(104, 1 | 0x80); v.setUint16(105, len, true);
+  [0.01, 0.01, 0.01, CX, CY, 0].forEach((x, i) => v.setFloat64(131 + 8 * i, x, true));
+  pts.forEach(([dx, dy, z, cls], i) => {
+    const o = 227 + i * len;
+    v.setInt32(o, Math.round(dx * 100), true); v.setInt32(o + 4, Math.round(dy * 100), true); v.setInt32(o + 8, Math.round(z * 100), true);
+    v.setUint16(o + 12, 100 + i, true); v.setUint8(o + 15, cls);
+  });
+  return new Uint8Array(b);
+}
+
+/** A decoder that hands back the stub's records in order, as laz-perf would after decompressing. */
+function fakeLaz(): LazModule {
+  const heap = new Uint8Array(1 << 20);
+  let next = 8;
+  let file = { at: 0, n: 0, len: 0, start: 0 };
+  return {
+    HEAPU8: heap,
+    _malloc: (n: number) => { const p = next; next += n + 8; return p; },
+    _free: () => {},
+    LASZip: class {
+      open(p: number, n: number) { const v = new DataView(heap.buffer, p, n); const len = v.getUint16(105, true); file = { at: 0, n: (n - 227) / len, len, start: p + 227 }; }
+      getCount() { return file.n; }
+      getPoint(dest: number) { heap.copyWithin(dest, file.start + file.at * file.len, file.start + (file.at + 1) * file.len); file.at++; }
+      delete() {}
+    },
+  };
+}
+
+test('reads the points of every covering tile inside the box, in ground metres around the spot', async () => {
+  const half = 400;
+  const ept = { bounds: [CX - half, CY - half, -half, CX + half, CY + half, half], points: 3, dataType: 'laszip', hierarchyType: 'json' };
+  const files: Record<string, unknown> = {
+    '/ept.json': ept,
+    '/ept-hierarchy/0-0-0-0.json': { '0-0-0-0': 3, '1-0-0-0': 1, '1-1-1-1': 1 },
+  };
+  const laz: Record<string, Uint8Array> = {
+    '0-0-0-0': lasFile([[0, 0, 200, 2], [10 * K, -20 * K, 201, 5], [300, 300, 250, 2]]),
+    '1-0-0-0': lasFile([[-30 * K, -30 * K, 199, 2]]),
+    '1-1-1-1': lasFile([[50 * K, 60 * K, 210, 6]]),
+  };
+  const fetcher = vi.fn(async (u: string) => {
+    const path = u.replace('https://b/X', '');
+    const m = path.match(/ept-data\/(.+)\.laz$/);
+    if (m) return new Response(laz[m[1]] as unknown as BodyInit);
+    return new Response(JSON.stringify(files[path]));
+  });
+  const progress: number[] = [];
+  const p = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, onProgress: (d, t) => progress.push(d / t) });
+  expect(p.n).toBe(4);
+  const pts = Array.from({ length: p.n }, (_, i) => [Math.round(p.x[i]), Math.round(p.y[i]), p.cls[i]]).sort((a, b) => a[0] - b[0]);
+  expect(pts).toEqual([[-30, -30, 2], [0, 0, 2], [10, -20, 5], [50, 60, 6]]);
+  expect(progress.at(-1)).toBe(1);
+  expect(p.zMin).toBeGreaterThanOrEqual(199);
+});
+
+test('a dropped connection is an offline error', async () => {
+  const fetcher = async () => { throw new TypeError('x'); };
+  await expect(readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never })).rejects.toThrow('offline');
+});

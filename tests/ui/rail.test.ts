@@ -66,3 +66,10 @@ test('rail, menu and search use augmented-ui frames', () => {
   ['[aria-label="Layers"]', '[aria-label="Menu"]', '.search'].forEach(sel =>
     expect(root.querySelector(sel)!.getAttribute('data-augmented-ui')).toBe('tl-clip br-clip border'));
 });
+
+test('3D view opens the point-cloud view at the map centre', () => {
+  const { store, root } = setup();
+  store.set({ center: { lng: -96.1, lat: 36.2 } });
+  root.querySelector<HTMLButtonElement>('[aria-label="3D view"]')!.click();
+  expect(store.get().page).toEqual({ name: 'points', lat: 36.2, lng: -96.1, label: 'Map centre' });
+});

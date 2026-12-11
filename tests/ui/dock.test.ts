@@ -127,3 +127,11 @@ test('pager squares are full tap targets', () => {
     expect(b.style.minHeight).toBe('44px');
   });
 });
+
+test('3D on a card opens the point-cloud view at that candidate', () => {
+  const { store, root } = setup();
+  store.set({ dock: { expanded: true, index: 0 } });
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === '3D')!.click();
+  const c = CANDS[0];
+  expect(store.get().page).toEqual({ name: 'points', lat: c.lat, lng: c.lng, label: `${c.id} · ${c.title}` });
+});

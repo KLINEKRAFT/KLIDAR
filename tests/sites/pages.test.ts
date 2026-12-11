@@ -38,6 +38,19 @@ test('the router keeps the hash and the page in step', () => {
   expect(location.hash).toBe('');
 });
 
+test('the 3D page uses a bare #/3d with no coordinates, and a reload of it lands on the map', async () => {
+  const store = createStore({ ...initialState() });
+  location.hash = '';
+  mountRouter(store);
+  store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'C-01' } });
+  expect(location.hash).toBe('#/3d');
+  await new Promise((r) => setTimeout(r, 0));
+  expect(store.get().page.name).toBe('points');
+  expect(routeHash({ name: 'points', lat: 36.15, lng: -95.99, label: 'x' })).not.toMatch(/36|95/);
+  expect(parseRoute('#/3d')).toEqual({ name: 'map' });
+  store.set({ page: { name: 'map' } });
+});
+
 test('the directory lists all 19 sites and searches', () => {
   const { root } = open({ name: 'sites' });
   expect(root.querySelectorAll('.site-card')).toHaveLength(19);

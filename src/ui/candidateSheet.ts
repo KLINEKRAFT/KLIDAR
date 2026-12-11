@@ -135,7 +135,7 @@ export function mountCandidateSheet(root: HTMLElement, store: Store<AppState>, d
       if (ok) { save.className = 'outline cap cand-act'; save.replaceChildren(icon('bookmark'), `Saved · ${store.get().candidates.find((x) => x.id === c.id)?.findNumber ?? ''}`); }
     }));
     const three = tapTarget(el('button', { className: 'outline cap cand-act' }, icon('box'), '3D'));
-    three.addEventListener('click', () => showToast('3D view arrives in a later build'));
+    three.addEventListener('click', () => store.set({ sheet: 'none', page: { name: 'points', lat: c.lat, lng: c.lng, label: `${c.id} · ${c.title}` } }));
     const maps = tapTarget(el('button', { className: 'outline cap cand-act', text: 'Maps' }));
     maps.addEventListener('click', () => openUrl(appleMapsUrl(c.lat, c.lng)));
     const drop = tapTarget(el('button', { className: 'outline cap cand-act', text: 'Dismiss' }));

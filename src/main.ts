@@ -27,6 +27,7 @@ import { mountPublicLayer } from './sites/publicLayer';
 import { afterScan, refreshFinds } from './notebook/sync';
 import { mountFindSheet } from './notebook/findSheet';
 import { mountNotebookPage } from './notebook/notebookPage';
+import { mountPointsPage } from './pointcloud/page';
 import { mountFindsLayer } from './notebook/findsLayer';
 import { snapshotFind } from './notebook/snapshot';
 import { mountExportSheet } from './notebook/exportSheet';
@@ -92,6 +93,7 @@ window.addEventListener('klidar:flyto', (e) => {
   map.flyTo({ center: [d.lng, d.lat], zoom: d.zoom, speed: 2.4 });
 });
 mountNotebookPage(pagesRoot, store);
+mountPointsPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);

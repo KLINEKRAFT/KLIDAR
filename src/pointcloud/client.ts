@@ -1,0 +1,41 @@
+import type { PointResult } from './types';
+import type { PointsIn, PointsOut } from './worker';
+
+type Datasets = PointsIn['datasets'];
+
+/** 3DEP point-cloud datasets covering a point, through the app's own server function. */
+export async function datasetsAt(lat: number, lng: number, fetcher: typeof fetch = fetch): Promise<{ data: Datasets } | { error: 'offline' | 'unavailable' }> {
+  // About 100 m is enough to pick a dataset; the box itself is cut on the phone.
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  try {
+    const res = await fetcher(`/api/pointclouds?lat=${r(lat)}&lng=${r(lng)}`);
+    if (!res.ok) return { error: 'unavailable' };
+    return { data: ((await res.json()) as { datasets: Datasets }).datasets };
+  } catch {
+    return { error: 'offline' };
+  }
+}
+
+const makeWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+
+/** Points in a 150 m box around the spot, read in a background worker. Never throws. */
+export async function loadPoints(
+  lat: number, lng: number, onProgress: (done: number, total: number) => void,
+  deps: { datasets?: typeof datasetsAt; worker?: () => Worker } = {},
+): Promise<PointResult> {
+  const ds = await (deps.datasets ?? datasetsAt)(lat, lng);
+  if ('error' in ds) return ds;
+  if (!ds.data.length) return { error: 'no-data' };
+  const w = (deps.worker ?? makeWorker)();
+  return new Promise<PointResult>((resolve) => {
+    const finish = (r: PointResult) => { w.terminate(); resolve(r); };
+    w.onmessage = (e: MessageEvent<PointsOut>) => {
+      const m = e.data;
+      if (m.type === 'progress') onProgress(m.done, m.total);
+      else if (m.type === 'done') finish({ data: m.points });
+      else finish({ error: m.error });
+    };
+    w.onerror = () => finish({ error: 'unavailable' });
+    w.postMessage({ lat, lng, datasets: ds.data } satisfies PointsIn);
+  });
+}

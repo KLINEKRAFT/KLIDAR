@@ -82,12 +82,11 @@ test('Dismiss hides the candidate, remembers it and closes the sheet', () => {
   expect(store.get().sheet).toBe('none');
 });
 
-test('3D is still a toast', () => {
-  const seen: string[] = [];
-  window.addEventListener('klidar:toast', (e) => seen.push(String((e as CustomEvent).detail)));
-  const { root } = setup();
+test('3D opens the point-cloud view at the candidate', () => {
+  const { root, store } = setup();
   btn(root, '3D').click();
-  expect(seen.at(-1)).toMatch(/3D/);
+  expect(store.get().page).toEqual({ name: 'points', lat: C.lat, lng: C.lng, label: `${C.id} · ${C.title}` });
+  expect(store.get().sheet).toBe('none');
 });
 
 test('tapping a reticle opens the detail sheet for that candidate', () => {

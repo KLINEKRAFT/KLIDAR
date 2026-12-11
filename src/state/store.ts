@@ -89,7 +89,8 @@ export interface TerritoryState {
 
 export type ContextLayer = 'water' | 'topo' | 'aerial' | 'soils';
 
-export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' };
+export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' }
+  | { name: 'points'; lat: number; lng: number; label: string };
 
 export type SiteDraft = Partial<KnownSite> & { lat: number; lng: number };
 
