@@ -2,6 +2,7 @@ import type maplibregl from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import type { AppState, Store } from '../state/store';
 import type { Box } from '../elevation/coverage';
+import { whenStyleReady } from './ready';
 
 export function coverageFeatures(boxes: Box[]): FeatureCollection {
   return {
@@ -25,7 +26,7 @@ export function mountCoverageLayer(map: maplibregl.Map, store: Store<AppState>):
       map.addLayer({ id: 'coverage-fill', type: 'fill', source: 'coverage', paint: { 'fill-color': accent, 'fill-opacity': 0.08 } });
       map.addLayer({ id: 'coverage-line', type: 'line', source: 'coverage', paint: { 'line-color': accent, 'line-width': 1, 'line-opacity': 0.6 } });
     };
-    if (map.isStyleLoaded()) apply(); else map.once('load', apply);
+    whenStyleReady(map, apply);
   };
   store.subscribe(render);
   render(store.get());

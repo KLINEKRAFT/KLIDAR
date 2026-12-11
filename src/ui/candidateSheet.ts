@@ -8,9 +8,12 @@ import { icon } from './icons';
 import { mountSheet } from './sheet';
 import { showToast } from './toast';
 import { defaultFinds, saveCandidate } from './dock';
+import { soilAt, type SoilResult } from '../geo/soil';
 import { formatCoord } from '../geo/format';
 
 export interface CandidateSheetDeps {
+  /** Soil at a point; only called when the user asks. */
+  soil?: (lat: number, lng: number) => Promise<SoilResult>;
   svc?: FindsService;
   /** Sun tiles and cross-sections from the scan worker; null when its grid is gone. */
   detail?: (c: Candidate) => Promise<Detail | null>;
@@ -88,6 +91,7 @@ export function mountCandidateSheet(root: HTMLElement, store: Store<AppState>, d
   const svc = deps.svc ?? defaultFinds();
   const detail = deps.detail ?? requestDetail;
   const onDismiss = deps.onDismiss ?? ((c: Candidate) => dismiss(c));
+  const soil = deps.soil ?? ((lat: number, lng: number) => soilAt(lat, lng));
   const openUrl = deps.openUrl ?? ((u: string) => { window.open(u, '_blank', 'noopener'); });
 
   mountSheet(root, store, 'candidate', (body) => {
@@ -111,6 +115,20 @@ export function mountCandidateSheet(root: HTMLElement, store: Store<AppState>, d
         el('div', { className: 'cap', text: 'Short axis' }), sectionSvg(d.short, 'Short axis'));
       axes.textContent = `${Math.round(d.longM)} m long · ${Math.round(d.shortM)} m wide · elongation ${(d.longM / Math.max(d.shortM, 1)).toFixed(1)}`;
     }, () => tiles.replaceChildren(el('p', { className: 'hint', text: 'Scan again to see the sun-angle views and cross-sections.' })));
+
+    // Soil is looked up only on request, so the candidate's spot is not sent anywhere on its own.
+    const soilLine = el('div', { className: 'soil-line' });
+    const soilBtn = tapTarget(el('button', { className: 'outline cap', text: 'Look up soil' })) as HTMLButtonElement;
+    soilBtn.addEventListener('click', () => {
+      soilBtn.disabled = true;
+      soilBtn.textContent = 'Looking up…';
+      void soil(c.lat, c.lng).then((r) => {
+        soilLine.replaceChildren('data' in r
+          ? el('p', { className: 'mono hint', text: [r.data.name, r.data.drainage, r.data.order].filter(Boolean).join(' · ') })
+          : el('p', { className: 'hint', text: r.error === 'offline' ? 'Offline. Try again with a connection.' : 'No soil survey here.' }));
+      });
+    });
+    soilLine.append(soilBtn);
 
     const save = tapTarget(el('button', { className: `${c.findId ? 'outline' : 'accent'} cap cand-act` }, icon('bookmark'), c.findId ? `Saved · ${c.findNumber}` : 'Save'));
     save.addEventListener('click', () => void saveCandidate(store.get().candidates.find((x) => x.id === c.id) ?? c, store, svc, save).then((ok) => {
@@ -138,6 +156,7 @@ export function mountCandidateSheet(root: HTMLElement, store: Store<AppState>, d
       el('p', { className: 'mono hint', text: `${fmt(c.diameterM)} m across · rise ${fmt(c.riseM)} m` }),
       axes,
       el('p', { className: 'mono hint', text: formatCoord(c.lat, c.lng, store.get().coordFormat) }),
+      el('div', { className: 'cap sec', text: 'Soil · USDA SSURGO' }), soilLine,
       el('div', { className: 'cap sec', text: 'Evidence' }), ...evidenceRows(c),
       el('p', { className: 'hint', text: c.alt === 'Unknown' ? 'No common look-alike found.' : `Could also be: ${c.alt}.` }),
       el('div', { className: 'acct-row cand-detail-acts' }, save, three, maps, drop),

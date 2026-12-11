@@ -1,4 +1,4 @@
-import type { AppState, Store } from '../state/store';
+import type { AppState, ContextLayer, Store } from '../state/store';
 import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { frame } from './aug';
@@ -24,8 +24,16 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   const active = el('span', { className: 'chip accent cap' });
   const activeBtn = tapTarget(el('button', { className: 'chip-hit', attrs: { 'aria-label': 'Terrain view' } }, active));
   activeBtn.addEventListener('click', () => store.set({ sheet: 'layers' }));
-  const soon = (t: string) => el('span', { className: 'chip outline cap', text: t, attrs: { title: 'Coming soon' } });
-  const chips = el('div', { className: 'chips', style: { top: `calc(var(--safe-top) + ${CHIPS_TOP}px)` } }, activeBtn, soon('Water'), soon('Topo 1940'));
+  // Context toggles: outlined when off, a brighter hairline and text when on.
+  const toggle = (k: ContextLayer, label: string) => {
+    const chip = el('span', { className: 'chip outline cap' });
+    const b = tapTarget(el('button', { className: 'chip-hit', attrs: { 'aria-label': label, 'aria-pressed': 'false' } }, chip));
+    b.addEventListener('click', () => { const s = store.get(); store.set({ context: { ...s.context, [k]: !s.context[k] } }); });
+    return { b, chip };
+  };
+  const water = toggle('water', 'Water');
+  const topo = toggle('topo', 'Historic topo');
+  const chips = el('div', { className: 'chips', style: { top: `calc(var(--safe-top) + ${CHIPS_TOP}px)` } }, activeBtn, water.b, topo.b);
 
   const rail = el(
     'div',
@@ -37,7 +45,15 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   );
 
   root.append(menu, chips, rail);
-  const render = (s: AppState) => { active.textContent = viewLabel(s); };
+  const render = (s: AppState) => {
+    active.textContent = viewLabel(s);
+    water.chip.textContent = 'Water';
+    topo.chip.textContent = `Topo ${s.topoYear}`;
+    for (const [k, t] of [['water', water], ['topo', topo]] as const) {
+      t.b.setAttribute('aria-pressed', String(s.context[k]));
+      t.chip.classList.toggle('on', s.context[k]);
+    }
+  };
   store.subscribe(render);
   render(store.get());
 }

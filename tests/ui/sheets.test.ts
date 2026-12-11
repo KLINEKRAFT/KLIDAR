@@ -101,3 +101,21 @@ test('Layers enables sky view and explains computed views', () => {
   expect(s.store.get().view).toBe('sky');
   expect(s.root.textContent).toMatch(/computed on the phone/i);
 });
+
+test('Layers turns context layers on with their source and year', () => {
+  const s = open('layers');
+  const row = (name: string) => [...s.root.querySelectorAll('.ctx-row')].find((r) => r.textContent?.includes(name))!;
+  expect(row('Water').textContent).toMatch(/NHDPlus HR/);
+  expect(row('Aerial photos').textContent).toMatch(/NAIP/);
+  expect(row('Soils').textContent).toMatch(/SSURGO/);
+  expect(s.root.textContent).not.toMatch(/Coming soon/);
+  row('Water').querySelector<HTMLButtonElement>('button')!.click();
+  expect(s.store.get().context.water).toBe(true);
+  s.store.set({ context: { ...s.store.get().context, aerial: true }, aerialYear: 2025 });
+  expect(row('Aerial photos').textContent).toMatch(/2025/);
+  const year = s.root.querySelector<HTMLInputElement>('input[aria-label="Topo year"]')!;
+  year.value = '1910';
+  year.dispatchEvent(new Event('input'));
+  expect(s.store.get().topoYear).toBe(1910);
+  expect(row('Historic topo').textContent).toMatch(/1910/);
+});

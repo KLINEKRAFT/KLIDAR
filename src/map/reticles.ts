@@ -2,6 +2,7 @@ import type maplibregl from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import type { AppState, Candidate, Store } from '../state/store';
 import { el } from '../ui/dom';
+import { whenStyleReady } from './ready';
 
 /** Corner-bracket reticle with its `C-01 · 82` tag. */
 export function reticleElement(c: Candidate, store?: Store<AppState>, index = 0): HTMLElement {
@@ -44,7 +45,7 @@ export function mountReticles(map: maplibregl.Map, store: Store<AppState>, Marke
       return new Marker({ element: node }).setLngLat([c.lng, c.lat]).addTo(map);
     });
     const apply = () => { ensureLayer(); (map.getSource('cand-outlines') as maplibregl.GeoJSONSource).setData(outlineFeatures(s.candidates)); };
-    if (map.isStyleLoaded()) apply(); else map.once('load', apply);
+    whenStyleReady(map, apply);
   };
   store.subscribe(render);
   render(store.get());

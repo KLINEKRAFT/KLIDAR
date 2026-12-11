@@ -4,6 +4,7 @@ import type { AppState, Store } from '../state/store';
 import { EXACT_M, type KnownSite } from '../data/knownSites';
 import { el } from '../ui/dom';
 import { createLongPress } from './longPress';
+import { whenStyleReady } from './ready';
 
 /** Circles showing how far off coarse site coordinates may be. */
 export function knownFeatures(sites: KnownSite[]): FeatureCollection {
@@ -47,7 +48,7 @@ export function mountKnownLayer(map: maplibregl.Map, store: Store<AppState>, Mar
       return new Marker({ element: node }).setLngLat([site.lng, site.lat]).addTo(map);
     });
     const apply = () => { ensure(); (map.getSource('known-circles') as maplibregl.GeoJSONSource).setData(knownFeatures(shown)); };
-    if (map.isStyleLoaded()) apply(); else map.once('load', apply);
+    whenStyleReady(map, apply);
   };
   store.subscribe(render);
   render(store.get());

@@ -96,3 +96,14 @@ test('tapping a reticle opens the detail sheet for that candidate', () => {
   node.click();
   expect(store.get()).toMatchObject({ sheet: 'candidate', candidateId: 'C-01' });
 });
+
+test('soil is looked up only when asked, then shown as one line', async () => {
+  const store = createStore<AppState>({ ...initialState(), candidates: [C], candidateId: 'C-01', sheet: 'candidate' });
+  const root = document.createElement('div');
+  const soil = vi.fn(async () => ({ data: { name: 'Kamie silt loam', drainage: 'Well drained', order: 'Alfisols' } }));
+  mountCandidateSheet(root, store, { svc: fakeFinds(), detail: vi.fn(async () => null), soil });
+  expect(soil).not.toHaveBeenCalled();
+  btn(root, 'Look up soil').click();
+  await vi.waitFor(() => expect(root.textContent).toContain('Kamie silt loam · Well drained · Alfisols'));
+  expect(soil).toHaveBeenCalledWith(C.lat, C.lng);
+});

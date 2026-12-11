@@ -32,10 +32,16 @@ test('active view chip follows view and relief scale', () => {
   expect(root.querySelector('.chip.accent')!.textContent).toBe('Sky view');
 });
 
-test('context chips are marked coming soon', () => {
-  const { root } = setup();
-  const chips = [...root.querySelectorAll('.chip.outline')].map(c => [c.textContent, c.getAttribute('title')]);
-  expect(chips).toEqual([['Water', 'Coming soon'], ['Topo 1940', 'Coming soon']]);
+test('context chips toggle water and the historic topo for the chosen year', () => {
+  const { root, store } = setup();
+  const chip = (t: RegExp) => [...root.querySelectorAll<HTMLButtonElement>('.chips button')].find((b) => t.test(b.textContent ?? ''))!;
+  expect(chip(/Topo 1940/)).toBeTruthy();
+  chip(/Water/).click();
+  expect(store.get().context.water).toBe(true);
+  expect(chip(/Water/).getAttribute('aria-pressed')).toBe('true');
+  store.set({ topoYear: 1910 });
+  chip(/Topo 1910/).click();
+  expect(store.get().context.topo).toBe(true);
 });
 
 test('every rail and top button is at least 44px', () => {
