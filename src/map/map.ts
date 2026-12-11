@@ -16,6 +16,8 @@ export function createMap(container: HTMLElement, store: Store<AppState>): mapli
     center: [s.center.lng, s.center.lat],
     zoom: 14,
     attributionControl: false,
+    // Keep the drawn frame readable so snapshots can copy it.
+    canvasContextAttributes: { preserveDrawingBuffer: true },
     style: {
       version: 8,
       sources: {
