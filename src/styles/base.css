@@ -251,3 +251,4 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .find-mark i { position: absolute; left: 6px; top: 6px; width: 14px; height: 14px; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
 .find-mark.ruled-out i { background: var(--dim); }
 .find-tag { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; color: var(--accent); background: var(--panel); padding: 2px 5px; }
+.warn-box { border-left: 3px solid #E8A87A; padding: 8px 12px; background: rgba(232,168,122,0.08); font-size: 14px; line-height: 1.45; }

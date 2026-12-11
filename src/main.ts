@@ -29,6 +29,7 @@ import { mountFindSheet } from './notebook/findSheet';
 import { mountNotebookPage } from './notebook/notebookPage';
 import { mountFindsLayer } from './notebook/findsLayer';
 import { captureFind } from './notebook/snapshot';
+import { mountExportSheet } from './notebook/exportSheet';
 import { defaultFinds } from './ui/dock';
 import { windowBounds, windowForView } from './elevation/window';
 
@@ -80,6 +81,7 @@ window.addEventListener('klidar:flyto', (e) => {
 });
 mountNotebookPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
+mountExportSheet(sheetRoot, store);
 mountFindsLayer(map, store, maplibregl.Marker);
 window.addEventListener('klidar:snapshot', (e) => {
   const id = (e as CustomEvent<string>).detail;

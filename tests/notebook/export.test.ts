@@ -1,0 +1,61 @@
+import { unzipSync, strFromU8 } from 'fflate';
+import { createStore } from '../../src/state/store';
+import { initialState, type AppState } from '../../src/state/store';
+import { findsCsv, findsGeoJson, findsKml, buildKmz, buildZip, snapshotName } from '../../src/notebook/export';
+import { mountExportSheet } from '../../src/notebook/exportSheet';
+import { fakeFinds, mkFind } from './fakeFinds';
+
+const A = mkFind({ id: 'a', seq: 7, notes: 'He said "maybe", near the creek\nsecond line' });
+const B = mkFind({ id: 'b', seq: 8, outline: [[-94.57, 35.31], [-94.56, 35.31], [-94.56, 35.32]], alt: 'Pond & dam <fill>' });
+
+describe('notebook exports', () => {
+  it('CSV quotes commas, quotes and newlines (RFC 4180)', () => {
+    const csv = findsCsv([A]);
+    const [head] = csv.split('\r\n');
+    expect(head).toBe('number,status,confidence,score,lat,lng,height_m,diameter_m,alt,first_seen,last_seen,notes');
+    expect(csv).toContain('"He said ""maybe"", near the creek\nsecond line"');
+    expect(csv).toContain('N-07,new,');
+  });
+
+  it('GeoJSON uses a polygon when an outline exists, else a point', () => {
+    const fc = findsGeoJson([A, B]);
+    expect(fc.type).toBe('FeatureCollection');
+    expect(fc.features[0].geometry.type).toBe('Point');
+    expect(fc.features[1].geometry.type).toBe('Polygon');
+    const ring = (fc.features[1].geometry as { coordinates: number[][][] }).coordinates[0];
+    expect(ring[0]).toEqual(ring[ring.length - 1]);
+    expect(fc.features[1].properties.number).toBe('N-08');
+  });
+
+  it('KML escapes & < > and links snapshot images', () => {
+    const kml = findsKml([B], new Map([['b', ['N-08-1.jpg']]]));
+    expect(kml).toContain('Pond &amp; dam &lt;fill&gt;');
+    expect(kml).not.toContain('dam <fill>');
+    expect(kml).toContain('<![CDATA[');
+    expect(kml).toContain('<name>N-08</name>');
+    expect(kml).toContain('files/N-08-1.jpg');
+  });
+
+  it('KMZ unzips to doc.kml plus files/', () => {
+    const z = unzipSync(buildKmz([A, B], [{ findId: 'b', name: snapshotName(B, 0), bytes: new Uint8Array([9]) }]));
+    expect(Object.keys(z).sort()).toEqual(['doc.kml', 'files/N-08-1.jpg']);
+    expect(strFromU8(z['doc.kml'])).toContain('files/N-08-1.jpg');
+  });
+
+  it('ZIP unzips to CSV, GeoJSON and snapshots/', () => {
+    const z = unzipSync(buildZip([A], [{ findId: 'a', name: snapshotName(A, 1), bytes: new Uint8Array([1]) }]));
+    expect(Object.keys(z).sort()).toEqual(['klidar-finds.csv', 'klidar-finds.geojson', 'snapshots/N-07-2.jpg']);
+  });
+
+  it('export sheet shows the privacy warning before the buttons', () => {
+    const root = document.createElement('div');
+    const store = createStore<AppState>({ ...initialState(), sheet: 'export', finds: [A], account: { email: 'c@x' } } as AppState);
+    mountExportSheet(root, store, fakeFinds({}, [A]));
+    const text = root.textContent ?? '';
+    const warn = text.indexOf('exact locations');
+    const kmz = text.indexOf('Google Earth (KMZ)');
+    expect(warn).toBeGreaterThan(-1);
+    expect(kmz).toBeGreaterThan(warn);
+    expect(text).toContain('ZIP (CSV, GeoJSON, images)');
+  });
+});
