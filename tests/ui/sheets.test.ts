@@ -102,6 +102,17 @@ test('Layers enables sky view and explains computed views', () => {
   expect(s.root.textContent).toMatch(/computed on the phone/i);
 });
 
+test('Layers offers openness and micro-contours, one view pressed at a time', () => {
+  const s = open('layers');
+  click(s.root, 'Openness');
+  expect(s.store.get().view).toBe('open');
+  click(s.root, 'Contours');
+  expect(s.store.get().view).toBe('contours');
+  const pressed = [...s.root.querySelectorAll('.view-seg button[aria-pressed="true"]')].map((b) => b.textContent);
+  expect(pressed).toEqual(['Contours']);
+  expect(s.root.textContent).toMatch(/0\.25 m/);
+});
+
 test('Layers turns context layers on with their source and year', () => {
   const s = open('layers');
   const row = (name: string) => [...s.root.querySelectorAll('.ctx-row')].find((r) => r.textContent?.includes(name))!;

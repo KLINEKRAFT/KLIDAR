@@ -3,13 +3,15 @@ import type { AppState, Store, TerrainView } from '../state/store';
 const IMAGE_SERVER = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
 
 // The service ignores a custom sun azimuth, so the base map uses its
-// multidirectional hillshade. Relief, sky view and a custom sun or exaggeration
+// multidirectional hillshade. Relief, sky view, openness, micro-contours and a custom sun or exaggeration
 // are computed on the phone (src/map/computedLayer.ts) and drawn over it.
 const RENDERING: Record<TerrainView, string> = {
   hillshade: 'Hillshade Multidirectional',
   relief: 'Hillshade Multidirectional',
   slope: 'Slope Degrees',
   sky: 'Hillshade Multidirectional',
+  open: 'Hillshade Multidirectional',
+  contours: 'Hillshade Multidirectional',
 };
 
 /**

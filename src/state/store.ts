@@ -5,7 +5,7 @@ import type { ScoreComponents } from '../scan/score';
 import type { Box } from '../elevation/coverage';
 import type { CoordFormat, Sensitivity } from './prefs';
 
-export type TerrainView = 'hillshade' | 'relief' | 'slope' | 'sky';
+export type TerrainView = 'hillshade' | 'relief' | 'slope' | 'sky' | 'open' | 'contours';
 export type ReliefScale = 5 | 15 | 36;
 
 export interface Candidate {

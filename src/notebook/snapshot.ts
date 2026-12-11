@@ -8,8 +8,10 @@ import { findNumber, notebookError, type Find } from './types';
 export const SETTLE_MS = 5000;
 export const JPEG_QUALITY = 0.85;
 
+const SNAP_LABEL: Partial<Record<AppState['view'], string>> = { sky: 'SKY VIEW', open: 'OPENNESS', contours: 'CONTOURS 0.25 M' };
+
 export const viewLabel = (s: Pick<AppState, 'view' | 'reliefScale'>) =>
-  s.view === 'relief' ? `RELIEF ${s.reliefScale} M` : s.view.toUpperCase();
+  s.view === 'relief' ? `RELIEF ${s.reliefScale} M` : SNAP_LABEL[s.view] ?? s.view.toUpperCase();
 
 export function stampLines(f: Find, view: string, when: Date): string[] {
   const ll = `${Math.abs(f.lat).toFixed(5)} ${f.lat >= 0 ? 'N' : 'S'}  ${Math.abs(f.lng).toFixed(5)} ${f.lng >= 0 ? 'E' : 'W'}`;

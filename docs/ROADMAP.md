@@ -188,6 +188,11 @@ Built (v0.7.0):
 - **Well records:** in Oklahoma, scans and the server hunt check the Oklahoma Corporation Commission's public well records (RBDMS). A rise within 30 m of its edge to a mapped well is penalised as a likely well pad, and the evidence names the record. Only the scanned box is sent; a slow or failed lookup (8 s limit) gives no wells and the scan goes on. Engine 0.4.0.
 - **Wells layer:** Layers, Oil and gas wells, draws the records for the view at zoom 12 and closer. A tap names the well.
 
+## Openness and micro-contours (added after the profile tool)
+
+- **Views:** two more computed views in Layers, worked out in the scan worker from the 1 m window already read: **Openness** (half the difference of positive and negative openness, 15 m radius, 8 directions) lights rounded rises and darkens ditches whatever the sun direction; **Contours** draws a line every 0.25 m over a dimmed hillshade, brighter on whole metres, from a lightly smoothed surface so lidar speckle does not draw lines.
+- **Wording:** the Layers copy says a ring or bright dome can also be a natural knoll, spoil or a modern pad. Nothing new is fetched or sent.
+
 ## M10. OAS report (later; Ask first)
 
 - A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).

@@ -30,6 +30,10 @@ test('active view chip follows view and relief scale', () => {
   expect(root.querySelector('.chip.accent')!.textContent).toBe('Slope');
   store.set({ view: 'sky' });
   expect(root.querySelector('.chip.accent')!.textContent).toBe('Sky view');
+  store.set({ view: 'open' });
+  expect(root.querySelector('.chip.accent')!.textContent).toBe('Openness');
+  store.set({ view: 'contours' });
+  expect(root.querySelector('.chip.accent')!.textContent).toBe('Contours 0.25m');
 });
 
 test('context chips toggle water and the historic topo for the chosen year', () => {
