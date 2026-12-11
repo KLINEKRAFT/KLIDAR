@@ -1,5 +1,5 @@
 /** A small stand-in for the Supabase client: records calls, returns canned data. */
-export function fakeClient(opts: { signedIn?: boolean; rows?: Record<string, unknown[]>; seq?: number; failInsert?: string; files?: string[] } = {}) {
+export function fakeClient(opts: { signedIn?: boolean; rows?: Record<string, unknown[]>; seq?: number; failInsert?: string; files?: string[]; failRemove?: boolean } = {}) {
   const calls: { op: string; table?: string; args?: unknown }[] = [];
   const rows = opts.rows ?? {};
   const q = (table: string) => {
@@ -31,7 +31,7 @@ export function fakeClient(opts: { signedIn?: boolean; rows?: Record<string, unk
       from: (bucket: string) => ({
         upload: async (path: string, body: unknown, o: unknown) => { calls.push({ op: 'upload', table: bucket, args: { path, o } }); return { data: { path }, error: null }; },
         list: async (folder: string) => { calls.push({ op: 'list', table: bucket, args: folder }); return { data: (opts.files ?? []).map((name) => ({ name })), error: null }; },
-        remove: async (paths: string[]) => { calls.push({ op: 'remove', table: bucket, args: paths }); return { data: [], error: null }; },
+        remove: async (paths: string[]) => { calls.push({ op: 'remove', table: bucket, args: paths }); return opts.failRemove ? { data: null, error: { message: 'remove failed' } } : { data: [], error: null }; },
         createSignedUrls: async (paths: string[], ttl: number) => { calls.push({ op: 'sign', table: bucket, args: { paths, ttl } }); return { data: paths.map((p) => ({ path: p, signedUrl: `https://signed/${p}` })), error: null }; },
       }),
     },

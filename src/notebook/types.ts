@@ -26,3 +26,7 @@ export interface Snapshot { id: string; find_id: string; path: string; view: str
 export type SnapshotWithUrl = Snapshot & { url: string };
 
 export const findNumber = (f: Pick<Find, 'seq'>) => `N-${String(f.seq).padStart(2, '0')}`;
+
+/** Toast text for a failed notebook call: offline gets its own plain message. */
+export const notebookError = (error: string, fallback: string): string =>
+  error === 'offline' ? "Can't reach the notebook right now" : fallback;

@@ -2,7 +2,7 @@ import type maplibregl from 'maplibre-gl';
 import type { AppState, Store } from '../state/store';
 import { showToast } from '../ui/toast';
 import type { FindsService } from './service';
-import { findNumber, type Find } from './types';
+import { findNumber, notebookError, type Find } from './types';
 
 /** Longest wait for terrain tiles before capturing anyway. */
 export const SETTLE_MS = 5000;
@@ -81,7 +81,6 @@ export async function captureFind(map: maplibregl.Map, f: Find, store: Store<App
   if (!store.get().account) { showToast('Sign in from Settings to save snapshots'); return false; }
   try {
     await settled(map);
-    map.triggerRepaint?.();
     const canvas = map.getCanvas();
     const box = map.getContainer();
     const k = canvas.width / (box.clientWidth || canvas.width);
@@ -98,11 +97,24 @@ export async function captureFind(map: maplibregl.Map, f: Find, store: Store<App
     const view = viewLabel(store.get());
     const blob = await compose(canvas, { w: canvas.width, h: canvas.height }, overlay, stampLines(f, view, new Date()));
     const r = await svc.addSnapshot(f.id, blob, { view, width: canvas.width, height: canvas.height });
-    if (!('data' in r)) { showToast('Snapshot not saved. Try again.'); return false; }
+    if (!('data' in r)) { showToast(notebookError(r.error, 'Snapshot not saved. Try again.')); return false; }
     showToast('Snapshot saved');
     return true;
   } catch {
     showToast('Snapshot not saved. Try again.');
     return false;
   }
+}
+
+type Capture = (map: maplibregl.Map, f: Find, store: Store<AppState>, svc: FindsService) => Promise<boolean>;
+
+/** Snapshot button on a find: bring the find on screen if needed, capture, then tell the find sheet. */
+export async function snapshotFind(map: maplibregl.Map, store: Store<AppState>, svc: FindsService, id: string, capture: Capture = captureFind): Promise<boolean> {
+  const f = store.get().finds.find((x) => x.id === id);
+  if (!f) return false;
+  const inView = map.getBounds().contains([f.lng, f.lat]) && map.getZoom() >= 15;
+  if (!inView) map.jumpTo({ center: [f.lng, f.lat], zoom: Math.max(16, map.getZoom()) });
+  const ok = await capture(map, f, store, svc);
+  if (ok) window.dispatchEvent(new CustomEvent('klidar:snapshot-saved', { detail: id }));
+  return ok;
 }

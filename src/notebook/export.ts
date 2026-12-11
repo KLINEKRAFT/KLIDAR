@@ -7,14 +7,18 @@ export interface SnapFile { findId: string; name: string; bytes: Uint8Array }
 export const snapshotName = (f: Pick<Find, 'seq'>, i: number) => `${findNumber(f)}-${i + 1}.jpg`;
 
 const COLS = ['number', 'status', 'confidence', 'score', 'lat', 'lng', 'height_m', 'diameter_m', 'alt', 'first_seen', 'last_seen', 'notes'] as const;
+const TEXT_COLS = new Set<string>(['number', 'status', 'alt', 'first_seen', 'last_seen', 'notes']);
 
-const cell = (v: unknown): string => {
-  const s = v == null ? '' : String(v);
+const cell = (v: unknown, text = false): string => {
+  let s = v == null ? '' : String(v);
+  // A spreadsheet runs a text cell that starts with = + - @ as a formula.
+  if (text && /^[=+\-@]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 export function findsCsv(finds: Find[]): string {
-  const rows = finds.map((f) => [findNumber(f), f.status, f.confidence, f.score, f.lat.toFixed(6), f.lng.toFixed(6), f.height_m, f.diameter_m, f.alt, f.first_seen, f.last_seen, f.notes].map(cell).join(','));
+  const rows = finds.map((f) => [findNumber(f), f.status, f.confidence, f.score, f.lat.toFixed(6), f.lng.toFixed(6), f.height_m, f.diameter_m, f.alt, f.first_seen, f.last_seen, f.notes]
+    .map((v, i) => cell(v, TEXT_COLS.has(COLS[i]))).join(','));
   return [COLS.join(','), ...rows].join('\r\n') + '\r\n';
 }
 

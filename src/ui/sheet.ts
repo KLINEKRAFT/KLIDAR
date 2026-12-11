@@ -7,14 +7,20 @@ export function mountSheet(
   root: HTMLElement,
   store: Store<AppState>,
   name: AppState['sheet'],
-  build: (body: HTMLElement) => (s: AppState) => void,
+  build: (body: HTMLElement, onClose: (fn: () => void) => void) => (s: AppState) => void,
 ): void {
   const host = el('div');
   root.append(host);
   let update: ((s: AppState) => void) | null = null;
+  let closers: (() => void)[] = [];
   const render = (s: AppState) => {
     if (s.sheet !== name) {
-      if (update) { host.replaceChildren(); update = null; }
+      if (update) {
+        host.replaceChildren();
+        update = null;
+        const run = closers; closers = [];
+        run.forEach((fn) => fn());
+      }
       return;
     }
     if (!update) {
@@ -25,7 +31,7 @@ export function mountSheet(
       const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': 'true' } }, handle);
       handle.style.minHeight = '44px';
       handle.style.minWidth = '44px';
-      update = build(body);
+      update = build(body, (fn) => closers.push(fn));
       host.replaceChildren(backdrop, body);
     }
     update(s);

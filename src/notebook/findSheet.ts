@@ -6,7 +6,7 @@ import { showToast } from '../ui/toast';
 import { defaultFinds } from '../ui/dock';
 import type { FindsService } from './service';
 import { refreshFinds } from './sync';
-import { FIND_STATUSES, STATUS_LABEL, findNumber, type Find, type FindStatus, type SnapshotWithUrl } from './types';
+import { FIND_STATUSES, STATUS_LABEL, findNumber, notebookError, type Find, type FindStatus, type SnapshotWithUrl } from './types';
 
 const day = (iso: string) => iso.slice(0, 10);
 
@@ -26,7 +26,7 @@ function openImage(s: SnapshotWithUrl, label: string): void {
 
 /** One saved find: history, judgement, notes and snapshots. */
 export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: FindsService = defaultFinds()): void {
-  mountSheet(root, store, 'find', (body) => {
+  mountSheet(root, store, 'find', (body, onClose) => {
     const f = store.get().finds.find((x) => x.id === store.get().findId);
     if (!f) {
       body.append(el('div', { className: 'sheet-title' }, el('h2', { text: 'Find' })), el('p', { className: 'hint', text: 'This find is no longer in your notebook.' }));
@@ -36,7 +36,7 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
     const patch = async (p: Partial<Find>) => {
       store.set({ finds: store.get().finds.map((x) => (x.id === f.id ? { ...x, ...p } : x)) });
       const r = await svc.update(f.id, p);
-      if (!('data' in r)) showToast('Could not save. Try again.');
+      if (!('data' in r)) showToast(notebookError(r.error, 'Could not save. Try again.'));
     };
 
     const history = el('p', { className: 'mono hint', text: `First seen ${day(f.first_seen)} · last seen ${day(f.last_seen)}` });
@@ -65,6 +65,7 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
     loadSnaps();
     const onSaved = (e: Event) => { if ((e as CustomEvent).detail === f.id) loadSnaps(); };
     window.addEventListener('klidar:snapshot-saved', onSaved);
+    onClose(() => window.removeEventListener('klidar:snapshot-saved', onSaved));
 
     const snap = tapTarget(el('button', { className: 'accent cap', text: 'Snapshot' }));
     snap.addEventListener('click', () => window.dispatchEvent(new CustomEvent('klidar:snapshot', { detail: f.id })));
@@ -78,8 +79,7 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
       no.addEventListener('click', () => confirmRow.replaceChildren());
       yes.addEventListener('click', async () => {
         const r = await svc.remove(f.id);
-        if (!('data' in r)) { showToast('Could not delete. Try again.'); return; }
-        window.removeEventListener('klidar:snapshot-saved', onSaved);
+        if (!('data' in r)) { showToast(notebookError(r.error, 'Could not delete. Try again.')); return; }
         store.set({ sheet: 'none', findId: null, candidates: store.get().candidates.map((c) => (c.findId === f.id ? { ...c, findId: undefined, findNumber: undefined } : c)) });
         await refreshFinds(store, svc);
       });
