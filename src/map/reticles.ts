@@ -4,10 +4,12 @@ import type { AppState, Candidate, Store } from '../state/store';
 import { el } from '../ui/dom';
 
 /** Corner-bracket reticle with its `C-01 · 82` tag. */
-export function reticleElement(c: Candidate): HTMLElement {
+export function reticleElement(c: Candidate, store?: Store<AppState>, index = 0): HTMLElement {
   const r = el('button', { className: `reticle${c.recorded ? ' recorded' : ''}`, attrs: { 'aria-label': `Candidate ${c.id}, score ${c.score}` } },
     el('i', { className: 'tl' }), el('i', { className: 'tr' }), el('i', { className: 'bl' }), el('i', { className: 'br' }),
     el('span', { className: 'mono reticle-tag', text: c.recorded ? `${c.id} · recorded` : `${c.id} · ${c.score}` }));
+  // Tapping a reticle opens candidate detail; the carousel moves to the same candidate without opening.
+  if (store) r.addEventListener('click', () => store.set({ dock: { ...store.get().dock, index }, candidateId: c.id, sheet: 'candidate' }));
   return r;
 }
 
@@ -38,8 +40,7 @@ export function mountReticles(map: maplibregl.Map, store: Store<AppState>, Marke
     last = s.candidates;
     markers.forEach((m) => m.remove());
     markers = s.candidates.map((c, i) => {
-      const node = reticleElement(c);
-      node.addEventListener('click', () => store.set({ dock: { expanded: true, index: i } }));
+      const node = reticleElement(c, store, i);
       return new Marker({ element: node }).setLngLat([c.lng, c.lat]).addTo(map);
     });
     const apply = () => { ensureLayer(); (map.getSource('cand-outlines') as maplibregl.GeoJSONSource).setData(outlineFeatures(s.candidates)); };

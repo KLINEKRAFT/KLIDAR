@@ -99,7 +99,7 @@ test('no scan where there is no lidar coverage', async () => {
 });
 
 test('toCandidates numbers results and converts to lng/lat', () => {
-  const c = toCandidates([{ x: 357402, y: 3908761, outline: [[357392, 3908771], [357412, 3908751]], score: 80, heightM: 1.23, diameterM: 21.4, evidence: ['e'], alt: 'Unknown', recorded: false }], 15);
+  const c = toCandidates([{ x: 357402, y: 3908761, outline: [[357392, 3908771], [357412, 3908751]], score: 80, heightM: 1.23, diameterM: 21.4, evidence: ['e'], alt: 'Unknown', recorded: false, components: { persistence: 1, match: 1, roundness: 1, height: 1, penalties: [] } }], 15);
   expect(c[0].id).toBe('C-01');
   expect(c[0].lng).toBeCloseTo(-94.5686, 3);
   expect(c[0].lat).toBeCloseTo(35.3119, 3);

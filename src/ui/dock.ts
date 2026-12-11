@@ -34,22 +34,33 @@ function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElem
     el('p', { className: 'cand-alt', text: c.alt === 'Unknown' ? 'No common look-alike found.' : `Could also be: ${c.alt}.` }),
     el('p', { className: 'mono cand-ev', text: c.evidence.slice(2, 5).join(' · ') || c.evidence.join(' · ') }),
     el('div', { className: 'cand-acts' }, save, three)));
-  save.addEventListener('click', async () => {
-    if (c.findId) { store.set({ findId: c.findId, sheet: 'find' }); return; }
-    if (!store.get().account) { showToast('Sign in from Settings to save finds'); return; }
-    if (saving.has(c.id)) return;
-    saving.add(c.id);
-    save.setAttribute('disabled', '');
-    const r = await svc.save(c, ENGINE_VERSION).finally(() => saving.delete(c.id));
-    save.removeAttribute('disabled');
-    if (!('data' in r)) { showToast(r.error === 'signed-out' ? 'Sign in from Settings to save finds' : notebookError(r.error, 'Could not save. Try again.')); return; }
-    void drawOnce(article);
-    const n = findNumber(r.data);
-    store.set({ candidates: store.get().candidates.map((x) => (x.id === c.id ? { ...x, findId: r.data.id, findNumber: n } : x)) });
-    showToast(`Saved as ${n}`);
-    await refreshFinds(store, svc);
+  save.addEventListener('click', async () => { if (await saveCandidate(c, store, svc, save)) void drawOnce(article); });
+  // Tapping the card itself (not its buttons) opens candidate detail.
+  article.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    store.set({ candidateId: c.id, sheet: 'candidate' });
   });
   return article;
+}
+
+/**
+ * Save a candidate as a find, or open the find when it is already saved.
+ * Shared by the card and candidate detail. Resolves true when a new find was saved.
+ */
+export async function saveCandidate(c: Candidate, store: Store<AppState>, svc: FindsService, button?: HTMLElement): Promise<boolean> {
+  if (c.findId) { store.set({ findId: c.findId, sheet: 'find' }); return false; }
+  if (!store.get().account) { showToast('Sign in from Settings to save finds'); return false; }
+  if (saving.has(c.id)) return false;
+  saving.add(c.id);
+  button?.setAttribute('disabled', '');
+  const r = await svc.save(c, ENGINE_VERSION).finally(() => saving.delete(c.id));
+  button?.removeAttribute('disabled');
+  if (!('data' in r)) { showToast(r.error === 'signed-out' ? 'Sign in from Settings to save finds' : notebookError(r.error, 'Could not save. Try again.')); return false; }
+  const n = findNumber(r.data);
+  store.set({ candidates: store.get().candidates.map((x) => (x.id === c.id ? { ...x, findId: r.data.id, findNumber: n } : x)) });
+  showToast(`Saved as ${n}`);
+  await refreshFinds(store, svc);
+  return true;
 }
 
 export function mountDock(root: HTMLElement, store: Store<AppState>, svc: FindsService = defaultFinds()): void {
