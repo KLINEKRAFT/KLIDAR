@@ -12,7 +12,7 @@ export const W_HEIGHT = 0.2;
 
 const ALT: Record<PenaltyKind, string> = {
   drainage: 'Pond dam',
-  'mima-field': 'Natural mound field',
+  'mima-field': 'Pimple mound field',
   'flat-pad': 'House or well pad',
   'linear-ridge': 'Terrace or berm',
   'tree-throw': 'Tree throw',

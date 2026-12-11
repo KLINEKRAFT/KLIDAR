@@ -6,6 +6,7 @@ import relatedJson from '../../data/earthworks/related_research.json';
 import mediaJson from '../../data/earthworks/media_results.json';
 import reviewJson from '../../data/earthworks/media_review.json';
 import historicalJson from '../../data/earthworks/historical_collections.json';
+import supplementsJson from '../../data/earthworks/supplements.json';
 import type {
   HistoricalRef, MediaReview, RawEvent, RawFeature, RawMediaResult, RawProfile, RawResearch,
   SiteMedia, SiteProfile, TimelineGroup, TimelineGroupKey,
@@ -38,7 +39,11 @@ export interface RawData {
   media: RawMediaResult[];
   review: { items: MediaReview[] };
   historical: { collections: HistoricalRef[]; stewardship: HistoricalRef[] };
+  supplements: { sites: Supplement[] };
 }
+
+/** Additions to a profile from later sources (data/earthworks/supplements.json). */
+export interface Supplement { site_id: string; sources?: RawProfile['sources']; lidar_research?: RawProfile['lidar_research']; lidar_research_status?: string }
 
 export const RAW: RawData = {
   profiles: profilesJson as unknown as RawData['profiles'],
@@ -49,6 +54,7 @@ export const RAW: RawData = {
   media: mediaJson as RawMediaResult[],
   review: reviewJson as RawData['review'],
   historical: historicalJson as RawData['historical'],
+  supplements: supplementsJson as RawData['supplements'],
 };
 
 const GROUPS: { key: TimelineGroupKey; label: string; types: string[] }[] = [
@@ -84,11 +90,14 @@ export function buildRegistry(raw: RawData): Registry {
   const reviews = new Map(raw.review.items.map((r) => [r.media_id, r]));
   const extraResearch = raw.related;
 
-  const sites = raw.profiles.sites.map((p): SiteProfile => {
+  const sites = raw.profiles.sites.map((base): SiteProfile => {
+    const p = withSupplement(base, raw.supplements.sites.find((x) => x.site_id === base.site_id));
     const media: SiteMedia[] = [];
     const held: SiteProfile['heldMedia'] = [];
+    const rejected: SiteProfile['rejectedMedia'] = [];
     for (const c of p.media.candidates) {
       const r = results.get(c.media_id), rv = reviews.get(c.media_id);
+      if (rv?.decision === 'rejected') { rejected.push({ media_id: c.media_id, site_id: p.site_id, note: rv.note }); continue; }
       if (r?.local_path && rv?.decision === 'approved') {
         media.push({
           media_id: c.media_id, site_id: p.site_id, role: c.role, kind: c.kind, displayKind: rv.display_kind,
@@ -115,7 +124,7 @@ export function buildRegistry(raw: RawData): Registry {
       lidar: p.lidar_research, lidarStatus: p.lidar_research_status ?? '',
       relatedResearch: research.filter((r) => !r.is_lidar),
       relatedIds: p.related_site_ids ?? [], relatedNote: p.related_site_note ?? '',
-      media, heldMedia: held, mediaReferenceUrl: p.media.media_reference_url,
+      media, heldMedia: held, rejectedMedia: rejected, mediaReferenceUrl: p.media.media_reference_url,
       overviewSourceIds: p.source_ids_for_overview, sources: p.sources,
       marker: (markers.get(p.site_id) as [number, number] | undefined) ?? null,
     };
@@ -125,6 +134,16 @@ export function buildRegistry(raw: RawData): Registry {
     byId: new Map(sites.map((s) => [s.id, s])),
     bySlug: new Map(sites.map((s) => [s.slug, s])),
     historical: raw.historical,
+  };
+}
+
+function withSupplement(p: RawProfile, sup?: Supplement): RawProfile {
+  if (!sup) return p;
+  return {
+    ...p,
+    sources: [...p.sources, ...(sup.sources ?? []).filter((x) => !p.sources.some((y) => y.source_id === x.source_id))],
+    lidar_research: [...p.lidar_research, ...(sup.lidar_research ?? [])],
+    lidar_research_status: sup.lidar_research_status ?? p.lidar_research_status,
   };
 }
 
@@ -143,13 +162,15 @@ export function validateRegistry(raw: RawData): string[] {
   for (const f of fids) if (!ids.includes(f)) out.push(`${f}: marker without a profile`);
   for (const r of raw.lidarRows) if (!ids.includes(r.site_id)) out.push(`LiDAR record for unknown site ${r.site_id}`);
   for (const r of raw.related) if (r.is_lidar) out.push(`${r.research_id}: related research marked as LiDAR`);
-  for (const p of raw.profiles.sites) {
+  for (const base of raw.profiles.sites) {
+    const sup = raw.supplements.sites.find((x) => x.site_id === base.site_id);
+    const p = withSupplement(base, sup);
     const src = new Set(p.sources.map((s) => s.source_id));
     const refs = [...p.source_ids_for_overview, ...p.timeline.flatMap((t) => t.source_ids), ...p.lidar_research.map((l) => l.source_id), ...(p.related_research ?? []).flatMap((r) => r.source_ids)];
     for (const r of refs) if (!src.has(r)) out.push(`${p.site_id}: source ${r} not in its source list`);
     for (const rel of p.related_site_ids ?? []) if (!ids.includes(rel)) out.push(`${p.site_id}: related site ${rel} unknown`);
     const lidarCount = raw.lidarRows.filter((r) => r.site_id === p.site_id).length;
-    if (lidarCount !== p.lidar_research.length) out.push(`${p.site_id}: ${lidarCount} LiDAR rows but ${p.lidar_research.length} in profile`);
+    if (lidarCount !== base.lidar_research.length) out.push(`${p.site_id}: ${lidarCount} LiDAR rows but ${base.lidar_research.length} in profile`);
   }
   const reviewed = new Set(raw.review.items.map((r) => r.media_id));
   for (const m of raw.media) if (!reviewed.has(m.media_id)) out.push(`${m.media_id}: not reviewed`);

@@ -43,7 +43,7 @@ test('an evenly spaced field of small bumps is flagged', () => {
   const rs = judge(bumpField(flat(200, 200), 60, 60, 3, 25, 6, 0.6));
   expect(rs.length).toBe(9);
   expect(rs.every((r) => r.kinds.includes('mima-field'))).toBe(true);
-  expect(rs[4].alt).toBe('Natural mound field');
+  expect(rs[4].alt).toBe('Pimple mound field');
 });
 
 test('a flat rectangular pad is flagged', () => {

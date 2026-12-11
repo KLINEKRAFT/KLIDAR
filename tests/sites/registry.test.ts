@@ -34,7 +34,7 @@ test('every source id resolves within its own profile', () => {
 });
 
 test('35 media candidates; every published image exists locally with approval, credit and licence', () => {
-  expect(reg.sites.flatMap((s) => [...s.media, ...s.heldMedia])).toHaveLength(35);
+  expect(reg.sites.flatMap((s) => [...s.media, ...s.heldMedia, ...s.rejectedMedia])).toHaveLength(35);
   for (const m of reg.sites.flatMap((s) => s.media)) {
     expect(m.review.decision).toBe('approved');
     expect(existsSync(`public/${m.path}`), m.media_id).toBe(true);
@@ -46,13 +46,27 @@ test('35 media candidates; every published image exists locally with approval, c
   for (const m of reg.sites.flatMap((s) => s.heldMedia)) expect(existsSync(`public/site-media/${m.site_id}/${m.media_id}.webp`)).toBe(false);
 });
 
-test('five LiDAR records, each joined to its site; Spiro has none', () => {
+test('five inherited LiDAR records join their sites; Spiro adds only the labelled preprint', () => {
   expect(RAW.lidarRows).toHaveLength(5);
-  expect(reg.sites.flatMap((s) => s.lidar)).toHaveLength(5);
   expect(reg.byId.get('US-004')!.lidar.map((l) => l.year)).toEqual([2025, 2026]);
   const spiro = reg.byId.get('US-001')!;
-  expect(spiro.lidar).toEqual([]);
-  expect(spiro.lidarStatus).toMatch(/No site-specific LiDAR publication/);
+  expect(spiro.lidar).toHaveLength(1);
+  expect(spiro.lidar[0]).toMatchObject({ year: 2024, source_id: 'US-001-S10' });
+  expect(spiro.lidar[0].summary).toMatch(/preprint, not peer reviewed/i);
+  expect(spiro.lidarStatus).toMatch(/No peer-reviewed/);
+  expect(reg.sites.flatMap((s) => s.lidar)).toHaveLength(6);
+});
+
+test('the Woolaroc museum-model photos are removed, not held', () => {
+  const spiro = reg.byId.get('US-001')!;
+  expect(spiro.media.map((m) => m.media_id)).toEqual(['US-001-M01']);
+  expect(spiro.heldMedia).toEqual([]);
+  expect(spiro.rejectedMedia.map((m) => m.media_id)).toEqual(['US-001-M02', 'US-001-M03']);
+});
+
+test('supplementary Spiro sources resolve', () => {
+  const ids = reg.byId.get('US-001')!.sources.map((s) => s.source_id);
+  expect(ids).toEqual(expect.arrayContaining(['US-001-S09', 'US-001-S10']));
 });
 
 test('Spiro has the expanded timeline and its geophysics sits in related research, not LiDAR', () => {

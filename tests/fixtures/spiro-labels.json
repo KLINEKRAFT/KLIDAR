@@ -1,8 +1,9 @@
 {
-  "note": "PROVISIONAL. Positions read from the fixture's relief image by Claude, matched to published descriptions (Craig Mound is four joined mounds about 100 m long, Brown Mound about 60 m across on the east side of the plaza, Craig about 450 m east-southeast of Brown). Colin to confirm before tuning is final.",
+  "note": "PROVISIONAL. Positions read from the fixture's relief image, matched to published layout: nine mounds surround an oval plaza; Brown Mound, the largest platform mound, is on the east side of the plaza; Craig Mound (the burial mound, four joined mounds) is about 460 m southeast of the plaza (Wikipedia, Spiro Mounds). The plaza ring west of Brown Mound holds several low round rises the scan flags (fixture columns 318-420); they are not labelled because no source gives their positions. Colin to confirm.",
   "sources": [
     "https://en.wikipedia.org/wiki/Spiro_Mounds",
-    "https://www.okhistory.org/publications/enc/entry?entry=SP012"
+    "https://www.okhistory.org/publications/enc/entry?entry=SP012",
+    "https://www.researchgate.net/publication/378461308_Lidar_and_the_Mystery_of_the_Mounds"
   ],
   "labels": [
     {

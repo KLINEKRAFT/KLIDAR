@@ -13,6 +13,7 @@ const VERIFY: Record<string, string> = {
   reviewed_public_source: 'Reviewed public source',
   public_reference: 'Public reference',
   inherited_milestone_not_necessarily_earliest_record: 'Inherited milestone, not necessarily the earliest record',
+  preprint_not_peer_reviewed: 'Preprint, not peer reviewed',
 };
 
 /**
