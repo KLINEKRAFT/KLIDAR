@@ -1,4 +1,4 @@
-import type { Grid } from './grid';
+import type { Grid } from './grid.js';
 
 export interface Blob {
   id: number;

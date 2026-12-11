@@ -147,6 +147,19 @@ Each layer shows its source and year in the Layers sheet.
   - a Vercel Sandbox.
 - New tables: `hunts` and `hunt_candidates`, both owner-only RLS. The results feed the same card and notebook flow.
 - The scan module must stay shared (no forked copy) so the phone and the job score identically.
+- Built (PR for M8):
+  - Vercel function `/api/hunt-work` plus a queue in Supabase (`hunts`, `hunt_tiles`, `hunt_candidates`). It runs `src/scan/pipeline.ts` unchanged, through `src/hunt/scanTile.ts`.
+  - Tiles have a 1.8 km core and a 100 m overlap. A candidate is kept only by the tile whose core holds its centre.
+  - Two ways to run:
+    - Scan now on the Hunts page: the phone's own token, its own tiles, about 30 s per call.
+    - A daily Vercel Cron, authenticated by `CRON_SECRET`. On Hobby, cron runs once a day and a function runs at most 300 s, so the cron alone covers about 30 tiles a day.
+  - The cron path uses a worker secret checked by SECURITY DEFINER functions (`hunt_claim`, `hunt_submit`). It needs no Supabase secret or service-role key.
+  - Setup by Colin:
+    - Run `supabase/migrations/20261213_hunts.sql`.
+    - Run `select public.hunt_worker_rotate();` once and put the value in Vercel as `HUNT_WORKER_SECRET`.
+    - Add `CRON_SECRET` (any long random string) in Vercel.
+  - Not confirmed: whether Vercel Cron reaches a deployment behind Vercel Authentication. Scan now works either way.
+  - Later: county lookup instead of drawing, and a retry button for failed tiles.
 
 ## M9. Field mode (later; Ask first)
 

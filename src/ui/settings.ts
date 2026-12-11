@@ -114,9 +114,11 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
 
     const notebook = tapTarget(el('button', { className: 'accent cap', text: 'Notebook' }));
     notebook.addEventListener('click', () => store.set({ sheet: 'none', page: { name: 'notebook' } }));
+    const hunts = tapTarget(el('button', { className: 'outline cap', text: 'Hunts' }));
+    hunts.addEventListener('click', () => store.set({ sheet: 'none', page: { name: 'hunts' } }));
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Settings' })),
-      el('div', { className: 'acct-row' }, notebook),
+      el('div', { className: 'acct-row' }, notebook, hunts),
       el('div', { className: 'cap sec', text: 'Known sites' }),
       account,
       el('div', { className: 'cap sec', text: 'Color scheme' }),

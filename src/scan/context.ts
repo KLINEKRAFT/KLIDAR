@@ -1,6 +1,6 @@
-import type { Grid } from './grid';
-import type { Blob } from './blobs';
-import { Heap } from './relief';
+import type { Grid } from './grid.js';
+import type { Blob } from './blobs.js';
+import { Heap } from './relief.js';
 
 export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw';
 export interface Penalty { kind: PenaltyKind; weight: number }

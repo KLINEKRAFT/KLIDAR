@@ -1,6 +1,6 @@
-import type { Grid } from './grid';
-import { toUtm } from '../geo/utm';
-import { CHANNEL_M2 } from './context';
+import type { Grid } from './grid.js';
+import { toUtm } from '../geo/utm.js';
+import { CHANNEL_M2 } from './context.js';
 
 /** NHDPlus HR map service: layer 3 is network flowlines, 4 non-network. */
 export const NHD_FLOWLINE_URL = 'https://hydro.nationalmap.gov/arcgis/rest/services/NHDPlus_HR/MapServer';

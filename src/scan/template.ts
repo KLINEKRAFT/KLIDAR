@@ -1,5 +1,5 @@
-import type { Grid } from './grid';
-import type { Blob } from './blobs';
+import type { Grid } from './grid.js';
+import type { Blob } from './blobs.js';
 
 /**
  * Template check (after Davis, Sanger and Lipo 2019): normalised

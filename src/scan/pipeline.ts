@@ -1,10 +1,10 @@
-import { fillNoData, smooth3, type Grid } from './grid';
-import { localRelief, riseHeight } from './relief';
-import { findBlobs } from './blobs';
-import { domeMatch } from './template';
-import { flowAccumulation, penalties } from './context';
-import { burnStreams, linesToUtm } from './nhd';
-import { scoreBlob, type ScoreComponents } from './score';
+import { fillNoData, smooth3, type Grid } from './grid.js';
+import { localRelief, riseHeight } from './relief.js';
+import { findBlobs } from './blobs.js';
+import { domeMatch } from './template.js';
+import { flowAccumulation, penalties } from './context.js';
+import { burnStreams, linesToUtm } from './nhd.js';
+import { scoreBlob, type ScoreComponents } from './score.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
