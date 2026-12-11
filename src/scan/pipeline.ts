@@ -1,0 +1,91 @@
+import { fillNoData, smooth3, type Grid } from './grid';
+import { localRelief, riseHeight } from './relief';
+import { findBlobs } from './blobs';
+import { domeMatch } from './template';
+import { flowAccumulation, penalties } from './context';
+import { scoreBlob } from './score';
+
+export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
+
+/** A known site in the scan's UTM zone. */
+export interface KnownPoint { id: string; x: number; y: number; radiusM: number }
+
+export interface ScanCandidate {
+  /** UTM centre. */
+  x: number;
+  y: number;
+  /** UTM outline. */
+  outline: [number, number][];
+  score: number;
+  heightM: number;
+  diameterM: number;
+  evidence: string[];
+  alt: string;
+  recorded: boolean;
+}
+
+export interface PipelineOptions {
+  known?: KnownPoint[];
+  signal?: AbortSignal;
+  onStep?: (s: ScanStep, pct: number) => void;
+}
+
+export const RELIEF_RADII = [5, 15, 36] as const;
+/** Relief at a rise's centre that counts as "seen" at a scale. */
+export const PERSIST_M = 0.25;
+export const MIN_SCORE = 30;
+export const MAX_CANDIDATES = 20;
+/** Lowest peak height that becomes a candidate (target is 0.5 to 4 m). */
+export const MIN_RISE_M = 0.4;
+/** Share of a footprint allowed to sit on filled no-data. */
+const MAX_NODATA_SHARE = 0.1;
+
+const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'AbortError' });
+
+/** Run the whole scan on one elevation grid. */
+export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandidate[] {
+  const { signal, onStep = () => {}, known = [] } = opts;
+  const check = () => { if (signal?.aborted) throw abortError(); };
+  check();
+
+  onStep('clean', 0);
+  const nodata = new Uint8Array(input.data.length);
+  for (let i = 0; i < nodata.length; i++) if (Number.isNaN(input.data[i])) nodata[i] = 1;
+  const g = smooth3(fillNoData(input));
+  check();
+
+  onStep('relief', 20);
+  const reliefs = RELIEF_RADII.map((r) => localRelief(g, r));
+  const rise = riseHeight(g);
+  check();
+
+  onStep('shapes', 55);
+  const blobs = findBlobs(g, rise, MIN_RISE_M).filter((b) => {
+    let bad = 0, edge = false;
+    for (const i of b.cells) {
+      bad += nodata[i];
+      const y = (i / g.w) | 0, x = i - y * g.w;
+      if (x === 0 || y === 0 || x === g.w - 1 || y === g.h - 1) edge = true;
+    }
+    // Rises cut by the scan edge are unmeasurable; pan to see them whole.
+    return !edge && bad / b.cells.length <= MAX_NODATA_SHARE;
+  });
+  const flow = flowAccumulation(g);
+  check();
+
+  onStep('rank', 85);
+  const out: ScanCandidate[] = [];
+  for (const b of blobs) {
+    const col = Math.min(g.w - 1, Math.max(0, Math.floor((b.cx - g.x0) / g.cell)));
+    const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
+    const ci = row * g.w + col;
+    const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
+    const { score, evidence, alt } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow));
+    if (score < MIN_SCORE) continue;
+    const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
+    out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded });
+  }
+  out.sort((a, b) => b.score - a.score);
+  onStep('rank', 100);
+  return out.slice(0, MAX_CANDIDATES);
+}

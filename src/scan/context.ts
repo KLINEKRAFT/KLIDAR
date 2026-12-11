@@ -10,7 +10,7 @@ export const CHANNEL_M2 = 20000;
 /** Distance beyond a rise's edge searched for a channel, in metres. */
 export const CHANNEL_REACH_M = 5;
 export const MIMA_RADIUS_M = 80;
-export const MIMA_MIN_NEIGHBOURS = 5;
+export const MIMA_MIN_NEIGHBOURS = 4;
 
 /**
  * D8 flow accumulation (upslope area in m2) on the depression-filled surface.
@@ -71,7 +71,7 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array): Pe
 
   // Drainage: a channel runs through or right beside the rise (pond dams).
   let maxFlow = 0;
-  let nearMin = Infinity, nearSum = 0, nn = 0, farSum = 0, nf = 0;
+  const nearPts: number[][] = [], farPts: number[][] = [];
   const R = Math.ceil(reach + 12);
   const inBlob = new Set(b.cells);
   for (let y = Math.max(0, Math.floor(my - R)); y <= Math.min(h - 1, Math.ceil(my + R)); y++) {
@@ -81,8 +81,8 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array): Pe
       if (d <= reach && flow[i] > maxFlow) maxFlow = flow[i];
       if (inBlob.has(i)) continue;
       const out_ = d - b.diameterM / 2 / cell;
-      if (out_ >= 1 && out_ <= 10) { nearSum += g.data[i]; nn++; nearMin = Math.min(nearMin, g.data[i]); }
-      else if (out_ > 12) { farSum += g.data[i]; nf++; }
+      if (out_ >= 1 && out_ <= 10) nearPts.push([x, y, g.data[i]]);
+      else if (out_ > 12) farPts.push([x, y, g.data[i]]);
     }
   }
   if (maxFlow >= CHANNEL_M2) out.push({ kind: 'drainage', weight: 0.6 });
@@ -90,8 +90,8 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array): Pe
   // Natural mound field: many look-alike rises close by.
   const twins = all.filter((o) => o !== b
     && Math.hypot(o.cx - b.cx, o.cy - b.cy) <= MIMA_RADIUS_M
-    && Math.abs(o.diameterM - b.diameterM) <= 0.4 * b.diameterM
-    && Math.abs(o.heightM - b.heightM) <= 0.5 * b.heightM).length;
+    && Math.abs(o.diameterM - b.diameterM) <= 0.6 * b.diameterM
+    && Math.abs(o.heightM - b.heightM) <= 0.6 * b.heightM).length;
   if (twins >= MIMA_MIN_NEIGHBOURS) out.push({ kind: 'mima-field', weight: Math.min(0.6, 0.25 + 0.05 * twins) });
 
   // House or well pad: square sides and a flat top.
@@ -101,10 +101,30 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array): Pe
   if (b.elongation > 3) out.push({ kind: 'linear-ridge', weight: 0.4 });
 
   // Tree throw: a small rise with a pit on one side (not a ring ditch all round).
-  if (b.diameterM < 16 && nn && nf) {
-    const far = farSum / nf, near = nearSum / nn;
-    const pit = far - nearMin, ring = far - near;
-    if (pit > 0.3 * b.heightM && pit > 0.2 && ring < pit / 2) out.push({ kind: 'tree-throw', weight: 0.4 });
+  // Residuals against a plane fitted to the far ring, so a slope is not read as a pit.
+  if (b.diameterM < 16 && nearPts.length && farPts.length >= 10) {
+    const plane = fitPlane(farPts);
+    if (plane) {
+      let min = Infinity, sum = 0;
+      for (const [x, y, z] of nearPts) { const r = z - (plane[0] * x + plane[1] * y + plane[2]); min = Math.min(min, r); sum += r; }
+      const pit = -min, ring = -sum / nearPts.length;
+      if (pit > 0.3 * b.heightM && pit > 0.2 && ring < pit / 2) out.push({ kind: 'tree-throw', weight: 0.4 });
+    }
   }
   return out;
+}
+
+/** Least-squares plane z = a x + b y + c through [x, y, z] points. */
+function fitPlane(pts: number[][]): [number, number, number] | null {
+  let n = 0, sx = 0, sy = 0, sz = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0;
+  for (const [x, y, z] of pts) { n++; sx += x; sy += y; sz += z; sxx += x * x; syy += y * y; sxy += x * y; sxz += x * z; syz += y * z; }
+  const m = [[sxx, sxy, sx, sxz], [sxy, syy, sy, syz], [sx, sy, n, sz]];
+  for (let c = 0; c < 3; c++) {
+    let p = c;
+    for (let r = c + 1; r < 3; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+    if (Math.abs(m[p][c]) < 1e-9) return null;
+    [m[c], m[p]] = [m[p], m[c]];
+    for (let r = 0; r < 3; r++) if (r !== c) { const f = m[r][c] / m[c][c]; for (let k = c; k < 4; k++) m[r][k] -= f * m[c][k]; }
+  }
+  return [m[0][3] / m[0][0], m[1][3] / m[1][1], m[2][3] / m[2][2]];
 }

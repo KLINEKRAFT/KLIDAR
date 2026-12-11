@@ -18,9 +18,9 @@ test('smooth3 keeps flat flat and lowers a spike', () => {
   expect(at(smooth3(g), 5, 5)).toBeLessThan(5);
 });
 
-test('loadSpiro gives an 800 m clip with real relief', () => {
+test('loadSpiro gives an 1100 x 800 m clip with real relief', () => {
   const g = fillNoData(loadSpiro());
-  expect([g.w, g.h]).toEqual([800, 800]);
+  expect([g.w, g.h]).toEqual([1100, 800]);
   let lo = Infinity, hi = -Infinity, nan = 0;
   for (const v of g.data) { if (Number.isNaN(v)) nan++; else { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
   expect(nan).toBe(0);
