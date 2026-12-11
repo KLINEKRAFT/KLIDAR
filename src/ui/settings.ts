@@ -27,12 +27,15 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     // Account and known sites
     const account = el('div', { className: 'acct' });
     const email = el('input', { className: 'field', attrs: { type: 'email', placeholder: 'Email', autocomplete: 'email', 'aria-label': 'Email' } });
-    const send = tapTarget(el('button', { className: 'accent cap', text: 'Send sign-in link' }));
+    const password = el('input', { className: 'field', attrs: { type: 'password', placeholder: 'Password', autocomplete: 'current-password', 'aria-label': 'Password' } });
+    const send = tapTarget(el('button', { className: 'accent cap', text: 'Sign in' }));
     send.addEventListener('click', async () => {
       const v = email.value.trim();
-      if (!v) { showToast('Enter your email first'); return; }
-      const r = await svc.sendLink(v);
-      showToast('data' in r ? 'Check your email for the sign-in link' : 'Could not send the link. Try again.');
+      if (!v || !password.value) { showToast('Enter your email and password'); return; }
+      const r = await svc.signIn(v, password.value);
+      if (!('data' in r)) { showToast(r.error === 'offline' ? 'Cannot reach the server. Try again.' : 'Email or password is not right'); return; }
+      password.value = '';
+      await refreshSites(store, svc);
     });
     const signOut = tapTarget(el('button', { className: 'outline cap', text: 'Sign out' }));
     signOut.addEventListener('click', async () => {
@@ -66,8 +69,9 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       }
       if (!s.account) {
         account.replaceChildren(
-          el('p', { className: 'hint', text: 'Sign in to keep your private list of known sites.' }),
-          el('div', { className: 'acct-row' }, email, send));
+          el('p', { className: 'hint', text: 'Sign in to keep your private list of known sites. The 19 public sites are built in and need no sign-in.' }),
+          email, password,
+          el('div', { className: 'acct-row' }, send));
         return;
       }
       who.textContent = s.account.email;
@@ -75,7 +79,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       account.replaceChildren(
         el('div', { className: 'ctx-row' }, who, signOut),
         el('div', { className: 'ctx-row' }, count, el('span', { className: 'acct-acts' }, importBtn, accuracy)),
-        el('p', { className: 'hint', text: 'Long-press the map to add a site. Your sites are visible only to you.' }),
+        el('p', { className: 'hint', text: 'Long-press the map to add a site. Your sites are visible only to you. The 19 public sites are built in: open Sites on the map, no import needed. Import is for your own extra research.' }),
         file);
     };
 

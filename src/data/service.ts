@@ -8,7 +8,8 @@ export interface SitesService {
   configured: boolean;
   /** Signed-in email, or null. */
   session(): Promise<string | null>;
-  sendLink(email: string): Promise<Result<null>>;
+  /** Sign in inside the app (email links open in the browser, not the home-screen app). */
+  signIn(email: string, password: string): Promise<Result<null>>;
   signOut(): Promise<void>;
   list(): Promise<Result<KnownSite[]>>;
   add(sites: NewSite[]): Promise<Result<KnownSite[]>>;
@@ -24,10 +25,10 @@ export function createSitesService(client: SupabaseClient | null = getClient()):
       const { data } = await client.auth.getSession();
       return data.session?.user.email ?? null;
     },
-    async sendLink(email) {
+    async signIn(email, password) {
       if (!client) return { error: 'offline' };
       try {
-        const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin } });
+        const { error } = await client.auth.signInWithPassword({ email, password });
         return error ? { error: error.message } : { data: null };
       } catch {
         return { error: 'offline' };
