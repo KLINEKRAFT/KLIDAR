@@ -20,10 +20,13 @@ export function evaluate(labels: KnownPoint[], cands: Pick<ScanCandidate, 'x' | 
   return { caught, missed, falseHits };
 }
 
-export function testBounds(s: KnownSite): ScanView['bounds'] {
-  const dLat = TEST_BOX_M / 2 / 111000, dLng = dLat / Math.cos((s.lat * Math.PI) / 180);
-  return [s.lng - dLng, s.lat - dLat, s.lng + dLng, s.lat + dLat];
+/** The 600 m test box centred on a point. */
+export function boxAround(p: { lat: number; lng: number }): ScanView['bounds'] {
+  const dLat = TEST_BOX_M / 2 / 111000, dLng = dLat / Math.cos((p.lat * Math.PI) / 180);
+  return [p.lng - dLng, p.lat - dLat, p.lng + dLng, p.lat + dLat];
 }
+
+export const testBounds = (s: KnownSite): ScanView['bounds'] => boxAround(s);
 
 export type SiteStatus = 'caught' | 'missed' | 'relief-seen' | 'relief-missed' | 'error';
 export interface SiteResult { site: KnownSite; status: SiteStatus; falseHits: number; error?: string }

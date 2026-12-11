@@ -115,8 +115,8 @@ Each layer shows its source and year in the Layers sheet.
 
 ## M5. Scan quality (Ask first)
 
-- Use the notebook's statuses (Promising and Ruled out) and the known sites as a labelled set. Add a "Scan accuracy" report in Settings that compares engine scores against those labels. Part of this exists already in `src/ui/accuracy.ts`.
-- Tune the kernel sizes and penalty weights against that report, and bump `ENGINE_VERSION`.
+- Use the notebook's statuses (Promising and Ruled out) and the known sites as a labelled set. Add a "Scan accuracy" report in Settings that compares engine scores against those labels. Done: Settings, Scan accuracy shows how often a Promising find outscores a Ruled-out one, what each score cut-off keeps, and (after "Rescan labelled finds") the current engine's scores and which score parts and look-alike flags differ between the two.
+- Tune the kernel sizes and penalty weights against that report, and bump `ENGINE_VERSION`. Waiting on labels: needs about 10 Promising and 10 Ruled out finds before tuning means much.
 - Machine learning stays out until there are enough labelled finds. Revisit then.
 
 ## M6. 3D point clouds (screens 7 and 3D buttons). Ask first

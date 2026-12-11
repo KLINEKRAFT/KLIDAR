@@ -60,3 +60,44 @@ test('with no test sites the sheet explains how to add them', () => {
   mountAccuracy(root, store, async () => []);
   expect(root.textContent).toContain('No test sites yet');
 });
+
+const labelled = (id: string, status: 'promising' | 'ruled_out', score: number, lat = 36.1) => ({
+  id, seq: Number(id.slice(1)), lat, lng: -95.9, outline: null, score, height_m: 1, diameter_m: 20, evidence: null, alt: null,
+  status, confidence: null, notes: null, first_seen: '2026-12-01', last_seen: '2026-12-01', last_scan_missing: false,
+});
+
+test('the accuracy sheet compares saved scores of Promising and Ruled out finds', () => {
+  const finds = [labelled('f1', 'promising', 82), labelled('f2', 'promising', 64), labelled('f3', 'ruled_out', 70), labelled('f4', 'ruled_out', 30)];
+  const store = createStore({ ...initialState(), sheet: 'accuracy' as const, finds });
+  const root = document.createElement('div');
+  mountAccuracy(root, store, async () => []);
+  const text = root.textContent!;
+  expect(text).toContain('2 Promising · 2 Ruled out');
+  expect(text).toMatch(/75% of pairs/);
+  expect(text).toMatch(/your own calls, not confirmed sites/i);
+  expect(root.querySelector('.acc-cutoffs')!.textContent).toMatch(/60\+.*2 of 2.*1 of 2/);
+});
+
+test('rescanning labelled finds shows current-engine scores and which parts differ', async () => {
+  const finds = [labelled('f1', 'promising', 40), labelled('f2', 'ruled_out', 90, 36.2)];
+  const store = createStore({ ...initialState(), sheet: 'accuracy' as const, finds });
+  const root = document.createElement('div');
+  const comp = (p: number, flag?: string) => ({ persistence: p, match: 0.5, roundness: 0.5, height: 1, penalties: flag ? [{ label: flag, weight: 0.2 }] : [] });
+  const scan = vi.fn(async (v: { bounds: number[] }) => v.bounds[1] < 36.15
+    ? [{ ...c(36.1, -95.9), score: 88, components: comp(1) }]
+    : [{ ...c(36.2, -95.9), score: 20, components: comp(0.33, 'Pond dam') }]);
+  mountAccuracy(root, store, scan);
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Rescan labelled finds')!.click();
+  await vi.waitFor(() => expect(root.textContent).toMatch(/Engine 0\.3\.0.*100% of pairs/));
+  const parts = root.querySelector('.acc-parts')!.textContent!;
+  expect(parts).toMatch(/Scales seen.*100%.*33%/);
+  expect(parts).toMatch(/Pond dam.*0 of 1.*1 of 1/);
+});
+
+test('with no labels and no test sites the sheet explains both', () => {
+  const store = createStore({ ...initialState(), sheet: 'accuracy' as const });
+  const root = document.createElement('div');
+  mountAccuracy(root, store, async () => []);
+  expect(root.textContent).toMatch(/Mark finds Promising or Ruled out/);
+  expect(root.textContent).toContain('No test sites yet');
+});
