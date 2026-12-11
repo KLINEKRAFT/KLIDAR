@@ -6,6 +6,7 @@ import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
 
 function viewLabel(s: AppState): string {
   if (s.view === 'relief') return `Relief ${s.reliefScale}m`;
+  if (s.view === 'sky') return 'Sky view';
   return s.view === 'slope' ? 'Slope' : 'Hillshade';
 }
 

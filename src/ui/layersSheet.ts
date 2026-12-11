@@ -13,16 +13,23 @@ function slider(label: string, min: number, max: number, onInput: (v: number) =>
   return { node, input, readout };
 }
 
+const COMPUTE_TEXT: Record<string, string> = {
+  loading: 'Computing from 1 m lidar…',
+  ready: 'Computed view on',
+  'no-tiles': 'No 1 m lidar here',
+  offline: 'Offline: cannot read lidar',
+};
+
 export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): void {
   mountSheet(root, store, 'layers', body => {
-    const view = segment<TerrainView | 'sky'>(
+    const view = segment<TerrainView>(
       [
         { label: 'Hillshade', value: 'hillshade' },
         { label: 'Relief', value: 'relief' },
         { label: 'Slope', value: 'slope' },
-        { label: 'Sky view', value: 'sky', disabled: true },
+        { label: 'Sky view', value: 'sky' },
       ],
-      v => { if (v !== 'sky') store.set({ view: v }); },
+      v => store.set({ view: v }),
     );
     const scale = segment<ReliefScale>(
       [{ label: '5 m', value: 5 }, { label: '15 m', value: 15 }, { label: '36 m', value: 36 }],
@@ -33,6 +40,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
     const fnd = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => store.set({ showFinds: v === 'show' }));
     const pub = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => store.set({ showPublic: v === 'show' }));
     const known = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => store.set({ showKnown: v === 'show' }));
+    const status = el('p', { className: 'mono hint compute-status' });
     const ctx = (name: string, src: string) =>
       el('div', { className: 'ctx-row' }, el('div', {}, el('div', { text: name }), el('div', { className: 'mono hint', text: src })), el('span', { className: 'cap', text: 'Coming soon' }));
 
@@ -40,7 +48,8 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Layers' }), el('span', { className: 'cap', text: '3DEP · best available' })),
       el('div', { className: 'cap sec', text: 'Terrain view' }), view.node,
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Scale' }), scale.node),
-      el('p', { className: 'hint', text: 'Relief, sun angle and exaggeration take full effect when scanning arrives.' }),
+      el('p', { className: 'hint', text: 'Relief, sky view and a custom sun or exaggeration are computed on the phone from 1 m lidar for the centre 2 km of the map.' }),
+      status,
       sun.node, ve.node,
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Known sites' }), known.node),
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Public sites' }), pub.node),
@@ -51,6 +60,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
 
     return s => {
       view.set(s.view);
+      status.textContent = COMPUTE_TEXT[s.computeStatus] ?? (s.computeStatus === 'idle' ? '' : 'Could not compute this view here');
       known.set(s.showKnown ? 'show' : 'hide');
       pub.set(s.showPublic ? 'show' : 'hide');
       fnd.set(s.showFinds ? 'show' : 'hide');

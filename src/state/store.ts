@@ -5,7 +5,7 @@ import type { ScoreComponents } from '../scan/score';
 import type { Box } from '../elevation/coverage';
 import type { CoordFormat, Sensitivity } from './prefs';
 
-export type TerrainView = 'hillshade' | 'relief' | 'slope';
+export type TerrainView = 'hillshade' | 'relief' | 'slope' | 'sky';
 export type ReliefScale = 5 | 15 | 36;
 
 export interface Candidate {
@@ -38,6 +38,8 @@ export interface AppState {
   reliefScale: ReliefScale;
   sunAzimuth: number;
   exaggeration: number;
+  /** Computed terrain view over the 1 m window: 'idle', 'loading', 'ready' or an error code. */
+  computeStatus: string;
   sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
@@ -104,6 +106,7 @@ export function initialState(): AppState {
     reliefScale: 15,
     sunAzimuth: 315,
     exaggeration: 3,
+    computeStatus: 'idle',
     sheet: 'none',
     dock: { expanded: false, index: 0 },
     candidates: [],

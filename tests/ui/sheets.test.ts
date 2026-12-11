@@ -23,12 +23,10 @@ test('scale segment updates store and pressed state', () => {
   expect(pressed).toContain('36 m');
 });
 
-test('terrain view segment switches view; sky view is disabled', () => {
+test('terrain view segment switches view', () => {
   const s = open('layers');
   click(s.root, 'Slope');
   expect(s.store.get().view).toBe('slope');
-  const sky = [...s.root.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Sky view')!;
-  expect(sky.disabled).toBe(true);
 });
 
 test.each([[0, 'N'], [45, 'NE'], [180, 'S'], [315, 'NW'], [337, 'NW'], [338, 'N']])('compass point for %i is %s', (deg, p) => {
@@ -95,4 +93,11 @@ test('Layers can hide and show the public reference sites', () => {
   const row = [...s.root.querySelectorAll('.scale-row')].find((r) => r.textContent?.includes('Public sites'))!;
   [...row.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Hide')!.click();
   expect(s.store.get().showPublic).toBe(false);
+});
+
+test('Layers enables sky view and explains computed views', () => {
+  const s = open('layers');
+  click(s.root, 'Sky view');
+  expect(s.store.get().view).toBe('sky');
+  expect(s.root.textContent).toMatch(/computed on the phone/i);
 });
