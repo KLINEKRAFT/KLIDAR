@@ -74,10 +74,18 @@ test('settings shows units and version', () => {
   const s = open('settings');
   click(s.root, 'Meters');
   expect(s.store.get().units).toBe('m');
-  expect(s.root.textContent).toContain('KLIDAR v0.1');
+  expect(s.root.textContent).toContain('KLIDAR v0.2');
 });
 
 test('sheet closed renders nothing', () => {
   const s = open('none');
   expect(s.root.textContent).toBe('');
+});
+
+test('Layers can hide and show known sites', () => {
+  const s = open('layers');
+  click(s.root, 'Hide');
+  expect(s.store.get().showKnown).toBe(false);
+  click(s.root, 'Show');
+  expect(s.store.get().showKnown).toBe(true);
 });

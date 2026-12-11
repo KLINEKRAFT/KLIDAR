@@ -1,0 +1,98 @@
+import { mountSettings } from '../../src/ui/settings';
+import { mountSiteSheet } from '../../src/ui/siteSheet';
+import { mountToast } from '../../src/ui/toast';
+import { createStore, initialState, type AppState } from '../../src/state/store';
+import type { SitesService } from '../../src/data/service';
+import type { KnownSite } from '../../src/data/knownSites';
+
+const SPIRO: KnownSite = { id: 's1', name: 'Spiro Mounds', kind: 'other', lat: 35.2, lng: -94.6, precision_m: 5550, is_test: false };
+
+function fakeSvc(over: Partial<SitesService> = {}): SitesService {
+  return {
+    configured: true,
+    session: vi.fn(async () => null),
+    sendLink: vi.fn(async () => ({ data: null })),
+    signOut: vi.fn(async () => {}),
+    list: vi.fn(async () => ({ data: [SPIRO] })),
+    add: vi.fn(async (s: Omit<KnownSite, "id">[]) => ({ data: s.map((x, i) => ({ ...x, id: `n${i}` })) })),
+    update: vi.fn(async () => ({ data: [] })),
+    remove: vi.fn(async () => ({ data: null })),
+    ...over,
+  };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const btn = (root: HTMLElement, label: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)!;
+const toasts = () => { const seen: string[] = []; window.addEventListener('klidar:toast', (e) => seen.push(String((e as CustomEvent).detail))); return seen; };
+
+function open(state: Partial<AppState>, svc = fakeSvc()) {
+  const store = createStore({ ...initialState(), ...state });
+  const root = document.createElement('div');
+  mountSettings(root, store, svc);
+  mountSiteSheet(root, store, svc);
+  return { store, root, svc };
+}
+
+test('signed out: Settings offers an email sign-in link', async () => {
+  const seen = toasts();
+  const { root, svc } = open({ sheet: 'settings' });
+  const input = root.querySelector<HTMLInputElement>('input[type="email"]')!;
+  input.value = 'colin.ikline@gmail.com';
+  btn(root, 'Send sign-in link').click();
+  await flush();
+  expect(svc.sendLink).toHaveBeenCalledWith('colin.ikline@gmail.com');
+  expect(seen).toContain('Check your email for the sign-in link');
+});
+
+test('signed in: shows the account, site count and sign out', async () => {
+  const { root, store, svc } = open({ sheet: 'settings', account: { email: 'colin.ikline@gmail.com' }, knownSites: [SPIRO] });
+  expect(root.textContent).toContain('colin.ikline@gmail.com');
+  expect(root.textContent).toContain('1 known site');
+  btn(root, 'Sign out').click();
+  await flush();
+  expect(svc.signOut).toHaveBeenCalled();
+  expect(store.get().account).toBeNull();
+  expect(store.get().knownSites).toEqual([]);
+});
+
+test('importing a file adds the parsed sites and reports skipped rows', async () => {
+  const seen = toasts();
+  const { root, store, svc } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x') }));
+  const file = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const text = 'name,lat,lng\nA,35.31402,-94.5646\n,35,-94';
+  Object.defineProperty(file, 'files', { value: [new File([text], 'sites.csv')] });
+  file.dispatchEvent(new Event('change'));
+  await vi.waitFor(() => expect(svc.add).toHaveBeenCalled());
+  await vi.waitFor(() => expect(seen).toContain('Imported 1 site · 1 row skipped'));
+  expect(store.get().knownSites.map((s) => s.name)).toEqual(['Spiro Mounds']); // list() refreshed
+});
+
+test('Supabase not configured says so plainly', () => {
+  const { root } = open({ sheet: 'settings' }, fakeSvc({ configured: false }));
+  expect(root.textContent).toContain('Known sites are not set up in this build');
+});
+
+test('the site sheet saves a new site from a long-press draft', async () => {
+  const { root, store, svc } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { lat: 35.31402, lng: -94.5646 } });
+  root.querySelector<HTMLInputElement>('input[name="name"]')!.value = 'Mound by the road';
+  root.querySelector<HTMLSelectElement>('select[name="kind"]')!.value = 'house';
+  btn(root, 'Save').click();
+  await vi.waitFor(() => expect(svc.add).toHaveBeenCalled());
+  const [[sites]] = (svc.add as ReturnType<typeof vi.fn>).mock.calls;
+  expect(sites[0]).toMatchObject({ name: 'Mound by the road', kind: 'house', lat: 35.31402, lng: -94.5646, precision_m: 15, is_test: true });
+  await vi.waitFor(() => expect(store.get().sheet).toBe('none'));
+});
+
+test('the site sheet edits and deletes an existing site', async () => {
+  const { root, svc } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { ...SPIRO } });
+  expect(root.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Spiro Mounds');
+  btn(root, 'Delete').click();
+  await vi.waitFor(() => expect(svc.remove).toHaveBeenCalledWith('s1'));
+});
+
+test('the site sheet asks to sign in first when signed out', () => {
+  const { root } = open({ sheet: 'site', siteDraft: { lat: 35, lng: -94 } });
+  expect(root.textContent).toContain('Sign in from Settings to save sites');
+});
+
+void mountToast;

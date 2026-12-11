@@ -1,0 +1,11 @@
+{
+  "w": 1100,
+  "h": 800,
+  "cell": 1,
+  "x0": 356601.999999997,
+  "y0": 3909241.0003,
+  "zone": 15,
+  "minM": 127.34770202636719,
+  "source": "USGS 3DEP 1 m DEM, OK North Corridor B4 2017 (public domain)",
+  "tileUrl": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/OK_North_Corridor_B4_2017/TIFF/USGS_one_meter_x35y391_OK_North_Corridor_B4_2017.tif"
+}

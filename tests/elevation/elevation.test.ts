@@ -1,0 +1,96 @@
+import { utmZone, toUtm, fromUtm } from '../../src/geo/utm';
+import { findTiles, type TileRef } from '../../src/elevation/tiles';
+import { readWindow, windowForView, ElevationError } from '../../src/elevation/read';
+
+test('Spiro converts to UTM 15N and back', () => {
+  expect(utmZone(-94.5686)).toBe(15);
+  const [x, y] = toUtm(-94.5686, 35.3119, 15);
+  expect(Math.abs(x - 357402)).toBeLessThan(1);
+  expect(Math.abs(y - 3908761)).toBeLessThan(1);
+  const [lng, lat] = fromUtm(x, y, 15);
+  const [x2, y2] = toUtm(lng, lat, 15);
+  expect(Math.hypot(x2 - x, y2 - y)).toBeLessThan(0.01);
+});
+
+const api = (items: object[]) => async () => new Response(JSON.stringify({ items }), { status: 200 });
+
+test('findTiles returns GeoTIFFs newest first with their project', async () => {
+  const t = await findTiles([-94.6, 35.3, -94.5, 35.4], api([
+    { downloadURL: 'https://x/Projects/OLD_2015/TIFF/a.tif', publicationDate: '2016-01-01' },
+    { downloadURL: 'https://x/Projects/NEW_2022/TIFF/b.tif', publicationDate: '2023-05-01' },
+    { downloadURL: 'https://x/Projects/NEW_2022/metadata.xml', publicationDate: '2023-05-01' },
+  ]));
+  expect(t.map((r) => r.project)).toEqual(['NEW_2022', 'OLD_2015']);
+});
+
+test('findTiles with no results throws no-tiles', async () => {
+  await expect(findTiles([0, 0, 1, 1], api([]))).rejects.toMatchObject({ code: 'no-tiles' });
+});
+
+/** A fake GeoTIFF: constant value over [ox, ox+w) x (oy-h, oy], 1 m cells, UTM 15. */
+function fakeTiff(ox: number, oy: number, w: number, h: number, value: number) {
+  return {
+    getImage: async () => ({
+      getOrigin: () => [ox, oy, 0], getResolution: () => [1, -1, 0], getWidth: () => w, getHeight: () => h,
+      getGDALNoData: () => -3.4028234663852886e38,
+      getGeoKeys: () => ({ ProjectedCSTypeGeoKey: 26915 }),
+      readRasters: async ({ window: [c0, r0, c1, r1] }: { window: number[] }) => [new Float32Array((c1 - c0) * (r1 - r0)).fill(value)],
+    }),
+  };
+}
+
+test('readWindow mosaics two tiles seamlessly and the newest wins on overlap', async () => {
+  const tiles: TileRef[] = [
+    { url: 'new', project: 'N', published: '2023' },
+    { url: 'left', project: 'L', published: '2015' },
+    { url: 'right', project: 'R', published: '2015' },
+  ];
+  const files: Record<string, unknown> = {
+    new: fakeTiff(1040, 2000, 20, 100, 9), // overlaps the middle
+    left: fakeTiff(1000, 2000, 50, 100, 1),
+    right: fakeTiff(1050, 2000, 50, 100, 2),
+  };
+  const g = await readWindow(tiles, { x0: 1000, y0: 2000, w: 100, h: 50, zone: 15 }, async (u) => files[u] as never);
+  const row = Array.from(g.data.slice(0, 100));
+  expect(row.slice(0, 40).every((v) => v === 1)).toBe(true);
+  expect(row.slice(40, 60).every((v) => v === 9)).toBe(true);
+  expect(row.slice(60).every((v) => v === 2)).toBe(true);
+  expect(g.data.some((v) => Number.isNaN(v))).toBe(false);
+});
+
+test('cells no tile covers stay NaN', async () => {
+  const g = await readWindow([{ url: 'a', project: 'A', published: '1' }], { x0: 990, y0: 2000, w: 30, h: 10, zone: 15 }, async () => fakeTiff(1000, 2000, 50, 50, 3) as never);
+  expect(Number.isNaN(g.data[0])).toBe(true);
+  expect(g.data[15]).toBe(3);
+});
+
+test('windowForView clips to 2048 m around the centre', () => {
+  const w = windowForView([-94.7, 35.2, -94.4, 35.4]);
+  expect(w.zone).toBe(15);
+  expect(w.w).toBeLessThanOrEqual(2048);
+  expect(w.h).toBeLessThanOrEqual(2048);
+  const small = windowForView([-94.572, 35.309, -94.565, 35.315]);
+  expect(small.w).toBeLessThan(700);
+  expect(small.w).toBeGreaterThan(600);
+});
+
+test('ElevationError carries a code', () => {
+  expect(new ElevationError('offline', 'x').code).toBe('offline');
+});
+
+test('windowBounds turns a UTM window back into its lng/lat box', async () => {
+  const { windowBounds } = await import('../../src/elevation/read');
+  const win = windowForView([-94.7, 35.2, -94.4, 35.4]);
+  const [w, s, e, n] = windowBounds(win);
+  expect(e - w).toBeLessThan(0.03); // about 2 km, not the whole view
+  expect(n - s).toBeLessThan(0.02);
+  expect((w + e) / 2).toBeCloseTo(-94.55, 1);
+});
+
+test('a window that is almost all no-data is reported as no lidar', async () => {
+  const { assertCoverage } = await import('../../src/elevation/read');
+  const g = { w: 10, h: 10, cell: 1, x0: 0, y0: 0, zone: 15, data: new Float32Array(100).fill(NaN) };
+  expect(() => assertCoverage(g)).toThrow(expect.objectContaining({ code: 'no-tiles' }));
+  g.data.fill(1, 0, 50);
+  expect(() => assertCoverage(g)).not.toThrow();
+});

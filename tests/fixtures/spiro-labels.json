@@ -1,0 +1,59 @@
+{
+  "note": "PROVISIONAL. Positions read from the fixture's relief image by Claude, matched to published descriptions (Craig Mound is four joined mounds about 100 m long, Brown Mound about 60 m across on the east side of the plaza, Craig about 450 m east-southeast of Brown). Colin to confirm before tuning is final.",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Spiro_Mounds",
+    "https://www.okhistory.org/publications/enc/entry?entry=SP012"
+  ],
+  "labels": [
+    {
+      "id": "craig",
+      "name": "Craig Mound (burial)",
+      "kind": "burial",
+      "x": 357567.5,
+      "y": 3908940.5,
+      "radiusM": 60,
+      "col": 965,
+      "row": 300
+    },
+    {
+      "id": "brown",
+      "name": "Brown Mound (platform)",
+      "kind": "platform",
+      "x": 357132.5,
+      "y": 3909075.5,
+      "radiusM": 35,
+      "col": 530,
+      "row": 165
+    },
+    {
+      "id": "small-a",
+      "name": "Small round rise south of Craig",
+      "kind": "house",
+      "x": 357568.5,
+      "y": 3908803.5,
+      "radiusM": 10,
+      "col": 966,
+      "row": 437
+    },
+    {
+      "id": "small-b",
+      "name": "Small round rise south of Craig",
+      "kind": "house",
+      "x": 357586.5,
+      "y": 3908760.5,
+      "radiusM": 10,
+      "col": 984,
+      "row": 480
+    },
+    {
+      "id": "west-a",
+      "name": "Round rise northwest of Brown Mound",
+      "kind": "house",
+      "x": 356834.5,
+      "y": 3909135.5,
+      "radiusM": 12,
+      "col": 232,
+      "row": 105
+    }
+  ]
+}

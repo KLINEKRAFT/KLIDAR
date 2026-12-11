@@ -1,10 +1,10 @@
 import { mountDock } from '../../src/ui/dock';
 import { mountToast } from '../../src/ui/toast';
-import { SAMPLE_CANDIDATES } from '../../src/data/sampleCandidates';
+import { CANDS } from './fakeCandidates';
 import { layoutBoxes, type Box } from '../../src/ui/layout';
 import { createStore, initialState } from '../../src/state/store';
 
-const setup = (candidates = SAMPLE_CANDIDATES) => {
+const setup = (candidates = CANDS) => {
   const store = createStore({ ...initialState(), candidates });
   const root = document.createElement('div');
   mountDock(root, store);
@@ -46,13 +46,22 @@ test('collapse button returns to the bar', () => {
   expect(store.get().dock.expanded).toBe(false);
 });
 
-test('cards show measurements, alternative and sample tag', () => {
+test('cards show measurements, evidence and the look-alike', () => {
   const { store, root } = setup();
   store.set({ dock: { expanded: true, index: 0 } });
-  const card = root.querySelector('.cand')!;
-  expect(card.textContent).toContain('28×24 m · rise 1.6 m · round');
-  expect(card.textContent).toContain('Could also be');
-  expect(card.textContent).toContain('Sample data');
+  const cards = root.querySelectorAll('.cand');
+  expect(cards[0].textContent).toContain('26 m across · rise 1.6 m');
+  expect(cards[0].textContent).toContain('No common look-alike found');
+  expect(cards[1].textContent).toContain('Could also be: Terrace or berm');
+  expect(cards[0].textContent).toContain('Rises 1.6 m');
+});
+
+test('a candidate on a known site is tagged Already recorded', () => {
+  const { store, root } = setup();
+  store.set({ dock: { expanded: true, index: 0 } });
+  const cards = root.querySelectorAll('.cand');
+  expect(cards[2].textContent).toContain('Already recorded');
+  expect(cards[0].textContent).not.toContain('Already recorded');
 });
 
 test('empty candidates hides the dock but keeps the scan button', () => {
