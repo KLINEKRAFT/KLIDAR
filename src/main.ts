@@ -39,6 +39,8 @@ import { mountLawsSheet } from './ui/lawsSheet';
 import { mountNoCoverage } from './ui/noCoverage';
 import { mountCoverageLayer } from './map/coverageLayer';
 import { mountCandidateSheet } from './ui/candidateSheet';
+import { mountComputedLayer } from './map/computedLayer';
+import { requestRender } from './scan/client';
 
 const prefs = loadPrefs();
 const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity });
@@ -91,6 +93,7 @@ mountNotebookPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);
+mountComputedLayer(map, store, (b, p) => requestRender(b, p));
 mountLawsSheet(sheetRoot, store);
 const noCovRoot = document.createElement('div');
 ui.append(noCovRoot);

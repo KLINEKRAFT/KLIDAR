@@ -28,6 +28,8 @@ test('active view chip follows view and relief scale', () => {
   expect(root.querySelector('.chip.accent')!.textContent).toBe('Relief 36m');
   store.set({ view: 'slope' });
   expect(root.querySelector('.chip.accent')!.textContent).toBe('Slope');
+  store.set({ view: 'sky' });
+  expect(root.querySelector('.chip.accent')!.textContent).toBe('Sky view');
 });
 
 test('context chips are marked coming soon', () => {
