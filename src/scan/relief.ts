@@ -41,7 +41,7 @@ export function localRelief(g: Grid, radiusM: number): Float32Array {
 }
 
 /** Minimal binary min-heap of (priority, index). */
-class Heap {
+export class Heap {
   private p: number[] = [];
   private v: number[] = [];
   get size() { return this.v.length; }

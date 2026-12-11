@@ -42,12 +42,19 @@ export function pad(g: Grid, cx: number, cy: number, wM: number, hM: number, hei
   return g;
 }
 
-/** A valley running north-south with an earthen dam across it at row cy. */
+/**
+ * A valley draining north (row 0) across the whole grid, its floor along
+ * column cx, with an earthen dam across the floor at row cy.
+ */
 export function damAcrossValley(g: Grid, cx: number, cy: number): Grid {
-  each(g, (dx, dy, i) => {
-    g.data[i] += Math.min(3, Math.abs(dx) * 0.08) + (cy - (dy + cy)) * -0.01; // valley sides, slopes south
-    if (Math.abs(dy) < 6 && Math.abs(dx) < 30) g.data[i] += 2 * Math.cos((Math.PI * dy) / 12);
-  }, cx, cy);
+  each(g, (dx, dy, i) => { g.data[i] += Math.abs(dx) * 0.02 + (dy + cy) * 0.01; }, cx, cy);
+  return ridge(g, cx, cy, 40, 10, 1.5);
+}
+
+/** A plane tilted to drain north. */
+export function tilted(w = 300, h = 300): Grid {
+  const g = flat(w, h);
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) g.data[r * w + c] += r * 0.01;
   return g;
 }
 
