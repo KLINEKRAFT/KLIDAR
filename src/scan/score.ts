@@ -1,8 +1,8 @@
-import type { Blob } from './blobs';
-import type { Penalty, PenaltyKind } from './context';
+import type { Blob } from './blobs.js';
+import type { Penalty, PenaltyKind } from './context.js';
 
-export { domeMatch } from './template';
-export { flowAccumulation, penalties } from './context';
+export { domeMatch } from './template.js';
+export { flowAccumulation, penalties } from './context.js';
 
 /** Weights of the positive evidence; they sum to 1. */
 export const W_PERSIST = 0.3;

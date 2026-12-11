@@ -338,3 +338,22 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .pc-toggle[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 .pc-slice[hidden], .pc-legend[hidden] { display: none; }
 .pc-info { margin: 8px 0 4px; }
+
+/* Hunts */
+.hunt-list { display: grid; gap: 8px; margin: 8px 0 16px; }
+.hunt-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-align: left; color: var(--text); min-height: 64px; cursor: pointer; }
+.hunt-mid { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.hunt-name { font: 600 17px var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hunt-bar { height: 3px; background: var(--line); margin: 6px 0 4px; }
+.hunt-bar > i { display: block; height: 100%; background: var(--accent); }
+.hunt-acts { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.hunt-acts > button { flex: 1; }
+.queue-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-align: left; color: var(--text); min-height: 64px; cursor: pointer; }
+.queue-row .find-mid { flex: 1; min-width: 0; }
+.unseen { width: 7px; height: 7px; background: var(--accent); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); flex: none; }
+.draw-panel { position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 18px); padding: 12px 14px; z-index: 4; }
+.draw-panel .hint { margin: 6px 0; }
+.draw-stats.warn { color: var(--warn, #F2B8A0); }
+.hunt-drawing .scan-btn, .hunt-drawing .dock { visibility: hidden; }
+.hunt-head { justify-content: space-between; align-items: center; }
+.hunt-head > button { padding: 0 16px; }

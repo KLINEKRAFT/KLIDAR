@@ -44,6 +44,8 @@ import { mountComputedLayer } from './map/computedLayer';
 import { mountContextLayers } from './map/contextLayers';
 import { mountTerritoryLayer } from './map/territoryLayer';
 import { requestRender } from './scan/client';
+import { mountHuntsPage } from './hunt/huntsPage';
+import { mountHuntDraw } from './hunt/drawArea';
 
 const prefs = loadPrefs();
 const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity });
@@ -94,6 +96,7 @@ window.addEventListener('klidar:flyto', (e) => {
 });
 mountNotebookPage(pagesRoot, store);
 mountPointsPage(pagesRoot, store);
+mountHuntsPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);
@@ -113,6 +116,9 @@ window.addEventListener('klidar:reload-tiles', () => {
   }
 });
 mountFindsLayer(map, store, maplibregl.Marker);
+const drawRoot = document.createElement('div');
+ui.append(drawRoot);
+mountHuntDraw(drawRoot, map, store);
 window.addEventListener('klidar:snapshot', (e) => { void snapshotFind(map, store, defaultFinds(), (e as CustomEvent<string>).detail); });
 mountRouter(store);
 const sites = defaultService();

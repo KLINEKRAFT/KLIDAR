@@ -1,4 +1,4 @@
-import { fromUtm, toUtm, utmZone } from '../geo/utm';
+import { fromUtm, toUtm, utmZone } from '../geo/utm.js';
 
 /** UTM window: upper-left corner, size in 1 m cells. */
 export interface UtmWindow { x0: number; y0: number; w: number; h: number; zone: number }

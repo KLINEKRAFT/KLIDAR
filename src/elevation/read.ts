@@ -1,13 +1,13 @@
 import { fromUrl } from 'geotiff';
-import type { Grid } from '../scan/grid';
-import { type UtmWindow } from './window';
-export { windowForView, windowBounds, MAX_SIDE_M, type UtmWindow } from './window';
-import type { TileRef } from './tiles';
-import { ElevationError } from './errors';
+import type { Grid } from '../scan/grid.js';
+import { type UtmWindow } from './window.js';
+export { windowForView, windowBounds, MAX_SIDE_M, type UtmWindow } from './window.js';
+import type { TileRef } from './tiles.js';
+import { ElevationError } from './errors.js';
 import proj4 from 'proj4';
-import { CANADA_EPSG, CANADA_LCC } from '../geo/canada';
+import { CANADA_EPSG, CANADA_LCC } from '../geo/canada.js';
 
-export { ElevationError } from './errors';
+export { ElevationError } from './errors.js';
 
 /** Minimal slice of the geotiff.js API we use, so tests can pass a fake. */
 interface TiffLike {

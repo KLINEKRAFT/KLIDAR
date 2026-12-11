@@ -1,6 +1,7 @@
 import type { Candidate } from '../state/store';
-import { fromUtm } from '../geo/utm';
+import { toCandidates } from './candidates';
 import type { ScanCandidate, ScanStep } from './pipeline';
+export { toCandidates } from './candidates';
 import type { Detail } from './detail';
 import type { ViewParams } from './terrainViews';
 
@@ -33,29 +34,6 @@ export type WorkerOut =
   | { type: 'render'; reqId: number; data?: RenderedView; error?: string }
   | { type: 'done'; candidates: ScanCandidate[]; zone: number; sources?: string[] }
   | { type: 'error'; code: string; message: string };
-
-const r1 = (n: number) => Math.round(n * 10) / 10;
-
-/** Number scan results C-01, C-02... and convert UTM to lng/lat. */
-export function toCandidates(sc: ScanCandidate[], zone: number): Candidate[] {
-  return sc.map((c, i) => {
-    const [lng, lat] = fromUtm(c.x, c.y, zone);
-    return {
-      id: `C-${String(i + 1).padStart(2, '0')}`,
-      score: c.score,
-      title: 'Possible mound',
-      diameterM: Math.round(c.diameterM),
-      riseM: r1(c.heightM),
-      alt: c.alt,
-      lng,
-      lat,
-      outline: c.outline.map(([x, y]) => fromUtm(x, y, zone)),
-      evidence: c.evidence,
-      recorded: c.recorded,
-      components: c.components,
-    };
-  });
-}
 
 const makeWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 

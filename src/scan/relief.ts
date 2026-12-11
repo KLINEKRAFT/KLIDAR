@@ -1,4 +1,4 @@
-import type { Grid } from './grid';
+import type { Grid } from './grid.js';
 
 /**
  * Box mean of side 2r+1 cells around each cell (radius in metres), using an

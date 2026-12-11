@@ -79,6 +79,12 @@ export interface AppState {
   aerialYear: number | null;
   /** Native Land territories at the map centre, looked up only while on and never stored. */
   territories: TerritoryState;
+  /** Outline being drawn for a new hunt ([lng, lat] taps), or null when not drawing. */
+  huntDraw: { points: [number, number][] } | null;
+  /** The hunt open on the hunts page. */
+  huntId: string | null;
+  /** Outline of the hunt whose queue is being reviewed on the map. */
+  huntArea: [number, number][] | null;
 }
 
 export interface TerritoryState {
@@ -90,7 +96,7 @@ export interface TerritoryState {
 export type ContextLayer = 'water' | 'topo' | 'aerial' | 'soils';
 
 export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' }
-  | { name: 'points'; lat: number; lng: number; label: string };
+  | { name: 'points'; lat: number; lng: number; label: string } | { name: 'hunts' };
 
 export type SiteDraft = Partial<KnownSite> & { lat: number; lng: number };
 
@@ -149,5 +155,8 @@ export function initialState(): AppState {
     lastSources: null,
     noCoverage: null,
     coverageBoxes: [],
+    huntDraw: null,
+    huntId: null,
+    huntArea: null,
   };
 }

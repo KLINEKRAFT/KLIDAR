@@ -1,0 +1,43 @@
+import { scanTile, NHD_TIMEOUT_MS } from '../../src/hunt/scanTile';
+import { huntTiles } from '../../src/hunt/tiles';
+import { ElevationError } from '../../src/elevation/errors';
+import type { UtmWindow } from '../../src/elevation/window';
+import type { Grid } from '../../src/scan/grid';
+import { dome } from '../scan/synth';
+
+// A tile on the zone 15 central meridian, so UTM and lng/lat line up.
+const tile = huntTiles([[-93.01, 36], [-92.99, 36], [-92.99, 36.02], [-93.01, 36.02]])[0];
+
+/** A 300 m patch at the window's north-west corner: the west 100 m is overlap, east of it is core. */
+const patch = (win: UtmWindow): Grid => {
+  const g: Grid = { w: 300, h: 300, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data: new Float32Array(300 * 300).fill(200) };
+  dome(g, 40, 200, 12, 1.5); // in the overlap: another tile answers for it
+  dome(g, 230, 200, 12, 1.5); // in the core
+  return g;
+};
+
+test('scanTile runs the shared scan and keeps only candidates centred in the core', async () => {
+  const readWindow = vi.fn(async (_t: unknown, win: UtmWindow) => patch(win));
+  const out = await scanTile(tile, 30, { findTiles: async () => [{ url: 'u', project: 'P', published: '' }], readWindow, flowlines: async () => [] });
+  expect('candidates' in out).toBe(true);
+  if (!('candidates' in out)) return;
+  expect(out.candidates).toHaveLength(1);
+  const c = out.candidates[0];
+  expect(c.lng).toBeGreaterThanOrEqual(tile.core[0]);
+  expect(c.lng).toBeLessThan(tile.core[2]);
+  expect(c.score).toBeGreaterThanOrEqual(30);
+  expect(c.outline.length).toBeGreaterThan(3);
+  expect(c.components).toBeTruthy();
+  expect(out.sources).toEqual(['P']);
+});
+
+test('no lidar is a finished tile with no candidates, other failures are errors', async () => {
+  const none = await scanTile(tile, 30, { findTiles: async () => { throw new ElevationError('no-tiles', 'x'); }, readWindow: vi.fn(), flowlines: async () => [] });
+  expect(none).toEqual({ error: 'no-tiles' });
+  const bad = await scanTile(tile, 30, { findTiles: async () => [], readWindow: async () => { throw new Error('boom'); }, flowlines: async () => [] });
+  expect(bad).toEqual({ error: 'read-failed' });
+});
+
+test('the stream lookup is time-limited so one slow service cannot stall a hunt', () => {
+  expect(NHD_TIMEOUT_MS).toBeLessThanOrEqual(15000);
+});

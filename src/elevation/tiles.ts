@@ -1,5 +1,5 @@
-import { ElevationError } from './errors';
-import { CANADA_MIN_LAT } from '../geo/canada';
+import { ElevationError } from './errors.js';
+import { CANADA_MIN_LAT } from '../geo/canada.js';
 
 export interface TileRef { url: string; project: string; published: string }
 
