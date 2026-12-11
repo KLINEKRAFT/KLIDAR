@@ -300,6 +300,7 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 /* Search: recent spots */
 .recent { position: fixed; top: calc(var(--safe-top) + 58px); left: 12px; right: 64px; padding: 8px 12px; display: flex; flex-direction: column; z-index: 5; }
 .recent[hidden] { display: none; }
+.recent.panel { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
 .recent button { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; border-top: 1px solid var(--line); }
 .recent .cap { padding-bottom: 6px; }
 

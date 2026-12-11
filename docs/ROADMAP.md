@@ -176,6 +176,12 @@ Built (v0.7.0):
 - **Direction to a find.** The find sheet shows the straight-line distance, compass point and bearing, with an arrow that turns with the phone's compass. It says plainly that it is not a route.
 - **Phone photos.** Add photo on the find sheet opens the camera or library. The photo is scaled to 2,048 px and re-encoded as JPEG, which drops EXIF (including the camera's GPS tag), then stored in the private `find-snapshots` bucket like a snapshot, with view `photo`. No migration was needed.
 
+## Place search (added after M9)
+
+- The search bar also takes towns, cities, counties and ZIP codes ("Spiro, OK", "Le Flore County", "74953").
+- Counties, incorporated places, Census-designated places and ZIP areas come from the Census Bureau's TIGERweb, so a county or ZIP fits its whole outline. OpenStreetMap's Nominatim fills in Canada, small communities and landmarks. Neither needs a key.
+- Only the typed place name is sent, and only when Enter is pressed. Coordinates and sections are still handled on the phone.
+
 ## M10. OAS report (later; Ask first)
 
 - A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).

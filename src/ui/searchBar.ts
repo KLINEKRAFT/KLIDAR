@@ -3,37 +3,53 @@ import { parseCoordinates, type LatLng } from '../geo/coords';
 import { findPlss, parsePlss, type Plss } from '../geo/plss';
 import type { Result } from '../data/knownSites';
 import { formatCoord } from '../geo/format';
+import { searchPlaces, type Bounds, type Place } from '../geo/places';
 import { addRecent, loadRecent } from './recent';
 import { el } from './dom';
 import { icon } from './icons';
 import { frame } from './aug';
 
 export type { LatLng };
+/** Where to go: a point, plus the area to fit for a county, town or ZIP. */
+export type Target = LatLng & { bounds?: Bounds };
 
 export interface SearchDeps {
+  places?: (text: string) => Promise<Result<Place[]>>;
   plss?: (p: Plss) => Promise<Result<{ lat: number; lng: number; label: string }>>;
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
 }
 
-const HINT = 'Enter coordinates like 36.07, -95.08 or a section like S12 T19N R12E';
 
-/** Screen 2: coordinates, Oklahoma section-township-range, and recent spots. */
-export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: (p: LatLng) => void, deps: SearchDeps = {}): void {
+
+/** Screen 2: places, ZIP codes, coordinates, Oklahoma section-township-range, and recent spots. */
+export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: (p: Target) => void, deps: SearchDeps = {}): void {
   const plss = deps.plss ?? ((p: Plss) => findPlss(p));
+  const places = deps.places ?? ((t: string) => searchPlaces(t));
   const storage = deps.storage;
   const input = el('input', {
-    attrs: { type: 'search', placeholder: 'Coordinates or section', 'aria-label': 'Search coordinates or section-township-range', inputmode: 'text', autocomplete: 'off', enterkeyhint: 'go' },
+    attrs: { type: 'search', placeholder: 'Place, ZIP, coordinates or section', 'aria-label': 'Search a place, ZIP code, coordinates or section-township-range', inputmode: 'text', autocomplete: 'off', enterkeyhint: 'go' },
   });
   const hint = el('div', { className: 'hint search-hint', attrs: { 'aria-live': 'polite' } });
   const recent = el('div', { className: 'recent panel', attrs: { role: 'list', 'aria-label': 'Recent spots' } });
   recent.hidden = true;
 
-  const go = (p: LatLng, label: string) => {
+  const go = (p: Target, label: string) => {
     hint.textContent = '';
     recent.hidden = true;
     input.blur();
     addRecent({ label, lat: p.lat, lng: p.lng }, storage);
-    onGo({ lat: p.lat, lng: p.lng });
+    onGo(p.bounds ? { lat: p.lat, lng: p.lng, bounds: p.bounds } : { lat: p.lat, lng: p.lng });
+  };
+
+  // Several place matches: list them in the same panel as recent spots.
+  const showPlaces = (list: Place[]) => {
+    recent.replaceChildren(el('div', { className: 'cap', text: 'Places' }), ...list.map((p) => {
+      const b = el('button', { attrs: { role: 'listitem' } }, el('span', { text: p.label }), el('span', { className: 'mono hint', text: p.kind }));
+      b.style.minHeight = '44px';
+      b.addEventListener('mousedown', (e) => { e.preventDefault(); go(p, p.label); });
+      return b;
+    }));
+    recent.hidden = false;
   };
 
   const showRecent = () => {
@@ -55,11 +71,22 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
     const p = parseCoordinates(text);
     if (p) { go(p, formatCoord(p.lat, p.lng, 'dec', 4)); return; }
     const t = parsePlss(text);
-    if (!t) { hint.textContent = HINT; return; }
-    hint.textContent = 'Looking up the section…';
-    const r = await plss(t);
-    if ('data' in r) go(r.data, r.data.label);
-    else hint.textContent = r.error === 'not-found' ? 'No section found with that number in Oklahoma' : "Can't reach the land survey service. Try again.";
+    if (t) {
+      hint.textContent = 'Looking up the section…';
+      const r = await plss(t);
+      if ('data' in r) go(r.data, r.data.label);
+      else hint.textContent = r.error === 'not-found' ? 'No section found with that number in Oklahoma' : "Can't reach the land survey service. Try again.";
+      return;
+    }
+    if (!text) return;
+    hint.textContent = 'Looking up the place…';
+    const r = await places(text);
+    if (input.value.trim() !== text) return; // the query changed while waiting
+    if (!('data' in r)) { hint.textContent = "Can't reach place search. Coordinates and sections still work."; return; }
+    if (!r.data.length) { hint.textContent = 'No place found. Try a town, county or ZIP, or add the state.'; return; }
+    if (r.data.length === 1) { go(r.data[0], r.data[0].label); return; }
+    hint.textContent = '';
+    showPlaces(r.data);
   });
   input.addEventListener('input', () => { hint.textContent = ''; showRecent(); });
   input.addEventListener('focus', showRecent);

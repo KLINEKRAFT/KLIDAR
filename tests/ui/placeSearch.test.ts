@@ -1,0 +1,58 @@
+import { mountSearchBar } from '../../src/ui/searchBar';
+import { loadRecent } from '../../src/ui/recent';
+import { createStore, initialState } from '../../src/state/store';
+import type { Place } from '../../src/geo/places';
+
+const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
+const P = (p: Partial<Place>): Place => ({ label: 'Spiro, OK', kind: 'Town', lat: 35.24, lng: -94.62, bounds: [-94.66, 35.23, -94.59, 35.25], ...p });
+
+function setup(places: Place[] | { error: string }) {
+  const root = document.createElement('div');
+  const go: unknown[] = [];
+  const s = mem();
+  const search = vi.fn(async () => (Array.isArray(places) ? { data: places } : places));
+  mountSearchBar(root, createStore(initialState()), (p) => go.push(p), { places: search as never, storage: s });
+  const input = root.querySelector('input')!;
+  const enter = (v: string) => { input.value = v; input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); };
+  return { root, go, s, search, enter, input };
+}
+
+test('the search bar says it takes places now', () => {
+  const { input } = setup([]);
+  expect(input.placeholder).toBe('Place, ZIP, coordinates or section');
+});
+
+test('a single match goes straight there, fitting its area, and is remembered', async () => {
+  const { enter, go, s, search } = setup([P({})]);
+  enter('Spiro, OK');
+  await vi.waitFor(() => expect(go).toHaveLength(1));
+  expect(search).toHaveBeenCalledWith('Spiro, OK');
+  expect(go[0]).toEqual({ lat: 35.24, lng: -94.62, bounds: [-94.66, 35.23, -94.59, 35.25] });
+  expect(loadRecent(s)[0]).toMatchObject({ label: 'Spiro, OK' });
+});
+
+test('several matches are listed to pick from', async () => {
+  const { enter, go, root } = setup([P({}), P({ label: 'Spiro, AR', lat: 36, lng: -93 }), P({ label: 'Spiro Mounds Archaeological Center', kind: 'Landmark' })]);
+  enter('Spiro');
+  await vi.waitFor(() => expect(root.querySelectorAll('.recent button')).toHaveLength(3));
+  expect(root.textContent).toContain('Places');
+  const ar = [...root.querySelectorAll<HTMLButtonElement>('.recent button')].find((b) => b.textContent?.includes('Spiro, AR'))!;
+  ar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  expect(go[0]).toMatchObject({ lat: 36, lng: -93 });
+});
+
+test('no match and no connection each say so', async () => {
+  const a = setup([]);
+  a.enter('Qwxyz');
+  await vi.waitFor(() => expect(a.root.textContent).toContain('No place found'));
+  const b = setup({ error: 'offline' });
+  b.enter('Spiro');
+  await vi.waitFor(() => expect(b.root.textContent).toContain("Can't reach place search"));
+});
+
+test('coordinates are never sent to the place search', () => {
+  const { enter, search, go } = setup([P({})]);
+  enter('35.31, -94.57');
+  expect(search).not.toHaveBeenCalled();
+  expect(go).toEqual([{ lat: 35.31, lng: -94.57 }]);
+});
