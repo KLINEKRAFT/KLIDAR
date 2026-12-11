@@ -1,0 +1,162 @@
+// Screen 7: the 3D point-cloud view around a candidate or the map centre.
+import type { AppState, Store } from '../state/store';
+import { el, tapTarget } from '../ui/dom';
+import { icon } from '../ui/icons';
+import { frame } from '../ui/aug';
+import { segment } from '../ui/sheet';
+import { colorize, DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, classGroup, type ColorMode, type Palette } from './colors';
+import { loadPoints } from './client';
+import { BOX_M } from './read';
+import type { PointResult, PointSet } from './types';
+
+export interface Slice { on: boolean; at: number; width: number }
+export interface SceneApi {
+  setPoints(p: PointSet): void;
+  setColors(c: Float32Array): void;
+  setExaggeration(v: number): void;
+  setSlice(s: Slice): void;
+  setExploded(on: boolean): void;
+  dispose(): void;
+}
+export interface PointsDeps {
+  load: (lat: number, lng: number, onProgress: (done: number, total: number) => void) => Promise<PointResult>;
+  createScene: (host: HTMLElement) => Promise<SceneApi>;
+}
+
+const PALETTE_KEY = 'klidar.pointPalette';
+const DEFAULT_EXAG = 2;
+const ERRORS: Record<string, string> = {
+  'no-data': 'No 3DEP point cloud covers this spot yet.',
+  offline: 'Offline. The point cloud needs a connection.',
+  unavailable: 'Could not read the point cloud here. Try again later.',
+};
+
+function savedPalette(): Palette {
+  try { return { ...DEFAULT_PALETTE, ...JSON.parse(localStorage.getItem(PALETTE_KEY) ?? '{}') }; } catch { return { ...DEFAULT_PALETTE }; }
+}
+
+function slider(label: string, min: number, max: number, value: number, onInput: (v: number) => void, fmt: (v: number) => string) {
+  const input = el('input', { attrs: { type: 'range', min: String(min), max: String(max), step: '1', value: String(value), 'aria-label': label } });
+  const readout = el('span', { className: 'mono readout', text: fmt(value) });
+  input.addEventListener('input', () => { const v = Math.round(Number(input.value)); readout.textContent = fmt(v); onInput(v); });
+  return el('div', { className: 'row-ctl' }, el('div', { className: 'row-head' }, el('span', { className: 'cap', text: label }), readout), input);
+}
+
+const defaultDeps: PointsDeps = {
+  load: loadPoints,
+  createScene: async (host) => (await import('./scene')).createScene(host),
+};
+
+/** The 3D page, shown while `page.name` is 'points'. */
+export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps: PointsDeps = defaultDeps): void {
+  let openKey = '';
+  let teardown: () => void = () => {};
+
+  const render = (s: AppState) => {
+    const key = s.page.name === 'points' ? `${s.page.lat},${s.page.lng}` : '';
+    if (key === openKey) return;
+    openKey = key;
+    teardown();
+    teardown = () => {};
+    root.replaceChildren();
+    if (s.page.name === 'points') teardown = open(s.page.lat, s.page.lng, s.page.label);
+  };
+
+  const open = (lat: number, lng: number, label: string): (() => void) => {
+    let closed = false;
+    let scene: SceneApi | null = null;
+    let points: PointSet | null = null;
+    let mode: ColorMode = 'height';
+    let palette = savedPalette();
+    let exag = DEFAULT_EXAG;
+    const slice: Slice = { on: false, at: 0, width: 6 };
+    let exploded = false;
+
+    const back = tapTarget(frame(el('button', { className: 'panel btn', attrs: { 'aria-label': 'Back to map' } }, icon('chevronLeft'))));
+    back.addEventListener('click', () => store.set({ page: { name: 'map' } }));
+    const canvasHost = el('div', { className: 'pc-canvas' });
+    const status = el('div', { className: 'pc-status mono', text: 'Finding the point cloud…' });
+    const info = el('p', { className: 'mono hint pc-info' });
+
+    const recolor = () => { if (scene && points) scene.setColors(colorize(points, mode, palette)); };
+    const pickers = el('div', { className: 'pc-pickers' });
+    const picker = (k: keyof Palette, text: string) => {
+      const input = el('input', { attrs: { type: 'color', value: palette[k], 'aria-label': `${text} colour` } });
+      input.addEventListener('input', () => {
+        palette = { ...palette, [k]: input.value };
+        localStorage.setItem(PALETTE_KEY, JSON.stringify(palette));
+        recolor();
+      });
+      return el('label', { className: 'pc-pick' }, input, el('span', { className: 'cap', text }));
+    };
+    const paintPickers = () => {
+      if (mode === 'class') {
+        const present = new Set(points ? Array.from(points.cls, classGroup) : LAYER_ORDER);
+        pickers.replaceChildren(...LAYER_ORDER.filter(g => present.has(g)).map(g => picker(g, GROUP_LABEL[g])));
+      } else {
+        pickers.replaceChildren(picker('low', 'Low'), picker('high', 'High'));
+      }
+    };
+
+    const modeSeg = segment<ColorMode>([{ label: 'Height', value: 'height' }, { label: 'Class', value: 'class' }, { label: 'Intensity', value: 'intensity' }], (v) => {
+      mode = v; modeSeg.set(v); paintPickers(); recolor();
+    });
+    modeSeg.set(mode);
+    paintPickers();
+
+    const toggle = (text: string, onTap: (on: boolean) => void) => {
+      const b = tapTarget(el('button', { className: 'outline cap pc-toggle', text, attrs: { 'aria-pressed': 'false' } }));
+      b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); onTap(on); });
+      return b;
+    };
+    const sliceCtl = el('div', { className: 'pc-slice', attrs: { hidden: '' } },
+      slider('Slice position', -BOX_M / 2, BOX_M / 2, 0, (v) => { slice.at = v; scene?.setSlice(slice); }, (v) => `${v > 0 ? `${v} m N` : v < 0 ? `${-v} m S` : 'centre'}`),
+      slider('Slice width', 2, 30, slice.width, (v) => { slice.width = v; scene?.setSlice(slice); }, (v) => `${v} m`));
+    const sliceBtn = toggle('Slice', (on) => { slice.on = on; sliceCtl.toggleAttribute('hidden', !on); scene?.setSlice({ ...slice }); });
+    const explodeBtn = toggle('Exploded', (on) => { exploded = on; scene?.setExploded(on); legend.toggleAttribute('hidden', !on); });
+    const legend = el('p', { className: 'mono hint pc-legend', attrs: { hidden: '' } });
+
+    const controls = el('div', { className: 'pc-controls' },
+      el('div', { className: 'cap sec', text: 'Colour by' }), modeSeg.node, pickers,
+      slider('Height exaggeration', 1, 8, exag, (v) => { exag = v; scene?.setExaggeration(v); }, (v) => `${v}×`),
+      el('div', { className: 'pc-toggles' }, sliceBtn, explodeBtn), sliceCtl, legend, info,
+      el('p', { className: 'hint', text: 'Public 3DEP lidar points. A candidate is a possibility, not a confirmed site. Never dig, probe or collect at one, and do not go to one to look.' }));
+    const panel = frame(el('div', { className: 'panel pc-panel' }, controls));
+    const hide = tapTarget(el('button', { className: 'outline cap pc-hide', text: 'Hide controls' }));
+    hide.addEventListener('click', () => {
+      const on = panel.toggleAttribute('hidden');
+      hide.textContent = on ? 'Show controls' : 'Hide controls';
+    });
+
+    root.append(el('div', { className: 'page pc-page', attrs: { role: 'region', 'aria-label': '3D view' } },
+      canvasHost,
+      el('header', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, el('span', { className: 'cap page-kicker', text: '3D · USGS 3DEP' }), el('span', { className: 'pc-label', text: label }))),
+      status,
+      el('div', { className: 'pc-bottom' }, hide, panel)));
+
+    void (async () => {
+      const r = await deps.load(lat, lng, (done, total) => { if (!closed) status.textContent = `Reading points · ${done} of ${total} tiles`; });
+      if (closed) return;
+      if ('error' in r) { status.textContent = ERRORS[r.error] ?? ERRORS.unavailable; return; }
+      points = r.data;
+      const s = await deps.createScene(canvasHost);
+      if (closed) { s.dispose(); return; }
+      scene = s;
+      status.remove();
+      s.setPoints(points);
+      paintPickers();
+      recolor();
+      s.setExaggeration(exag);
+      s.setSlice({ ...slice });
+      s.setExploded(exploded);
+      info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${BOX_M} m box`.replace('  ', ' ');
+      const present = new Set(Array.from(points.cls, classGroup));
+      legend.textContent = `Bottom to top: ${LAYER_ORDER.filter(g => present.has(g)).map(g => GROUP_LABEL[g]).join(' · ')}`;
+    })();
+
+    return () => { closed = true; scene?.dispose(); scene = null; };
+  };
+
+  store.subscribe(render);
+  render(store.get());
+}

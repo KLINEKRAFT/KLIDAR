@@ -41,7 +41,7 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
     btn('Layers', 'layers', () => store.set({ sheet: 'layers' })),
     btn('Compass', 'compass', () => window.dispatchEvent(new CustomEvent('klidar:north'))),
     btn('Sites', 'book', () => store.set({ page: { name: 'sites' } })),
-    btn('3D view', 'box', () => window.dispatchEvent(new CustomEvent('klidar:toast', { detail: '3D view arrives in a later build' }))),
+    btn('3D view', 'box', () => { const c = store.get().center; store.set({ page: { name: 'points', lat: c.lat, lng: c.lng, label: 'Map centre' } }); }),
   );
 
   root.append(menu, chips, rail);

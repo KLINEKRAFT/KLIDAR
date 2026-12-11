@@ -26,7 +26,7 @@ function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElem
   const save = tapTarget(el('button', { className: `${saved ? 'outline' : 'accent'} cap cand-act` }, icon('bookmark'), saved ? `Saved · ${c.findNumber}` : 'Save'));
   if (saving.has(c.id)) save.setAttribute('disabled', '');
   const three = tapTarget(el('button', { className: 'outline cap cand-act' }, icon('box'), '3D'));
-  three.addEventListener('click', () => showToast('3D view arrives in a later build'));
+  three.addEventListener('click', () => store.set({ page: { name: 'points', lat: c.lat, lng: c.lng, label: `${c.id} · ${c.title}` } }));
   const article = frame(el('article', { className: 'panel cand' },
     head,
     el('h2', { className: 'cand-title', text: c.title }),

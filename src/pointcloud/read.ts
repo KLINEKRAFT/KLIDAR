@@ -1,0 +1,96 @@
+// Fetch and decode the 3DEP points in a box. Runs in the point-cloud worker; kept free of
+// worker globals so it can be tested with a fake decoder.
+import { collectNodes, groundBox, keepEvery, readHeader, readRecord, type Ept } from './ept';
+import type { PointSet } from './types';
+
+/** The parts of the laz-perf module this uses. */
+export interface LazModule {
+  HEAPU8: Uint8Array;
+  _malloc(n: number): number;
+  _free(p: number): void;
+  LASZip: new () => { open(p: number, n: number): void; getCount(): number; getPoint(p: number): void; delete(): void };
+}
+
+/** Ground size of the box around a spot, metres. */
+export const BOX_M = 150;
+/** Most points sent to the phone's GPU. */
+export const MAX_POINTS = 600_000;
+const PARALLEL = 6;
+
+export class FetchError extends Error {}
+
+async function getJson<T>(fetcher: typeof fetch, url: string): Promise<T> {
+  let res: Response;
+  try { res = await fetcher(url); } catch { throw new FetchError('offline'); }
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  return res.json() as Promise<T>;
+}
+
+async function getBytes(fetcher: typeof fetch, url: string): Promise<Uint8Array> {
+  let res: Response;
+  try { res = await fetcher(url); } catch { throw new FetchError('offline'); }
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** Read every point of one EPT dataset inside a box around the spot. */
+export async function readPointsInBox(
+  base: string, lat: number, lng: number, lp: LazModule,
+  opts: { fetcher?: typeof fetch; sizeM?: number; cap?: number; onProgress?: (done: number, total: number) => void } = {},
+): Promise<PointSet> {
+  const fetcher = opts.fetcher ?? fetch;
+  const box = groundBox(lng, lat, opts.sizeM ?? BOX_M);
+  const ept = await getJson<Ept>(fetcher, `${base}/ept.json`);
+  if (ept.dataType !== 'laszip') throw new Error(`unsupported ${ept.dataType}`);
+  const nodes = await collectNodes(ept, k => getJson(fetcher, `${base}/ept-hierarchy/${k}.json`), box);
+  const cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
+
+  // Tiles reach past the box, so the stored count is an upper bound; thin by it to stay under the cap.
+  const every = keepEvery(nodes.reduce((s, n) => s + n.count, 0) / 4, opts.cap ?? MAX_POINTS);
+  const xs: number[] = [], ys: number[] = [], zs: number[] = [], is: number[] = [], cs: number[] = [];
+  let seen = 0, done = 0;
+
+  const decode = (buf: Uint8Array) => {
+    const h = readHeader(new DataView(buf.buffer, buf.byteOffset, buf.byteLength));
+    const fp = lp._malloc(buf.length), pp = lp._malloc(h.length);
+    const z = new lp.LASZip();
+    try {
+      lp.HEAPU8.set(buf, fp);
+      z.open(fp, buf.length);
+      const n = z.getCount();
+      for (let i = 0; i < n; i++) {
+        z.getPoint(pp);
+        const r = readRecord(new DataView(lp.HEAPU8.buffer, pp, h.length), h);
+        if (r.x < box.minX || r.x > box.maxX || r.y < box.minY || r.y > box.maxY) continue;
+        if (seen++ % every) continue;
+        xs.push((r.x - cx) * box.scale); ys.push((r.y - cy) * box.scale); zs.push(r.z); is.push(r.intensity); cs.push(r.cls);
+      }
+    } finally {
+      z.delete(); lp._free(fp); lp._free(pp);
+    }
+  };
+
+  const queue = [...nodes];
+  const worker = async () => {
+    for (let n = queue.shift(); n; n = queue.shift()) {
+      decode(await getBytes(fetcher, `${base}/ept-data/${n.key}.laz`));
+      opts.onProgress?.(++done, nodes.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, nodes.length) }, worker));
+  return toPointSet(xs, ys, zs, is, cs);
+}
+
+function toPointSet(xs: number[], ys: number[], zs: number[], is: number[], cs: number[]): PointSet {
+  const z = Float32Array.from(zs);
+  // Elevation range without noise classes, so a stray bird or pit does not flatten the ramp.
+  const clean = zs.filter((_, i) => cs[i] !== 7 && cs[i] !== 18).sort((a, b) => a - b);
+  const pick = (arr: number[], q: number) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(q * arr.length))] : 0);
+  const sortedI = [...is].sort((a, b) => a - b);
+  return {
+    n: z.length, x: Float32Array.from(xs), y: Float32Array.from(ys), z,
+    intensity: Uint16Array.from(is), cls: Uint8Array.from(cs),
+    zMin: pick(clean, 0.005), zMax: pick(clean, 0.995), iMax: pick(sortedI, 0.98) || 1,
+    dataset: '', year: 0,
+  };
+}
