@@ -4,6 +4,8 @@ import { type UtmWindow } from './window';
 export { windowForView, windowBounds, MAX_SIDE_M, type UtmWindow } from './window';
 import type { TileRef } from './tiles';
 import { ElevationError } from './errors';
+import proj4 from 'proj4';
+import { CANADA_EPSG, CANADA_LCC } from '../geo/canada';
 
 export { ElevationError } from './errors';
 
@@ -45,6 +47,10 @@ export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener 
       img = await (await open(t.url)).getImage();
     } catch {
       throw new ElevationError('read-failed', 'Could not open elevation file');
+    }
+    if (img.getGeoKeys()?.ProjectedCSTypeGeoKey === CANADA_EPSG) {
+      left -= await resampleLambert(img, win, data);
+      continue;
     }
     const z = zoneOf(img.getGeoKeys());
     if (z !== null && z !== win.zone) continue;
@@ -89,4 +95,70 @@ export function assertCoverage(g: Grid): void {
   let ok = 0;
   for (const v of g.data) if (!Number.isNaN(v)) ok++;
   if (ok / g.data.length < MIN_COVERAGE) throw new ElevationError('no-tiles', 'No 1 m lidar here yet');
+}
+
+type Image = Awaited<ReturnType<TiffLike['getImage']>>;
+
+/** Lattice spacing, in cells, for projecting window cells into a tile's CRS; interpolated between. */
+const LATTICE = 16;
+
+/**
+ * Fill the window's empty cells from a tile in Canada Atlas Lambert (EPSG:3979):
+ * each UTM cell centre is projected into the tile and sampled bilinearly.
+ * Projections run on a coarse lattice; over 2 km the error of interpolating
+ * between lattice points is far below a millimetre. Returns cells filled.
+ */
+async function resampleLambert(img: Image, win: UtmWindow, data: Float32Array): Promise<number> {
+  const utm = `+proj=utm +zone=${win.zone} +datum=NAD83 +units=m +no_defs`;
+  const toLcc = proj4(utm, CANADA_LCC);
+  const nx = Math.ceil(win.w / LATTICE) + 1, ny = Math.ceil(win.h / LATTICE) + 1;
+  const lx = new Float64Array(nx * ny), ly = new Float64Array(nx * ny);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const [x, y] = toLcc.forward([win.x0 + Math.min(i * LATTICE, win.w), win.y0 - Math.min(j * LATTICE, win.h)]);
+    lx[j * nx + i] = x; ly[j * nx + i] = y;
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  const [ox, oy] = img.getOrigin();
+  const [rx, ry] = img.getResolution();
+  const c0 = Math.max(0, Math.floor((minX - ox) / rx) - 2);
+  const c1 = Math.min(img.getWidth(), Math.ceil((maxX - ox) / rx) + 2);
+  const r0 = Math.max(0, Math.floor((oy - maxY) / -ry) - 2);
+  const r1 = Math.min(img.getHeight(), Math.ceil((oy - minY) / -ry) + 2);
+  if (c1 <= c0 || r1 <= r0) return 0;
+  let band: ArrayLike<number>;
+  try {
+    band = ((await img.readRasters({ window: [c0, r0, c1, r1] })) as ArrayLike<number>[])[0];
+  } catch {
+    throw new ElevationError('read-failed', 'Could not read elevation file');
+  }
+  const nd = img.getGDALNoData();
+  const bw = c1 - c0, bh = r1 - r0;
+  const val = (c: number, r: number): number => {
+    if (c < 0 || r < 0 || c >= bw || r >= bh) return NaN;
+    const v = band[r * bw + c];
+    return Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd) ? NaN : v;
+  };
+  let filled = 0;
+  for (let gy = 0; gy < win.h; gy++) {
+    const fy = (gy + 0.5) / LATTICE, j = Math.min(ny - 2, Math.floor(fy)), ty = fy - j;
+    for (let gx = 0; gx < win.w; gx++) {
+      const gi = gy * win.w + gx;
+      if (!Number.isNaN(data[gi])) continue;
+      const fx = (gx + 0.5) / LATTICE, i = Math.min(nx - 2, Math.floor(fx)), tx = fx - i;
+      const k = j * nx + i;
+      const X = (lx[k] * (1 - tx) + lx[k + 1] * tx) * (1 - ty) + (lx[k + nx] * (1 - tx) + lx[k + nx + 1] * tx) * ty;
+      const Y = (ly[k] * (1 - tx) + ly[k + 1] * tx) * (1 - ty) + (ly[k + nx] * (1 - tx) + ly[k + nx + 1] * tx) * ty;
+      // Fractional pixel position, measured between pixel centres.
+      const pc = (X - ox) / rx - 0.5 - c0, pr = (Y - oy) / ry - 0.5 - r0;
+      const ci = Math.floor(pc), ri = Math.floor(pr), ax = pc - ci, ay = pr - ri;
+      const a = val(ci, ri), b = val(ci + 1, ri), c = val(ci, ri + 1), d = val(ci + 1, ri + 1);
+      let v = (a * (1 - ax) + b * ax) * (1 - ay) + (c * (1 - ax) + d * ax) * ay;
+      if (Number.isNaN(v)) v = val(Math.round(pc), Math.round(pr)); // edge of the data: nearest
+      if (Number.isNaN(v)) continue;
+      data[gi] = v;
+      filled++;
+    }
+  }
+  return filled;
 }

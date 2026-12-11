@@ -2,12 +2,14 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { AppState, Store } from '../state/store';
 import { THEMES } from '../theme/themes';
-import { exportImageTileUrl, createTileHealth } from './terrain';
+import { exportImageTileUrl, createTileHealth, canadaTileUrl } from './terrain';
 import { isLikelyCovered } from './coverage';
 
 // Terrain is drawn gray, darkened, at 90% over the theme background, which tints it to the theme.
 // Direct calls pass CORS (docs/endpoint-tests.md); flip to true if that changes.
 const VIA_PROXY = false;
+
+const TERRAIN_PAINT = { 'raster-saturation': -1, 'raster-contrast': 0.2, 'raster-brightness-min': 0.03, 'raster-brightness-max': 0.62, 'raster-opacity': 0.9 };
 
 export function createMap(container: HTMLElement, store: Store<AppState>): maplibregl.Map {
   const s = store.get();
@@ -22,14 +24,17 @@ export function createMap(container: HTMLElement, store: Store<AppState>): mapli
       version: 8,
       sources: {
         terrain: { type: 'raster', tiles: [exportImageTileUrl(s.view, { viaProxy: VIA_PROXY })], tileSize: 256, maxzoom: 18 },
+        // Canada: NRCan HRDEM; clear outside Canada.
+        'terrain-ca': { type: 'raster', tiles: [canadaTileUrl(s.view)], tileSize: 256, maxzoom: 18, bounds: [-141, 41.6, -52.6, 84] },
       },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': THEMES[s.theme].bg } },
-        { id: 'terrain', type: 'raster', source: 'terrain', paint: { 'raster-saturation': -1, 'raster-contrast': 0.2, 'raster-brightness-min': 0.03, 'raster-brightness-max': 0.62, 'raster-opacity': 0.9 } },
+        { id: 'terrain', type: 'raster', source: 'terrain', paint: TERRAIN_PAINT },
+        { id: 'terrain-ca', type: 'raster', source: 'terrain-ca', paint: TERRAIN_PAINT },
       ],
     },
   });
-  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'USGS 3DEP' }), 'top-left');
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'USGS 3DEP · NRCan HRDEM' }), 'top-left');
 
   const health = createTileHealth(store);
   map.on('error', e => {
@@ -55,6 +60,7 @@ export function createMap(container: HTMLElement, store: Store<AppState>): mapli
     if (next.view !== view) {
       view = next.view;
       (map.getSource('terrain') as maplibregl.RasterTileSource).setTiles([exportImageTileUrl(view, { viaProxy: VIA_PROXY })]);
+      (map.getSource('terrain-ca') as maplibregl.RasterTileSource).setTiles([canadaTileUrl(view)]);
     }
     if (next.theme !== theme) {
       theme = next.theme;
