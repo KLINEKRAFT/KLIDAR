@@ -1,0 +1,635 @@
+{
+  "note": "Editorial and licence review of downloaded candidates. Only approved items are copied to public/site-media and shown in the app.",
+  "items": [
+    {
+      "media_id": "US-001-M01",
+      "site_id": "US-001",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph of a reconstruction",
+      "author": "Smallchief",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Modern reconstruction, not an original structure."
+    },
+    {
+      "media_id": "US-001-M02",
+      "site_id": "US-001",
+      "decision": "held",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph of a reconstruction",
+      "author": "Wolfgang Sauber",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "not established",
+        "cultural": "depicts people in a museum model; needs review"
+      },
+      "note": "Photograph of a museum diorama (Woolaroc). The photograph is CC BY-SA, but rights in the underlying model are not established, and the model depicts people. Held for owner and cultural review."
+    },
+    {
+      "media_id": "US-001-M03",
+      "site_id": "US-001",
+      "decision": "held",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph of a reconstruction",
+      "author": "Wolfgang Sauber",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "not established",
+        "cultural": "depicts people in a museum model; needs review"
+      },
+      "note": "Photograph of a museum diorama (Woolaroc). The photograph is CC BY-SA, but rights in the underlying model are not established, and the model depicts people. Held for owner and cultural review."
+    },
+    {
+      "media_id": "US-002-M01",
+      "site_id": "US-002",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Herb Roe",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-002-M02",
+      "site_id": "US-002",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Illustration (modern interpretation)",
+      "author": "Heironymous Rowe",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Modern artistic interpretation by the photographer-artist; label as illustration, not evidence."
+    },
+    {
+      "media_id": "US-003-M01",
+      "site_id": "US-003",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Heironymous Rowe",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-004-M01",
+      "site_id": "US-004",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Skubasteve834",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-004-M02",
+      "site_id": "US-004",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "James Q. Jacobs, jqjacobs.net",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-005-M01",
+      "site_id": "US-005",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Jennifer R. Trotter",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-005-M02",
+      "site_id": "US-005",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Historical aerial photograph",
+      "author": "United States Army Corps of Engineers",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "1938 U.S. Army Corps of Engineers aerial photograph; public domain as a federal work. The Commons copy was scanned from a published book."
+    },
+    {
+      "media_id": "US-005-M03",
+      "site_id": "US-005",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Illustration (modern interpretation)",
+      "author": "Heironymous Rowe",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Modern artistic interpretation by the photographer-artist; label as illustration, not evidence."
+    },
+    {
+      "media_id": "US-006-M01",
+      "site_id": "US-006",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Altairisfar",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-006-M02",
+      "site_id": "US-006",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Altairisfar (Jeffrey Reed)",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-007-M01",
+      "site_id": "US-007",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Torqtorqtorq",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-007-M02",
+      "site_id": "US-007",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Jeffreyrfoote",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-008-M01",
+      "site_id": "US-008",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Dsdugan",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-008-M02",
+      "site_id": "US-008",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Dsdugan",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-009-M01",
+      "site_id": "US-009",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Ebyabe",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-009-M02",
+      "site_id": "US-009",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Nyttend",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-010-M01",
+      "site_id": "US-010",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Herb Roe",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-010-M02",
+      "site_id": "US-010",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "TheCatalyst31",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-011-M01",
+      "site_id": "US-011",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Nyttend",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-012-M01",
+      "site_id": "US-012",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Max Dibble",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-012-M02",
+      "site_id": "US-012",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Historical illustration",
+      "author": "Engraver: R. C. Collins, after William Jacob Baer",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Nineteenth-century engraving after William J. Baer; public domain by age."
+    },
+    {
+      "media_id": "US-013-M01",
+      "site_id": "US-013",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Brian Stansberry",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-013-M02",
+      "site_id": "US-013",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Brian Stansberry",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-014-M01",
+      "site_id": "US-014",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Gaurav",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-014-M02",
+      "site_id": "US-014",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph of a reconstruction",
+      "author": "Gaurav",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Modern reconstruction of the palisade."
+    },
+    {
+      "media_id": "US-015-M01",
+      "site_id": "US-015",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph of a reconstruction",
+      "author": "Chris Light",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Includes a modern reconstructed building."
+    },
+    {
+      "media_id": "US-016-M01",
+      "site_id": "US-016",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Galen Parks Smith ( Gsmith )",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-017-M01",
+      "site_id": "US-017",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Uyvsdi",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-018-M01",
+      "site_id": "US-018",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Dual Freq",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-018-M02",
+      "site_id": "US-018",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "James Steakley",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": ""
+    },
+    {
+      "media_id": "US-019-M01",
+      "site_id": "US-019",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Yinan Chen",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Public domain per Commons; originally published on goodfreephotos.com."
+    },
+    {
+      "media_id": "US-019-M02",
+      "site_id": "US-019",
+      "decision": "approved",
+      "reviewed_by": "Claude, editorial review requested by Colin Kline",
+      "reviewed_on": "2026-12-11",
+      "display_kind": "Photograph",
+      "author": "Yinan Chen",
+      "checks": {
+        "identity": "matches Commons title and caption",
+        "license": "ok",
+        "attribution": "author and license recorded",
+        "embedded_metadata": "none found",
+        "underlying_rights": "none apparent",
+        "cultural": "public site landscape or interpretation; no burials, remains or sacred objects shown"
+      },
+      "note": "Public domain per Commons; originally published on goodfreephotos.com."
+    }
+  ]
+}

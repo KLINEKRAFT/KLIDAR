@@ -1,0 +1,14 @@
+[
+  {
+    "research_id": "US-001-R01",
+    "start_year": 2011,
+    "method": "geophysical survey and archaeological research",
+    "title": "Spiro Landscape Archaeological Project (SLAP)",
+    "summary": "Collaborative University of Oklahoma and University of Arkansas research on the history of habitation at the public archaeological complex.",
+    "source_ids": [
+      "US-001-S04",
+      "US-001-S06"
+    ],
+    "is_lidar": false
+  }
+]

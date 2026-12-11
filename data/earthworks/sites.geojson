@@ -1,0 +1,537 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "US-001",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -94.6,
+          35.2
+        ]
+      },
+      "properties": {
+        "site_id": "US-001",
+        "site_name": "Spiro Mounds",
+        "reference_locality": "Spiro",
+        "state": "OK",
+        "site_type": "Mississippian / ancestral Caddoan ceremonial center",
+        "occupation_period": "c. 800–1450 CE (major settlement and mound-center era); later habitation to c. 1600 CE",
+        "documentation_milestone": "1913–1914",
+        "documentation_note": "Thoburn visited 1913–1914; National Register 1969; public center opened May 9, 1978. See expanded profile for sources and timeline.",
+        "historical_source_url": "https://www.jstor.org/stable/10.3998/mpub.11395516",
+        "site_reference_url": "https://www.okhistory.org/sites/spiromounds",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-002",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -92.1,
+          34.7
+        ]
+      },
+      "properties": {
+        "site_id": "US-002",
+        "site_name": "Plum Bayou Mounds (formerly Toltec)",
+        "reference_locality": "Scott",
+        "state": "AR",
+        "site_type": "Plum Bayou ceremonial gathering center",
+        "occupation_period": "c. 650–1050 CE",
+        "documentation_milestone": "1879; 1882",
+        "documentation_note": "Museum and Bureau of Ethnology investigations; renamed in 2022 after Tribal consultation.",
+        "historical_source_url": "https://archeology.uark.edu/who-we-are/research-stations/toltec-renamed-plum-bayou-mounds/",
+        "site_reference_url": "https://encyclopediaofarkansas.net/entries/toltec-mounds-archeological-state-park-1257/",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-003",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -90.6,
+          35.3
+        ]
+      },
+      "properties": {
+        "site_id": "US-003",
+        "site_name": "Parkin Archeological State Park",
+        "reference_locality": "Parkin",
+        "state": "AR",
+        "site_type": "Mississippian village",
+        "occupation_period": "c. 1000–1550 CE",
+        "documentation_milestone": "1990 (research station)",
+        "documentation_note": "Modern research station established; earliest written archaeological record not established here. Possible Casqui association, not definitive.",
+        "historical_source_url": "https://archeology.uark.edu/who-we-are/research-stations/parkin/",
+        "site_reference_url": "https://encyclopediaofarkansas.net/entries/parkin-archeological-state-park-1246/",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-004",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -90.0,
+          38.7
+        ]
+      },
+      "properties": {
+        "site_id": "US-004",
+        "site_name": "Cahokia Mounds",
+        "reference_locality": "Collinsville",
+        "state": "IL",
+        "site_type": "Mississippian urban center",
+        "occupation_period": "c. 1050–1350 CE (major urban era)",
+        "documentation_milestone": "1811; 1814",
+        "documentation_note": "Brackenridge visited in 1811; account published in 1814.",
+        "historical_source_url": "https://transcription.si.edu/projects/libraries-archives/8620/SIL-39088003128519_0355/view",
+        "site_reference_url": "https://www.nga.mil/news/NGA_SLU_team_up_to_survey_Cahokia_Mounds_archaeolo.html",
+        "lidar_publication_years": "2025; 2026",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-005",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -91.5,
+          32.6
+        ]
+      },
+      "properties": {
+        "site_id": "US-005",
+        "site_name": "Poverty Point",
+        "reference_locality": "Epps",
+        "state": "LA",
+        "site_type": "Late Archaic monumental earthworks",
+        "occupation_period": "c. 3700–3100 years BP",
+        "documentation_milestone": "1873",
+        "documentation_note": "Early published report; ridges were initially interpreted as natural.",
+        "historical_source_url": "https://www.metmuseum.org/de/essays/poverty-point-2000-1000-b-c",
+        "site_reference_url": "https://whc.unesco.org/en/list/1435/",
+        "lidar_publication_years": "2013; 2023",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-006",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.6,
+          33.0
+        ]
+      },
+      "properties": {
+        "site_id": "US-006",
+        "site_name": "Moundville Archaeological Park",
+        "reference_locality": "Moundville",
+        "state": "AL",
+        "site_type": "Mississippian population center",
+        "occupation_period": "Mississippian period",
+        "documentation_milestone": "1869",
+        "documentation_note": "Early published scholarly attention; subsequent excavations in early 1900s.",
+        "historical_source_url": "https://encyclopediaofalabama.org/article/moundville-archaeological-park/",
+        "site_reference_url": "https://encyclopediaofalabama.org/article/moundville-archaeological-park/",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-007",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -84.8,
+          34.2
+        ]
+      },
+      "properties": {
+        "site_id": "US-007",
+        "site_name": "Etowah Indian Mounds",
+        "reference_locality": "Cartersville",
+        "state": "GA",
+        "site_type": "Mississippian political center",
+        "occupation_period": "c. 1000–1500 CE",
+        "documentation_milestone": "1883–1885",
+        "documentation_note": "Smithsonian-era excavations; historical sources vary on the exact start date.",
+        "historical_source_url": "https://sah-archipedia.org/buildings/GA-01-015-0001",
+        "site_reference_url": "https://www.georgiaencyclopedia.org/articles/history-archaeology/etowah-mounds/",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-008",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -83.6,
+          32.8
+        ]
+      },
+      "properties": {
+        "site_id": "US-008",
+        "site_name": "Ocmulgee Mounds",
+        "reference_locality": "Macon",
+        "state": "GA",
+        "site_type": "Multiperiod Indigenous settlement / Mississippian center",
+        "occupation_period": "Multiple periods; mound town c. 1000 CE",
+        "documentation_milestone": "1933–1934",
+        "documentation_note": "Large archaeological investigation began; known in earlier historical accounts.",
+        "historical_source_url": "https://npshistory.com/handbooks/historical/24/hh24a.htm",
+        "site_reference_url": "https://npshistory.com/publications/ocmu/index.htm",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-009",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -82.4,
+          40.1
+        ]
+      },
+      "properties": {
+        "site_id": "US-009",
+        "site_name": "Newark Earthworks",
+        "reference_locality": "Newark",
+        "state": "OH",
+        "site_type": "Hopewell geometric ceremonial earthworks",
+        "occupation_period": "c. 1–400 CE (broad Hopewell era)",
+        "documentation_milestone": "1848",
+        "documentation_note": "Published Squier and Davis map; earlier descriptions exist.",
+        "historical_source_url": "https://www.ohiohistory.org/visit/browse-historical-sites/newark-earthworks-site-history/",
+        "site_reference_url": "https://www.ohiohistory.org/visit/browse-historical-sites/newark-earthworks-site-history/",
+        "lidar_publication_years": "2008",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-010",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -83.0,
+          39.3
+        ]
+      },
+      "properties": {
+        "site_id": "US-010",
+        "site_name": "Mound City Group",
+        "reference_locality": "Chillicothe",
+        "state": "OH",
+        "site_type": "Hopewell ceremonial earthworks",
+        "occupation_period": "c. 1–400 CE (broad Hopewell era)",
+        "documentation_milestone": "1848",
+        "documentation_note": "Squier and Davis published survey; restoration in the 1920s.",
+        "historical_source_url": "https://www.nps.gov/hocu/learn/historyculture/mound-city-group.htm",
+        "site_reference_url": "https://www.nps.gov/hocu/learn/historyculture/mound-city-group.htm",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-011",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -83.0,
+          39.3
+        ]
+      },
+      "properties": {
+        "site_id": "US-011",
+        "site_name": "Hopewell Mound Group",
+        "reference_locality": "Chillicothe",
+        "state": "OH",
+        "site_type": "Hopewell ceremonial earthworks",
+        "occupation_period": "c. 1–400 CE (broad Hopewell era)",
+        "documentation_milestone": "1848",
+        "documentation_note": "Squier and Davis published mapping; older records exist.",
+        "historical_source_url": "https://www.nps.gov/hocu/learn/historyculture/hopewell-mound-group.htm",
+        "site_reference_url": "https://www.nps.gov/hocu/learn/historyculture/hopewell-mound-group.htm",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-012",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -83.4,
+          39.0
+        ]
+      },
+      "properties": {
+        "site_id": "US-012",
+        "site_name": "Serpent Mound",
+        "reference_locality": "Peebles",
+        "state": "OH",
+        "site_type": "Effigy earthwork",
+        "occupation_period": "Construction chronology debated",
+        "documentation_milestone": "1848",
+        "documentation_note": "First formal documentation per Ohio History Connection.",
+        "historical_source_url": "https://www.ohiohistory.org/the-snakes-tale-how-old-is-serpent-mound/",
+        "site_reference_url": "https://www.ohiohistory.org/visit/browse-historical-sites/serpent-mound/",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-013",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.7,
+          35.5
+        ]
+      },
+      "properties": {
+        "site_id": "US-013",
+        "site_name": "Pinson Mounds",
+        "reference_locality": "Pinson",
+        "state": "TN",
+        "site_type": "Middle Woodland ceremonial complex",
+        "occupation_period": "c. 0–500 CE",
+        "documentation_milestone": "1820",
+        "documentation_note": "State management plan dates modern survey documentation to 1820.",
+        "historical_source_url": "https://comptroller.aem.tn.extglb.tn.gov/environment/conservation/ppp/mgt-plans/drafts/pinson-mounds-plan.html",
+        "site_reference_url": "https://www.tn.gov/environment/program-areas/archaeology/arch-parks/pinson-mounds.html",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-014",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.6,
+          38.0
+        ]
+      },
+      "properties": {
+        "site_id": "US-014",
+        "site_name": "Angel Mounds",
+        "reference_locality": "Evansville",
+        "state": "IN",
+        "site_type": "Mississippian town",
+        "occupation_period": "Mississippian period",
+        "documentation_milestone": "1894",
+        "documentation_note": "Federal fieldwork report; systematic excavations began in 1939.",
+        "historical_source_url": "https://www.in.gov/history/state-historical-markers/find-a-marker/find-historical-markers-by-county/indiana-historical-markers-by-county/glenn-a-black-1900-1964/",
+        "site_reference_url": "https://www.indianamuseum.org/historic-sites/angel-mounds-historic-site/",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-015",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.1,
+          37.0
+        ]
+      },
+      "properties": {
+        "site_id": "US-015",
+        "site_name": "Wickliffe Mounds",
+        "reference_locality": "Wickliffe",
+        "state": "KY",
+        "site_type": "Mississippian village",
+        "occupation_period": "Mississippian period",
+        "documentation_milestone": "1932–1946",
+        "documentation_note": "Early large-scale excavations; later established as state historic site.",
+        "historical_source_url": "https://sah-archipedia.org/buildings/KY-01-007-0095",
+        "site_reference_url": "https://archaeology.ky.gov/Find-a-Site/Pages/Wickliffe.aspx",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-016",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -91.4,
+          31.6
+        ]
+      },
+      "properties": {
+        "site_id": "US-016",
+        "site_name": "Emerald Mound",
+        "reference_locality": "Natchez",
+        "state": "MS",
+        "site_type": "Ancestral Natchez ceremonial center",
+        "occupation_period": "Late precontact period",
+        "documentation_milestone": "1838",
+        "documentation_note": "First archaeological excavations according to NPS.",
+        "historical_source_url": "https://www.nps.gov/natr/learn/historyculture/emeraldmound.htm",
+        "site_reference_url": "https://trails.mdah.ms.gov/emerald",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-017",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -91.4,
+          31.6
+        ]
+      },
+      "properties": {
+        "site_id": "US-017",
+        "site_name": "Grand Village of the Natchez Indians",
+        "reference_locality": "Natchez",
+        "state": "MS",
+        "site_type": "Historic Natchez ceremonial capital",
+        "occupation_period": "1682–1730 CE (main center)",
+        "documentation_milestone": "1700; 1930",
+        "documentation_note": "D’Iberville direct written description in 1700; archaeological investigation in 1930.",
+        "historical_source_url": "https://jsr.fsu.edu/issues/vol14/leavelle.html",
+        "site_reference_url": "https://www.mdah.ms.gov/explore-mississippi/grand-village-natchez-indians",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-018",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.9,
+          43.1
+        ]
+      },
+      "properties": {
+        "site_id": "US-018",
+        "site_name": "Aztalan State Park",
+        "reference_locality": "Lake Mills",
+        "state": "WI",
+        "site_type": "Mississippian / Woodland settlement",
+        "occupation_period": "Late Woodland and Mississippian periods",
+        "documentation_milestone": "1837; 1850",
+        "documentation_note": "Hyer published description in 1837; Lapham studied the site in 1850.",
+        "historical_source_url": "https://legacy.wisconsinhistory.org/Records/Article/CS386",
+        "site_reference_url": "https://dnr.wisconsin.gov/topic/parks/aztalan/history",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "US-019",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -91.1,
+          43.2
+        ]
+      },
+      "properties": {
+        "site_id": "US-019",
+        "site_name": "Effigy Mounds National Monument",
+        "reference_locality": "Harpers Ferry",
+        "state": "IA",
+        "site_type": "Woodland effigy and ceremonial landscape",
+        "occupation_period": "Woodland period",
+        "documentation_milestone": "1880s–1890s",
+        "documentation_note": "Lewis–Hill survey mapped mounds in the present national monument.",
+        "historical_source_url": "https://npshistory.com/publications/efmo/hrs/chap6.htm",
+        "site_reference_url": "https://www.nps.gov/efmo/learn/historyculture/archeology.htm",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
+    }
+  ]
+}
