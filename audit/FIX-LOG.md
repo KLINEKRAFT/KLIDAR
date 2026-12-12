@@ -428,6 +428,15 @@ Main gained the long-press menu and the computed-view status line (PR #27) while
 - **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
 - **Verified:** New test failed before the change and passes after. Browser, merged build: status line overlaps nothing at 390 x 844, 320 x 568, 844 x 390 and 1280 x 800 (before: over the credit at 390; first attempt touched the Scan button at 844 x 390, fixed). Screenshots: after/KL-051-*.jpg.
 
+### KL-052 · Map status line (P3)
+
+- **Problem:** The map said 'Offline' when the lidar service was down and the phone was online (found after merging main).
+- **Root cause:** The elevation code 'offline' also means a service that cannot be reached; the new status copy took it literally.
+- **Change:** The line now reads 'Elevation service not responding, so this view cannot be computed.' Retry is unchanged.
+- **Why this way:** Same words the scan panel already uses for this code; one string.
+- **Files:** `src/ui/status.ts`, `tests/ui/status.test.ts`
+- **Verified:** New test failed before and passes after; 789 tests pass. Not seen in the browser after the change: it needs the service to be down at that moment.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

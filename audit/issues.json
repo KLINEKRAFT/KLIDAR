@@ -1413,18 +1413,46 @@
     "reason": "A position change only; no new element and the credit keeps its place.",
     "verified": "New test failed before the change and passes after. Browser, merged build: status line overlaps nothing at 390 x 844, 320 x 568, 844 x 390 and 1280 x 800 (before: over the credit at 390; first attempt touched the Scan button at 844 x 390, fixed). Screenshots: after/KL-051-*.jpg."
    }
+  },
+  {
+   "id": "KL-052",
+   "severity": "P3",
+   "category": "Wording",
+   "component": "Map status line",
+   "file": "src/ui/status.ts:19",
+   "description": "Found after merging main (PR #27). When the USGS lidar index does not answer, the map said 'Offline: cannot read the lidar for this view.' although the phone was online. This is the same mislabel KL-029 fixed elsewhere.",
+   "steps_to_reproduce": "Open a computed view while tnmaccess.nationalmap.gov is timing out (it was during this check).",
+   "expected": "A message that blames the service.",
+   "actual": "'Offline: …'",
+   "evidence": "Browser run on the merged build, 2026-12-12: requests to the index failed and the line read 'Offline'.",
+   "root_cause": "The elevation error code 'offline' covers both no connection and a service that fails without CORS headers; the new copy took the code literally.",
+   "recommended_fix": "Use the scan panel's wording for the same code.",
+   "complexity": "S",
+   "confidence": "High",
+   "verification": "Vitest.",
+   "kind": "confirmed defect",
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/status.ts",
+     "tests/ui/status.test.ts"
+    ],
+    "change": "The line now reads 'Elevation service not responding, so this view cannot be computed.' Retry is unchanged.",
+    "reason": "Same words the scan panel already uses for this code; one string.",
+    "verified": "New test failed before and passes after; 789 tests pass. Not seen in the browser after the change: it needs the service to be down at that moment."
+   }
   }
  ],
  "progress": {
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 38,
+  "resolved": 39,
   "open": 13,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
   "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
   "phase5b": "KL-031, KL-032 done 2026-12-12",
   "phase5c": "KL-049 done 2026-12-12",
-  "phase6": "merged main (PR #27) 2026-12-12; KL-051 found and fixed"
+  "phase6": "merged main (PR #27) 2026-12-12; KL-051 and KL-052 found and fixed"
  }
 }

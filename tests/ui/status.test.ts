@@ -60,3 +60,15 @@ test('the terrain service message comes first', () => {
   s.set({ terrainStatus: 'unavailable', computeStatus: 'read-failed' });
   expect(root.textContent).toContain('Terrain service not responding');
 });
+
+// KL-052: the 'offline' code also covers a lidar service that is down, so the line must not claim the phone is offline.
+test('a lidar service that cannot be reached is not called being offline', async () => {
+  const { mountStatus } = await import('../../src/ui/status');
+  const { createStore, initialState } = await import('../../src/state/store');
+  const root = document.createElement('div');
+  const store = createStore({ ...initialState(), computeStatus: 'offline' as never });
+  mountStatus(root, store as never);
+  expect(root.textContent).toContain('Elevation service not responding');
+  expect(root.textContent).not.toMatch(/offline/i);
+  expect(root.querySelector('button')?.textContent).toBe('Retry');
+});
