@@ -64,7 +64,8 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
     panel.classList.remove('tracing');
     pct.textContent = '100%';
     fill.style.width = '100%';
-    if (!cands.length) { finish(); showToast('No rises found in view'); return; }
+    // Nothing here: the last area's candidates must not stay on screen as if they were this view's.
+    if (!cands.length) { finish(); store.set({ candidates: [], dock: { expanded: false, index: 0 } }); showToast('No rises found in view'); return; }
     await scramble(label, `${cands.length} CANDIDATE${cands.length === 1 ? '' : 'S'}`, { duration: 380 });
     await new Promise((r) => setTimeout(r, 500));
     if (cancelled) return;

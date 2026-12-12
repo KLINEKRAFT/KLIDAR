@@ -102,6 +102,18 @@ test('zero results says so', async () => {
   expect(seen).toContain('No rises found in view');
 });
 
+test('a scan that finds nothing clears the candidates left from the last area', async () => {
+  const s = createStore({ ...initialState(), terrainStatus: 'ok' as const, candidates: CANDS, dock: { expanded: true, index: 2 } });
+  const root = document.createElement('div');
+  const f = fakeScan();
+  const run = runScan(root, s, view, { scan: f.scan });
+  f.resolve([]);
+  await vi.advanceTimersByTimeAsync(2000);
+  await run;
+  expect(s.get().candidates).toEqual([]);
+  expect(s.get().dock).toEqual({ expanded: false, index: 0 });
+});
+
 test('no scan where there is no lidar coverage', async () => {
   const s = createStore({ ...initialState(), terrainStatus: 'no-coverage' as const });
   const f = fakeScan();
