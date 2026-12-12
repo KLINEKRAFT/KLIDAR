@@ -31,10 +31,12 @@ export async function refreshFinds(store: Store<AppState>, svc: FindsService): P
 /**
  * After a scan: tag candidates that are saved finds, record a sighting for each,
  * and flag saved finds in the scanned window that the scan did not find again.
+ * `show` picks the candidates to display (it drops dismissed ones); matching uses
+ * the full list, so a dismissed candidate on a saved find still counts as seen.
  */
-export async function afterScan(store: Store<AppState>, svc: FindsService, cands: Candidate[], window: UtmWindow): Promise<Candidate[]> {
+export async function afterScan(store: Store<AppState>, svc: FindsService, cands: Candidate[], window: UtmWindow, show: (c: Candidate[]) => Candidate[] = (c) => c): Promise<Candidate[]> {
   const s = store.get();
-  if (!s.account || !s.finds.length) return cands;
+  if (!s.account || !s.finds.length) return show(cands);
   const { matches, seen, missing } = matchScan(cands, s.finds, window);
   const tagged = cands.map((c) => {
     const f = matches.get(c.id);
@@ -51,5 +53,5 @@ export async function afterScan(store: Store<AppState>, svc: FindsService, cands
     if (!ok(await svc.markMissing(seen.map((f) => f.id), false))) return;
     await refreshFinds(store, svc);
   })().catch(() => {});
-  return tagged;
+  return show(tagged);
 }
