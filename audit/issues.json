@@ -1667,7 +1667,16 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/profile/profileTool.ts",
+     "tests/profile/profileTool.test.ts"
+    ],
+    "change": "After 8 s the wait line reads \"Still reading. The elevation service is slow to answer.\" A failed read says \"Elevation service not responding, so this line cannot be read.\" with a Retry button that reads the same line again. \"No 1 m lidar covers this line\" gets no Retry because trying again cannot help.",
+    "reason": "Same wording and the same Retry button style as the map status line (KL-052), so the two failures read alike. The existing 45 s lookup limit is kept: USGS has been measured answering in 24 to 43 s.",
+    "verified": "Two new unit tests, seen failing first; 807 tests pass, tsc and build clean. Browser at 390 x 844: slow note shown at 10 s on a real slow read that then finished in 43 s; with the browser offline the failure message and a 72 x 44 Retry button appear, no horizontal scroll; back online, Retry drew the profile. Screenshots `audit/screenshots/after/KL-061-slow-390.jpg`, `KL-061-failed-390.jpg`."
+   }
   },
   {
    "id": "KL-062",
@@ -1864,12 +1873,13 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 45,
-  "open": 26,
+  "resolved": 46,
+  "open": 25,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
   "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
   "phase5b": "KL-031, KL-032 done 2026-12-12",
   "phase5c": "KL-049 done 2026-12-12",
-  "phase6": "merged main; fresh audit 2026-12-12: KL-051 to KL-058 fixed, KL-059 to KL-071 logged open"
+  "phase6": "merged main; fresh audit 2026-12-12: KL-051 to KL-058 fixed, KL-059 to KL-071 logged open",
+  "phase7": "in progress"
  }
 }

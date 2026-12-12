@@ -495,6 +495,17 @@ An independent pass that had not seen this folder or the git history tested the 
 - **Files:** `src/ui/searchBar.ts`, `tests/ui/placeSearch.test.ts`
 - **Verified:** Test failed before, passes after. Browser: Springfield, Tab lands on the first match, Enter picks it and the list closes.
 
+## Phase 7: remaining open issues
+
+### KL-061 · Profile tool (P3)
+
+- **Problem:** With the USGS index not answering, the profile sheet showed "Reading 1 m lidar…" with no sign of trouble and, when the read finally failed, a line of text with no way to try again. The failure read "Offline" although the phone was online.
+- **Root cause:** The sheet had no slow-service state and no retry, and it mapped the lookup error code `offline` (which the lookup uses for any request that never completes) to "Offline".
+- **Change:** After 8 s the wait line reads "Still reading. The elevation service is slow to answer." A failed read says "Elevation service not responding, so this line cannot be read." with a Retry button that reads the same line again. "No 1 m lidar covers this line" gets no Retry because trying again cannot help.
+- **Why this way:** Same wording and the same Retry button style as the map status line (KL-052), so the two failures read alike. The existing 45 s lookup limit is kept: USGS has been measured answering in 24 to 43 s.
+- **Files:** `src/profile/profileTool.ts`, `tests/profile/profileTool.test.ts`
+- **Verified:** Two new unit tests, seen failing first; 807 tests pass, tsc and build clean. Browser at 390 x 844: slow note shown at 10 s on a real slow read that then finished in 43 s; with the browser offline the failure message and a 72 x 44 Retry button appear, no horizontal scroll; back online, Retry drew the profile. Screenshots `audit/screenshots/after/KL-061-slow-390.jpg`, `KL-061-failed-390.jpg`.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

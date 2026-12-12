@@ -104,3 +104,30 @@ test('the profile line is not rebuilt for state changes that do not touch it', (
   expect(spy).not.toHaveBeenCalled();
   spy.mockRestore();
 });
+
+// KL-061
+test('when the elevation service does not answer, the sheet says so and Retry reads the line again', async () => {
+  const replies: ProfileResult[] = [{ error: 'offline' }, bump()];
+  const request = vi.fn(async () => replies.shift()!);
+  const { store } = setup(request);
+  store.set({ profile: { a: [-95, 36], b: [-94.999, 36] }, sheet: 'profile' });
+  const sheet = () => document.querySelector('[data-sheet="profile"]') as HTMLElement;
+  await vi.waitFor(() => expect(sheet().textContent).toMatch(/Elevation service not responding/));
+  const retry = [...sheet().querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
+  retry.click();
+  await vi.waitFor(() => expect(sheet().querySelector('svg')).not.toBeNull());
+  expect(request).toHaveBeenCalledTimes(2);
+  expect([...sheet().querySelectorAll('button')].some((b) => b.textContent === 'Retry')).toBe(false);
+});
+
+test('a read that is taking a long time says the service is slow', () => {
+  vi.useFakeTimers();
+  try {
+    const { store } = setup(vi.fn(() => new Promise<ProfileResult>(() => {})));
+    store.set({ profile: { a: [-95, 36], b: [-94.999, 36] }, sheet: 'profile' });
+    const sheet = document.querySelector('[data-sheet="profile"]') as HTMLElement;
+    expect(sheet.textContent).toMatch(/Reading 1 m lidar/);
+    vi.advanceTimersByTime(10_000);
+    expect(sheet.textContent).toMatch(/slow to answer/);
+  } finally { vi.useRealTimers(); }
+});
