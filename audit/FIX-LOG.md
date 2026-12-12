@@ -326,6 +326,42 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `src/styles/base.css`, `tests/ui/states.test.ts`
 - **Verified:** Test failed first, then passed. Chromium: 520 px wide and centred at 768 x 1024, 1280 x 800 and 2560 x 1440 (screenshot after/KL-020-settings-1280x800.jpg).
 
+### KL-036 · Scan view button (P3)
+
+- **Problem:** In Scan view, Save and 3D the icon sat about 4 px above the label with no gap.
+- **Root cause:** Icon and text were inline, on the text baseline.
+- **Change:** Those buttons are now inline-flex, centred, with an 8 px gap.
+- **Why this way:** Same rule the other icon buttons already use.
+- **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
+- **Verified:** Test failed first, then passed. Chromium at 390 x 844: icon centre 728.0 px, label centre 727.8 px, gap 8.0 px (screenshot after/KL-036-037-home-390.jpg). The second half of the finding (Scan view floating above an open card) is a layout choice and is left as it is.
+
+### KL-037 · Map attribution (P3)
+
+- **Problem:** The map credit was a rounded pill in Helvetica, the only rounded element in the app.
+- **Root cause:** MapLibre's own rule for the compact control out-ranked the app rule.
+- **Change:** A more specific rule: no radius, Geist Mono small caps like the other chips.
+- **Why this way:** Restyle only. It stays where it is; moving it to the bottom edge would collide with the dock and is a layout decision.
+- **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
+- **Verified:** Test failed first, then passed. Chromium: border radius 0 px, Geist Mono 10 px (baseline 12 px radius, Helvetica). Screenshot after/KL-036-037-home-390.jpg.
+
+### KL-038 · Sheets over the rail (P3)
+
+- **Problem:** Sheets were 90% opaque, so rail buttons and the coordinate chip showed through the sheet.
+- **Root cause:** Sheets used the translucent panel colour meant for small chips over the map.
+- **Change:** The sheet paints the panel colour over the scheme background, which is opaque in every colour scheme. Chips over the map keep 90%.
+- **Why this way:** No new colour values; follows whichever scheme is active.
+- **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
+- **Verified:** Test failed first, then passed. Chromium: sheet background colour rgb(11, 15, 20) under the panel tint (screenshot after/KL-038-layers-opaque-390.jpg). Only the Gunmetal scheme was looked at.
+
+### KL-042 · Small visual defects (P3)
+
+- **Problem:** Six small defects: blue native search clear button, a truncated filter, no gap in the field notice, toasts running off screen, a doubled line in the terrain-view control, broken corners on law cards.
+- **Root cause:** Missing or overridden rules; law cards used a clipped inset line that cannot draw a cut corner.
+- **Change:** Clear button drawn in the theme colour; site filters stack below 408 px of width; 10 px gap before the first rule; toasts wrap within the screen less 16 px each side; the two terrain rows overlap by 1 px; law cards use the same drawn frame as panels.
+- **Why this way:** Each is the smallest rule that fixes its item; the law cards reuse the existing frame helper instead of a new technique.
+- **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`, `src/ui/legal.ts`
+- **Verified:** 10 tests failed first, then passed. Chromium at 390 x 844: three filters 354 px wide with full labels; field notice gap 10 px; a 76-character toast spans 16 to 374 px on two lines; terrain rows overlap 1 px; search placeholder still fits. Screenshots after/KL-042-search-clear-390.jpg, after/KL-042-site-filters-390.jpg, after/KL-042-law-cards-390.jpg. The clear button rule is WebKit-prefixed and was seen in Chromium only, not Safari.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

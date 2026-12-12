@@ -995,7 +995,16 @@
    "confidence": "High (screenshot)",
    "verification": "Screenshot.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/visualDefects.test.ts"
+    ],
+    "change": "Those buttons are now inline-flex, centred, with an 8 px gap.",
+    "reason": "Same rule the other icon buttons already use.",
+    "verified": "Test failed first, then passed. Chromium at 390 x 844: icon centre 728.0 px, label centre 727.8 px, gap 8.0 px (screenshot after/KL-036-037-home-390.jpg). The second half of the finding (Scan view floating above an open card) is a layout choice and is left as it is."
+   }
   },
   {
    "id": "KL-037",
@@ -1014,7 +1023,16 @@
    "confidence": "High (screenshot)",
    "verification": "Screenshot.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/visualDefects.test.ts"
+    ],
+    "change": "A more specific rule: no radius, Geist Mono small caps like the other chips.",
+    "reason": "Restyle only. It stays where it is; moving it to the bottom edge would collide with the dock and is a layout decision.",
+    "verified": "Test failed first, then passed. Chromium: border radius 0 px, Geist Mono 10 px (baseline 12 px radius, Helvetica). Screenshot after/KL-036-037-home-390.jpg."
+   }
   },
   {
    "id": "KL-038",
@@ -1033,7 +1051,16 @@
    "confidence": "High (screenshot)",
    "verification": "Screenshot.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/visualDefects.test.ts"
+    ],
+    "change": "The sheet paints the panel colour over the scheme background, which is opaque in every colour scheme. Chips over the map keep 90%.",
+    "reason": "No new colour values; follows whichever scheme is active.",
+    "verified": "Test failed first, then passed. Chromium: sheet background colour rgb(11, 15, 20) under the panel tint (screenshot after/KL-038-layers-opaque-390.jpg). Only the Gunmetal scheme was looked at."
+   }
   },
   {
    "id": "KL-039",
@@ -1118,7 +1145,17 @@
    "confidence": "High (screenshots); toast overflow from code",
    "verification": "Screenshots.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/visualDefects.test.ts",
+     "src/ui/legal.ts"
+    ],
+    "change": "Clear button drawn in the theme colour; site filters stack below 408 px of width; 10 px gap before the first rule; toasts wrap within the screen less 16 px each side; the two terrain rows overlap by 1 px; law cards use the same drawn frame as panels.",
+    "reason": "Each is the smallest rule that fixes its item; the law cards reuse the existing frame helper instead of a new technique.",
+    "verified": "10 tests failed first, then passed. Chromium at 390 x 844: three filters 354 px wide with full labels; field notice gap 10 px; a 76-character toast spans 16 to 374 px on two lines; terrain rows overlap 1 px; search placeholder still fits. Screenshots after/KL-042-search-clear-390.jpg, after/KL-042-site-filters-390.jpg, after/KL-042-law-cards-390.jpg. The clear button rule is WebKit-prefixed and was seen in Chromium only, not Safari."
+   }
   },
   {
    "id": "KL-043",
@@ -1277,8 +1314,9 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 30,
-  "open": 20,
-  "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first"
+  "resolved": 34,
+  "open": 16,
+  "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
+  "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open"
  }
 }

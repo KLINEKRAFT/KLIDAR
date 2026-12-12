@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+import { legalRules } from '../../src/ui/legal';
+const lawCards = () => legalRules();
+
+const css = readFileSync('src/styles/base.css', 'utf8');
+const rule = (sel: string): string => {
+  const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const all = [...css.matchAll(new RegExp(`(?:^|\\n|, )${esc}(?:, [^{]*)? \\{([^}]*)\\}`, 'g'))].map((m) => m[1]);
+  if (!all.length) throw new Error(`no rule for ${sel}`);
+  return all.join(' ');
+};
+
+// KL-036: icon and label sit on one line with a gap.
+test.each(['.scan-btn', '.cand-act'])('%s lines its icon up with its label', (sel) => {
+  expect(rule(sel)).toMatch(/display:\s*inline-flex/);
+  expect(rule(sel)).toMatch(/align-items:\s*center/);
+  expect(rule(sel)).toMatch(/gap:\s*8px/);
+});
+
+// KL-037: the map credit is a square chip in the app's own type.
+test('the map credit has no rounded corners and uses the mono face', () => {
+  const r = rule('.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib.maplibregl-compact');
+  expect(r).toMatch(/border-radius:\s*0/);
+  expect(r).toMatch(/var\(--mono\)/);
+});
+
+// KL-038: nothing behind a sheet shows through it.
+test('sheets are opaque in every colour scheme', () => {
+  expect(rule('.sheet')).toMatch(/background:\s*linear-gradient\(var\(--panel\), var\(--panel\)\), var\(--bg\)/);
+});
+
+// KL-042
+test('the search clear button uses the theme colour, not the browser blue', () => {
+  expect(css).toMatch(/input\[type='search'\]::-webkit-search-cancel-button \{[^}]*appearance:\s*none[^}]*background:\s*var\(--dim\)/);
+});
+test('site filters stack on a phone', () => {
+  expect(rule('.filters')).toMatch(/minmax\(200px, 1fr\)/);
+});
+test('a long toast wraps inside the screen', () => {
+  const r = rule('.toast');
+  expect(r).toMatch(/max-width:\s*calc\(100vw - 32px\)/);
+  expect(r).not.toMatch(/white-space:\s*nowrap/);
+});
+test('the two rows of terrain views share one line between them', () => {
+  expect(css).toMatch(/\.view-seg \+ \.view-seg \{[^}]*margin-top:\s*-1px/);
+});
+test('the field notice has a gap before its first rule', () => {
+  expect(css).toMatch(/\.sheet \.hint \+ \.laws \{[^}]*margin-top/);
+});
+test('law cards use the same drawn frame as panels, so the cut corners have a border', () => {
+  const laws = lawCards();
+  laws.querySelectorAll('.law').forEach((n) => expect(n.getAttribute('data-augmented-ui')).toBe('tl-clip br-clip border'));
+  expect(laws.querySelectorAll('.law').length).toBe(3);
+  expect(rule('.law')).toMatch(/--aug-border-bg:\s*var\(--line\)/);
+  expect(rule('.law')).not.toMatch(/clip-path/);
+});
