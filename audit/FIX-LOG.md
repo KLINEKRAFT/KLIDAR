@@ -506,6 +506,15 @@ An independent pass that had not seen this folder or the git history tested the 
 - **Files:** `src/profile/profileTool.ts`, `tests/profile/profileTool.test.ts`
 - **Verified:** Two new unit tests, seen failing first; 807 tests pass, tsc and build clean. Browser at 390 x 844: slow note shown at 10 s on a real slow read that then finished in 43 s; with the browser offline the failure message and a 72 x 44 Retry button appear, no horizontal scroll; back online, Retry drew the profile. Screenshots `audit/screenshots/after/KL-061-slow-390.jpg`, `KL-061-failed-390.jpg`.
 
+### KL-062 · Find sheet, notebook list, dock card (P3)
+
+- **Problem:** The find sheet and the notebook list did not say a find is a possibility, not a confirmed site, which rule 2 asks of every candidate and find screen.
+- **Root cause:** The line was written for the candidate sheet, the profile and the export, but not carried to the two notebook screens.
+- **Change:** One hint line on each: "A possibility, not a confirmed site." under the find number, and "Finds are possibilities, not confirmed sites." above the notebook list. The dock card is left as it is: its title already reads "Possible mound" for every candidate.
+- **Why this way:** One short line in the existing hint style; no layout change.
+- **Files:** `src/notebook/findSheet.ts`, `src/notebook/notebookPage.ts`, `tests/notebook/ui.test.ts`
+- **Verified:** New unit test, seen failing without the change; 808 tests pass, tsc clean. Not seen in a browser: both screens need a signed-in session, which the audit does not have.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

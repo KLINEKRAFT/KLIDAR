@@ -65,7 +65,7 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
 
     const body = !s.account
       ? [el('p', { className: 'lede', text: 'Sign in from Settings to keep a notebook of finds.' })]
-      : [el('div', { className: 'filters' }, sortSeg.node, filter), el('div', { className: 'acct-row' }, count, exportBtn), list];
+      : [el('p', { className: 'hint', text: 'Finds are possibilities, not confirmed sites.' }), el('div', { className: 'filters' }, sortSeg.node, filter), el('div', { className: 'acct-row' }, count, exportBtn), list];
     return el('div', { className: 'page' },
       el('header', { className: 'page-head' }, back, el('span', { className: 'cap page-kicker', text: 'Private to you' })),
       el('main', { className: 'page-body', attrs: { 'aria-label': 'Notebook' } }, el('h1', { text: 'Notebook', attrs: { tabindex: '-1' } }), ...body));

@@ -1695,7 +1695,17 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/notebook/findSheet.ts",
+     "src/notebook/notebookPage.ts",
+     "tests/notebook/ui.test.ts"
+    ],
+    "change": "One hint line on each: \"A possibility, not a confirmed site.\" under the find number, and \"Finds are possibilities, not confirmed sites.\" above the notebook list. The dock card is left as it is: its title already reads \"Possible mound\" for every candidate.",
+    "reason": "One short line in the existing hint style; no layout change.",
+    "verified": "New unit test, seen failing without the change; 808 tests pass, tsc clean. Not seen in a browser: both screens need a signed-in session, which the audit does not have."
+   }
   },
   {
    "id": "KL-063",
@@ -1873,8 +1883,8 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 46,
-  "open": 25,
+  "resolved": 47,
+  "open": 24,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
   "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
   "phase5b": "KL-031, KL-032 done 2026-12-12",
