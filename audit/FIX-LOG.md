@@ -190,7 +190,7 @@ Not checked in this phase: iOS Safari, a real signed-in session, the live databa
 | Open P2 | 18 | 9 | 9 |
 | Open P3 | 25 | 19 | 13 |
 | Issues resolved | 0 | 17 | 23 of 50 |
-| Unit tests | 648 passing | 699 passing | 713 passing |
+| Unit tests | 648 passing | 699 passing | 712 passing |
 | Build and type check | clean | clean | clean |
 | History entries after map, Sites, a site, Back, Back (Chromium) | 6 | 6 | 4 |
 | Out-of-range coordinates sent to the outside place search | yes | yes | no |
