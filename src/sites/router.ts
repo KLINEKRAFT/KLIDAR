@@ -27,6 +27,8 @@ export function mountRouter(store: Store<AppState>): void {
   const fromHash = () => {
     if (/^#\/3d\/?$/.test(location.hash) && store.get().page.name === 'points') return;
     const p = parseRoute(location.hash);
+    // An address that is not a route ('#/whatever') shows the map; drop it so the bar matches the page.
+    if (p.name === 'map' && location.hash.startsWith('#/') && !/^#\/3d\/?$/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
     if (!same(p, store.get().page)) store.set({ page: p });
   };
   window.addEventListener('hashchange', fromHash);

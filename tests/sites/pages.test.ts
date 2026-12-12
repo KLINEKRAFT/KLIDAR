@@ -192,3 +192,19 @@ test('the back button returns to the directory from a profile', () => {
   root.querySelector<HTMLButtonElement>('[aria-label="Back to sites"]')!.click();
   expect(store.get().page).toEqual({ name: 'sites' });
 });
+
+// KL-063
+test('an address the app does not know is tidied back to the plain map address', () => {
+  for (const bad of ['#/whatever', '#/sites/spiro-mounds/extra']) {
+    history.replaceState(null, '', location.pathname + bad);
+    const store = createStore({ ...initialState() });
+    mountRouter(store);
+    expect(store.get().page).toEqual({ name: 'map' });
+    expect(location.hash).toBe('');
+  }
+  // A plain in-page anchor or an empty hash is left alone, and known routes keep their address.
+  history.replaceState(null, '', location.pathname + '#/hunts');
+  mountRouter(createStore({ ...initialState() }));
+  expect(location.hash).toBe('#/hunts');
+  history.replaceState(null, '', location.pathname);
+});
