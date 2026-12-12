@@ -1,5 +1,7 @@
 # KLIDAR audit: executive summary
 
+> **Update, 2026-12-12, after the fixes:** score 67.7 to 76.4. 45 of 71 issues resolved (21 were added by a fresh audit and by merging main). The re-score, the measured before and after, and what is still unverified are in `SCORECARD.md`; each fix is in `FIX-LOG.md`. The rest of this page is the original audit.
+
 Audited 2026-12-12 at commit `e94f543` (branch `claude/youthful-meitner-t9scwb`, clean working tree). No application source was changed.
 
 **Overall score: 68 / 100 (prototype quality, at the top of that band).** The scan engine, privacy model and database rules are sound and well tested. What holds the score down is one broken notebook path, an unused proxy that is a real security risk, weak keyboard and screen-reader support, and a start-up bundle that blocks the phone for about two seconds.
