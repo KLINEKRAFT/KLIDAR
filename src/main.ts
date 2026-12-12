@@ -17,6 +17,7 @@ import { runScan } from './ui/scanPanel';
 import { mountReticles } from './map/reticles';
 import { mountKnownLayer } from './map/knownLayer';
 import { mountSiteSheet } from './ui/siteSheet';
+import { mountPressSheet, mountPressPreview } from './ui/pressSheet';
 import { mountAccuracy } from './ui/accuracy';
 import { defaultService, refreshSites } from './data/service';
 import { getClient } from './data/supabase';
@@ -92,6 +93,8 @@ window.addEventListener('klidar:scan', () => {
 mountReticles(map, store, maplibregl.Marker);
 mountKnownLayer(map, store, maplibregl.Marker);
 mountSiteSheet(sheetRoot, store);
+mountPressSheet(sheetRoot, store, (b) => map.fitBounds(b, { padding: { top: 120, bottom: 140, left: 24, right: 80 }, duration: 600 }));
+mountPressPreview(map, store);
 mountAccuracy(sheetRoot, store);
 
 // Earthwork site profiles: loaded on first use, kept out of the start-up bundle.

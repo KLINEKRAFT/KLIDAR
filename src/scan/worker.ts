@@ -41,6 +41,8 @@ const loadWindow = async (bounds: [number, number, number, number]): Promise<Gri
 
 /** Computed terrain views; reads the window itself when the scan grid does not cover the view. */
 const renderer = createRenderer({ load: loadWindow });
+/** The newest render asked for; older ones still waiting on a download stop before computing. */
+let latestRender = 0;
 
 /** The window last read for a profile, reused while new lines stay inside it. */
 let profileGrid: Grid | null = null;
@@ -75,8 +77,10 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     return;
   }
   if (msg.type === 'render') {
+    // Panning asks for a view per stop; only the newest is worth computing.
+    latestRender = msg.reqId;
     try {
-      const r = await renderer.render(msg.bounds, msg.params, { detail: msg.detail });
+      const r = await renderer.render(msg.bounds, msg.params, { detail: msg.detail, stale: () => latestRender !== msg.reqId });
       const rgba = toRgba(r.gray);
       post({ type: 'render', reqId: msg.reqId, data: { rgba, w: r.w, h: r.h, corners: r.corners } }, [rgba.buffer]);
     } catch (err) {

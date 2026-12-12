@@ -4,6 +4,7 @@ import { needsWindow, paramKey, type ViewParams } from '../scan/terrainViews';
 import type { RenderResult } from '../scan/client';
 import { whenStyleReady } from './ready';
 import { detailBounds } from '../scan/detailArea';
+import { MAX_SIDE_M } from '../elevation/window';
 
 export type RenderFn = (bounds: [number, number, number, number], params: ViewParams, opts: { detail: boolean }) => Promise<RenderResult>;
 
@@ -16,6 +17,14 @@ const pinKey = (d: Pin) => (d ? `${d.lng},${d.lat},${d.radiusM}` : '');
 const computes = (p: ViewParams, d: Pin) => (d ? p.view !== 'slope' : needsWindow(p));
 /** Wait for sliders and pans to settle before computing. */
 export const COMPUTE_DEBOUNCE_MS = 300;
+
+/** Whether a lng/lat box is wider or taller than the window a view is computed for. */
+export function clippedView([w, s, e, n]: [number, number, number, number]): boolean {
+  const lat = ((s + n) / 2) * Math.PI / 180;
+  return (e - w) * 111320 * Math.cos(lat) > MAX_SIDE_M || (n - s) * 110574 > MAX_SIDE_M;
+}
+/** Render errors that only mean a newer view took over; nothing failed. */
+const QUIET = new Set(['cancelled', 'superseded']);
 
 const paramsOf = (s: AppState): ViewParams => ({ view: s.view, reliefScale: s.reliefScale, sunAzimuth: s.sunAzimuth, exaggeration: s.exaggeration });
 
@@ -62,12 +71,15 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
     if (pin) bounds = detailBounds(pin.lng, pin.lat, pin.radiusM);
     else { const b = map.getBounds(); bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; }
     const mine = ++seq;
-    if (store.get().computeStatus !== 'loading') store.set({ computeStatus: 'loading' });
+    const clipped = !pin && clippedView(bounds);
+    if (store.get().computeStatus !== 'loading' || store.get().computeClipped !== clipped) store.set({ computeStatus: 'loading', computeClipped: clipped });
     const res = await render(bounds, p, { detail: !!pin });
     if (mine !== seq || !computes(paramsOf(store.get()), store.get().detailArea)) return;
     if ('error' in res) {
       cancelled = res.error === 'cancelled';
-      store.set({ computeStatus: cancelled ? 'idle' : res.error });
+      // Leaving the last view up would look as if the new setting did nothing.
+      if (!QUIET.has(res.error)) remove();
+      store.set({ computeStatus: QUIET.has(res.error) ? 'idle' : res.error });
       return;
     }
     cancelled = false;
@@ -101,7 +113,7 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
   const onState = (s: AppState) => {
     const p = paramsOf(s);
     drawOutline(s.detailArea);
-    const next = computes(p, s.detailArea) ? `${paramKey(p)}|${pinKey(s.detailArea)}` : '';
+    const next = computes(p, s.detailArea) ? `${paramKey(p)}|${pinKey(s.detailArea)}|${s.computeRetry}` : '';
     // A scan replaced the worker while a view was computing: try again on its grid.
     const rescan = cancelled && s.candidates !== lastCandidates;
     lastCandidates = s.candidates;
@@ -111,7 +123,7 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
       seq++;
       if (timer) { clearTimeout(timer); timer = null; }
       remove();
-      if (s.computeStatus !== 'idle') store.set({ computeStatus: 'idle' });
+      if (s.computeStatus !== 'idle' || s.computeClipped) store.set({ computeStatus: 'idle', computeClipped: false });
       return;
     }
     schedule();
