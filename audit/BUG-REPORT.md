@@ -2,6 +2,8 @@
 
 50 issues: P1 2, P2 18, P3 25, P4 5. Full fields are in `issues.json`.
 
+**Status on 2026-12-12:** 17 resolved, 33 open (P1 0, P2 9, P3 19, P4 5). Resolved in Phase 1: KL-001, KL-002, KL-011, KL-012, KL-033. Resolved in Phase 2: KL-003, KL-004, KL-005, KL-006, KL-007, KL-008, KL-009, KL-023, KL-024, KL-027, KL-029, KL-034. What changed and how each was checked is in `FIX-LOG.md`. The entries below are the findings as first written.
+
 Kinds: **confirmed defect** (reproduced or unambiguous in code), **suspected defect** (mechanism read in code, not reproduced), **design recommendation** (judgement, not a bug).
 
 ## P0

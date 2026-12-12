@@ -83,7 +83,22 @@
    "confidence": "Medium",
    "verification": "Vitest: two overlapping startScan calls with a fake worker resolve independently.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/scan/client.ts",
+     "src/scan/worker.ts",
+     "src/ui/scanPanel.ts",
+     "tests/scan/startScan.test.ts",
+     "tests/scan/worker.test.ts",
+     "tests/ui/scanPanel.test.ts",
+     "tests/scan/detail.test.ts",
+     "tests/scan/requestRender.test.ts"
+    ],
+    "change": "Every scan carries an id. The client ignores answers for any other id, starting a scan ends the one before it, and the worker drops a replaced scan after its download. A scan ended this way closes its panel quietly.",
+    "reason": "A worker runs one scan at a time, so the newer scan wins. Queueing would have needed a scheduler; ending the older scan is the smallest change that makes both settle.",
+    "verified": "8 new tests failed first, then passed: two overlapping scans settle independently, a late answer or progress from the older scan never reaches the newer one, and the worker (run with its network stubbed) neither scans nor reports for a replaced scan. Browser: repeat taps during a real scan still give one result. Not verified in a real browser: two scans truly overlapping (needs the Scan accuracy run and a map scan at once)."
+   }
   },
   {
    "id": "KL-004",
@@ -102,7 +117,16 @@
    "confidence": "Medium",
    "verification": "Vitest with a fake hunts service: mount at hunts page, then set account, expect list.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/hunt/huntsPage.ts",
+     "tests/hunt/page.test.ts"
+    ],
+    "change": "The list also loads when an account is present and no list has been fetched yet.",
+    "reason": "One condition; no change to when an already loaded list refreshes.",
+    "verified": "Test failed first (list stayed on Loading), then passed. Not verified in a real browser (needs a signed-in cold start at #/hunts)."
+   }
   },
   {
    "id": "KL-005",
@@ -121,7 +145,21 @@
    "confidence": "High (code)",
    "verification": "Vitest with a never-resolving fetch and fake timers.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/elevation/deadline.ts",
+     "src/scan/worker.ts",
+     "src/pointcloud/worker.ts",
+     "src/pointcloud/read.ts",
+     "tests/elevation/deadline.test.ts",
+     "tests/scan/worker.test.ts",
+     "tests/pointcloud/read.test.ts"
+    ],
+    "change": "Time limits: 45 s for the tile lookup, 90 s for reading a 1 m window, 45 s for each point-cloud file. Each reports the service as not responding.",
+    "reason": "The lookup limit sits above the 30 s at which the USGS gateway itself gives up (measured during testing: one answer took 24 s, the next was a 504 at 30 s), so it only ends requests the service has already abandoned.",
+    "verified": "Tests with a request that never answers and fake timers: the lookup, the window read and the worker scan all end with an error instead of waiting. Not verified in a real browser: a stalled request (worker requests could not be intercepted). Observed live: with the USGS index failing, the scan ended with \"Elevation service not responding. Try again.\" after 26 s."
+   }
   },
   {
    "id": "KL-006",
@@ -140,7 +178,18 @@
    "confidence": "High (code)",
    "verification": "Vitest: three tiles, one rejecting.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/elevation/read.ts",
+     "src/pointcloud/read.ts",
+     "tests/elevation/elevation.test.ts",
+     "tests/pointcloud/read.test.ts"
+    ],
+    "change": "A tile or point-cloud file that cannot be opened or read is tried once more, then skipped. The window read fails only when skipped tiles leave under 20% of the window, and then as a read failure, not as \"no lidar here\".",
+    "reason": "Older surveys usually cover the same ground, so skipping one bad file normally costs nothing. The 20% floor is the existing coverage rule, reused so a failed download is never mistaken for an area without lidar.",
+    "verified": "7 new tests failed first, then passed (one bad tile of three, a tile that fails once, unreadable pixels, all tiles failing, a sliver left; the same for point-cloud files). Real scans still return candidates. Not verified in a real browser: an actual failing tile."
+   }
   },
   {
    "id": "KL-007",
@@ -159,7 +208,16 @@
    "confidence": "Medium",
    "verification": "Unit test with a synthetic other-zone tile; manual scan at 36.2, -95.99.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/elevation/read.ts",
+     "tests/elevation/elevation.test.ts"
+    ],
+    "change": "Tiles published in a neighbouring UTM zone are resampled into the window with the code that already handles the Canadian grid, instead of being skipped.",
+    "reason": "Reuses tested code. Writing the test also exposed that resampling placed cells in the last partial lattice step up to a few metres off when the window size was not a multiple of 16 (Canadian tiles too); the lattice now keeps even spacing.",
+    "verified": "Test failed first (0 cells filled), then passed with every cell filled and positions within 0.1 m. Browser: a scan on the 96 W line north of Tulsa returned 3 candidates (screenshots/after/phase2-scan-96w-390.jpg). Not verified: a place where the only coverage is in the other zone (none identified)."
+   }
   },
   {
    "id": "KL-008",
@@ -178,7 +236,21 @@
    "confidence": "High (code)",
    "verification": "Vitest with a throwing storage.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/state/storage.ts",
+     "src/offline/areas.ts",
+     "src/offline/offlineSheet.ts",
+     "src/ui/rail.ts",
+     "src/field/fieldSheet.ts",
+     "src/pointcloud/page.ts",
+     "tests/offline/blockedStorage.test.ts"
+    ],
+    "change": "Storage is read through a guard with an in-memory fallback. Saving an area checks that its list entry was really written; if not, the downloaded tiles are removed and the save reports that the phone refused the space.",
+    "reason": "An area that is not listed could never be found or deleted again, so keeping its tiles would leak space.",
+    "verified": "5 tests failed first, then passed. Browser with storage blocked: on the baseline build the app threw at start-up, the first-launch legal notice never appeared and Offline areas would not open (screenshots/KL-008-before-storage-blocked-390.jpg); on the fixed build the notice shows, the app starts, My location shows its notice and Offline areas opens, with no page errors (screenshots/after/KL-008-storage-blocked-390.jpg)."
+   }
   },
   {
    "id": "KL-009",
@@ -197,7 +269,16 @@
    "confidence": "High (code)",
    "verification": "Vitest with the fake sites service counting add calls.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/siteSheet.ts",
+     "tests/ui/sites.test.ts"
+    ],
+    "change": "Save and Delete are disabled while a request is in flight, and Delete takes a second tap (\"Tap again to delete\"), the same pattern as the Hunts page.",
+    "reason": "Reuses the confirmation pattern already in the app instead of adding a dialog.",
+    "verified": "3 tests: a double tap on Save adds one site (failed first), one tap on Delete deletes nothing (failed first), and a failed save can be retried."
+   }
   },
   {
    "id": "KL-010",
@@ -482,7 +563,18 @@
    "confidence": "High (code)",
    "verification": "Vitest on runScan and mountDock.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/scanPanel.ts",
+     "src/ui/dock.ts",
+     "tests/ui/scanPanel.test.ts",
+     "tests/ui/dock.test.ts"
+    ],
+    "change": "An empty scan result clears the candidate list and collapses the dock; the dock redraws whenever the candidate list itself changes.",
+    "reason": "Comparing the list reference is cheaper and more certain than widening the text key.",
+    "verified": "2 tests failed first, then passed."
+   }
   },
   {
    "id": "KL-024",
@@ -501,7 +593,17 @@
    "confidence": "High (code)",
    "verification": "Vitest on afterScan.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/notebook/sync.ts",
+     "src/main.ts",
+     "tests/notebook/save.test.ts"
+    ],
+    "change": "Scan results are matched against saved finds before dismissed candidates are removed; the dismissed ones are dropped only from what is shown.",
+    "reason": "The filter moved one step later; the matching code is untouched.",
+    "verified": "2 tests failed first, then passed: a dismissed candidate on a saved find marks the find as seen and stays out of the results."
+   }
   },
   {
    "id": "KL-025",
@@ -558,7 +660,18 @@
    "confidence": "Medium",
    "verification": "Vitest with a failing fake service.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/notebook/findSheet.ts",
+     "src/notebook/snapshot.ts",
+     "tests/notebook/ui.test.ts",
+     "tests/notebook/m0.test.ts"
+    ],
+    "change": "A status or confidence change the server refuses is put back (on screen and in the app state). Snapshot and the delete confirmation take one request at a time. Notes are also saved when the sheet closes.",
+    "reason": "Typed notes are kept in the field after a failed save so nothing typed is lost; only the saved marker goes back, so the next attempt retries.",
+    "verified": "5 tests failed first, then passed."
+   }
   },
   {
    "id": "KL-028",
@@ -596,7 +709,24 @@
    "confidence": "High (reproduced for 3D)",
    "verification": "Vitest with a 500 response.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/elevation/errors.ts",
+     "src/elevation/tiles.ts",
+     "src/elevation/coverage.ts",
+     "src/pointcloud/client.ts",
+     "src/scan/worker.ts",
+     "src/ui/scanPanel.ts",
+     "src/ui/layersSheet.ts",
+     "tests/elevation/elevation.test.ts",
+     "tests/pointcloud/client.test.ts",
+     "tests/ui/scanPanel.test.ts"
+    ],
+    "change": "New \"unavailable\" code for an error status, an unreadable answer or a timeout. Only a request that never got through is \"offline\". The scan panel and Layers sheet have their own wording for it.",
+    "reason": "Telling Colin he is offline when USGS is down sends him to check the wrong thing.",
+    "verified": "Tests for 429, 503, an HTML answer and a network failure on the lookup, the coverage index and the point-cloud function. Limit: when the service fails without cross-origin headers (the live 504 seen in testing), the browser reports it as a failed request, so it still reads as not responding; the wording for that case does not say \"offline\"."
+   }
   },
   {
    "id": "KL-030",
@@ -702,7 +832,17 @@
    "confidence": "High (code)",
    "verification": "SQL test on a Supabase branch.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "supabase/migrations/20261213_hunts.sql",
+     "tests/supabase/migrations.test.ts",
+     "tests/hunt/tiles.test.ts"
+    ],
+    "change": "hunt_claim fails a tile for good after 3 tries when its worker keeps dying, and counts it on the hunt. hunt_create refuses more than 2000 tiles and any tile whose box is not a small, real lng/lat box.",
+    "reason": "Edited in place because the file is create-or-replace and must stay safe to re-run (rule 6, and the lesson of KL-011).",
+    "verified": "On a throwaway local PostgreSQL 16: with the original file a dying tile reached 7 attempts and was still running, and a 2001-tile hunt and five malformed tiles were all accepted (defect reproduced). With the fixed file the tile failed at 3 tries, the hunt closed as done with 2 failed, and all six bad hunts were refused; the file ran twice without error. A test confirms the largest hunt the app allows fits the server limits from latitude 25 to 60. NOT APPLIED to the live database: Colin needs to re-run the file in the SQL editor. Sign-ups being disabled in Supabase Auth is still unconfirmed."
+   }
   },
   {
    "id": "KL-035",
@@ -1011,7 +1151,8 @@
  ],
  "progress": {
   "phase1": "complete 2026-12-12",
-  "resolved": 5,
-  "open": 45
+  "phase2": "complete 2026-12-12",
+  "resolved": 17,
+  "open": 33
  }
 }
