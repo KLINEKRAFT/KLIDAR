@@ -25,7 +25,8 @@ function parseHemisphereForm(text: string): LatLng | null {
       lng = signed;
     }
   }
-  return lat === null || lng === null ? null : { lat: round(lat), lng: round(lng) };
+  if (lat === null || lng === null || !inNorthAmerica(lat, lng)) return null;
+  return { lat: round(lat), lng: round(lng) };
 }
 
 function parseDecimalPair(text: string): LatLng | null {
@@ -45,8 +46,16 @@ export function parseCoordinates(text: string): LatLng | null {
   return /[NSEW]/.test(t) ? parseHemisphereForm(t) : parseDecimalPair(t);
 }
 
-const NUM = String.raw`[-+]?\d+(?:\.\d+)?\s*°?\s*[NSEW]?`;
-const PAIR = new RegExp(`^\\s*${NUM}\\s*[,;\\s]\\s*${NUM}\\s*$`, 'i');
+const WORDS = /\b(?:lat(?:itude)?|lng|long?(?:itude)?)\b\s*[:=]?/gi;
 
-/** Two numbers written as a coordinate pair, whether or not they are a usable position. */
-export const looksLikeCoordinates = (text: string): boolean => PAIR.test(text);
+/**
+ * Text written as coordinates, whether or not it is a usable position: two or more numbers with
+ * nothing else but separators, degree marks, hemisphere letters and the words lat and lng.
+ * Such text is never sent to a place search.
+ */
+export const looksLikeCoordinates = (text: string): boolean => {
+  if (/^\s*\d{5}-\d{4}\s*$/.test(text)) return false; // a ZIP+4
+  const t = text.replace(WORDS, ' ');
+  if (!/^[\s,;:°'"′″NSEW+\-.\d]+$/i.test(t)) return false;
+  return (t.match(/\d+(?:\.\d+)?/g) ?? []).length >= 2;
+};

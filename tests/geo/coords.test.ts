@@ -1,4 +1,4 @@
-import { parseCoordinates } from '../../src/geo/coords';
+import { looksLikeCoordinates, parseCoordinates } from '../../src/geo/coords';
 import { mountSearchBar } from '../../src/ui/searchBar';
 import { createStore, initialState } from '../../src/state/store';
 
@@ -45,4 +45,16 @@ test('a word that is not a place shows a hint, does not call onGo, and the hint 
   input.value = '36';
   input.dispatchEvent(new Event('input'));
   expect(root.textContent).not.toContain('No place found');
+});
+
+// KL-055: anything written as coordinates stays on the phone, even when it cannot be used.
+test.each(['35.31, -94.57, 12', 'lat 35.31 lng -94.57', 'latitude: 35.31, longitude: -94.57', '35 N 94 E'])('%s is recognised as coordinates, so it is never sent to a place search', (text) => {
+  expect(looksLikeCoordinates(text)).toBe(true);
+});
+test.each(['Tulsa', '74959', 'S12 T10N R5E', '123 Main St', 'Spiro, OK'])('%s is not mistaken for coordinates', (text) => {
+  expect(looksLikeCoordinates(text)).toBe(false);
+});
+test('hemisphere letters do not get a position outside North America through', () => {
+  expect(parseCoordinates('35 N 94 E')).toBeNull();
+  expect(parseCoordinates('35.31 N 94.57 W')).toEqual({ lat: 35.31, lng: -94.57 });
 });
