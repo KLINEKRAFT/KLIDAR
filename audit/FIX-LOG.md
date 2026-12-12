@@ -515,6 +515,59 @@ An independent pass that had not seen this folder or the git history tested the 
 - **Files:** `src/notebook/findSheet.ts`, `src/notebook/notebookPage.ts`, `tests/notebook/ui.test.ts`
 - **Verified:** New unit test, seen failing without the change; 808 tests pass, tsc clean. Not seen in a browser: both screens need a signed-in session, which the audit does not have.
 
+### KL-072 · Elevation lookup (scan, computed view, profile) (P2)
+
+- **Problem:** Scans, computed views and profiles failed outright whenever the USGS index ran past its own 30 s gateway limit. This is what made the live scan check fail four times in a row.
+- **Root cause:** The lookup asked once. The gateway error carries no CORS header, so the browser reports a failed request, which the app mapped straight to "not responding".
+- **Change:** The lookup asks a second time when the request dies or answers 502, 503 or 504. A request ended by the app's own 45 s limit is not asked again, and other answers (429, 404, unreadable) still fail at once.
+- **Why this way:** One retry is the smallest change that turns the common failure into a wait. Measured in the page: the same address answered in 26.8 s, failed at 29.3 s, then answered in 9.6 s.
+- **Files:** `src/elevation/tiles.ts`, `tests/elevation/elevation.test.ts`
+- **Verified:** New unit test, seen failing first. Live in the browser on the final build at 390 x 844: one lookup failed (logged), the scan near Spiro still finished in 24 s with 1 candidate (C-01, score 65), and the Sky view computed view drew with no error.
+
+### KL-065 · Local data (P3)
+
+- **Problem:** Recent search spots stayed on the phone after sign-out and after Clear cache, and Settings did not say what Clear cache keeps.
+- **Root cause:** Recents live in localStorage, which neither action touched.
+- **Change:** Sign out and Clear cache both forget the recent search spots. The Cache row now reads "Map tiles, the last scan and recent searches. Offline areas are kept." The Clear cache button stays on one line with a gap from the text.
+- **Why this way:** Recents are places Colin looked for, so they follow the same rule as recently viewed tiles (KL-048). Offline areas are still removed one by one, as designed.
+- **Files:** `src/ui/recent.ts`, `src/ui/settings.ts`, `src/styles/base.css`, `tests/ui/sites.test.ts`
+- **Verified:** Two unit tests, seen failing first. Settings row checked in the browser at 320 and 390 wide: text and button do not touch, button 111 x 44, no horizontal scroll. Screenshots `audit/screenshots/after/KL-065-settings-*.jpg`.
+
+### KL-067 · Sign-in errors (P3)
+
+- **Problem:** Every sign-in failure that was not a network failure read "Email or password is not right", including rate limits and an unconfirmed email.
+- **Root cause:** One fallback message for every server error.
+- **Change:** A small mapping: wrong credentials, too many tries, email not confirmed, and "Could not sign in. Try again." for anything else. The server's own text is never shown.
+- **Why this way:** Matches on the wording Supabase returns, with a neutral fallback so an unknown error is not blamed on the password.
+- **Files:** `src/ui/settings.ts`, `tests/ui/sites.test.ts`
+- **Verified:** Four unit cases, three seen failing first. Not tried against the real backend (no test account).
+
+### KL-068 · First-launch notice (P3)
+
+- **Problem:** On phones the "I understand" button started below the fold with nothing to show the notice scrolls.
+- **Root cause:** The button sat at the end of the scrolling text.
+- **Change:** The button sits in a solid footer pinned to the bottom of the notice; the law cards scroll under it, cut off mid-card, which shows there is more.
+- **Why this way:** Pinning keeps every word of the notice; tightening would have meant cutting legal text.
+- **Files:** `src/ui/firstLaunch.ts`, `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
+- **Verified:** Unit test on the rule, seen failing first; the focus-trap tests still pass. Browser: button fully in view on load at 320 x 568 (500 to 544), 375 x 667 (599 to 643) and 390 x 844 (776 to 820); no horizontal scroll. Screenshots `audit/screenshots/after/KL-068-first-launch-*.jpg`.
+
+### KL-070 · Map markers in Tab order (P3)
+
+- **Problem:** Tab stopped on all 19 public-site markers, most of them off screen.
+- **Root cause:** Every marker is a button, and off-screen markers stay in the page.
+- **Change:** A shared helper (`src/map/markerReach.ts`) keeps Tab only on markers inside the map view and re-checks after each map move. Used by the public-site, known-site and saved-find layers.
+- **Why this way:** The markers stay tappable and labelled; only the keyboard order changes.
+- **Files:** `src/map/markerReach.ts`, `src/map/knownLayer.ts`, `src/sites/publicLayer.ts`, `src/notebook/findsLayer.ts`, `tests/map/knownLayer.test.ts`
+- **Verified:** Unit test, seen failing first. Browser at 1280 x 800: 19 markers, 0 on screen and 0 tabbable at the start view and near Spiro; zoomed out, 3 on screen and exactly those 3 tabbable.
+
+### KL-069 · Small tap targets (P3), partly resolved
+
+- **Problem:** Under 44 px: map credit toggle 24 x 24, the phone link 118 x 18, 3D colour inputs 26 x 26, small source and licence links on site pages.
+- **Change:** The phone link has a 130 x 46 tap area and each colour picker row is at least 44 px tall. Neither looks different.
+- **Why this way:** Padding with a matching negative margin, so nothing moves. The map credit toggle is left: its chip is clipped to its chamfer, so a larger tap area means a larger chip, a visual change for Colin to decide. Inline source and licence links are left as text links.
+- **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
+- **Verified:** Unit test on the rules, seen failing first. Phone link measured 130 x 46 in the browser at 320, 375 and 390 wide. Colour pickers not measured in a browser.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

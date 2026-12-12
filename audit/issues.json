@@ -1762,7 +1762,18 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/recent.ts",
+     "src/ui/settings.ts",
+     "src/styles/base.css",
+     "tests/ui/sites.test.ts"
+    ],
+    "change": "Sign out and Clear cache both forget the recent search spots. The Cache row now reads \"Map tiles, the last scan and recent searches. Offline areas are kept.\" The Clear cache button stays on one line with a gap from the text.",
+    "reason": "Recents are places Colin looked for, so they follow the same rule as recently viewed tiles (KL-048). Offline areas are still removed one by one, as designed.",
+    "verified": "Two unit tests, seen failing first. Settings row checked in the browser at 320 and 390 wide: text and button do not touch, button 111 x 44, no horizontal scroll. Screenshots `audit/screenshots/after/KL-065-settings-*.jpg`."
+   }
   },
   {
    "id": "KL-066",
@@ -1800,7 +1811,16 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/settings.ts",
+     "tests/ui/sites.test.ts"
+    ],
+    "change": "A small mapping: wrong credentials, too many tries, email not confirmed, and \"Could not sign in. Try again.\" for anything else. The server's own text is never shown.",
+    "reason": "Matches on the wording Supabase returns, with a neutral fallback so an unknown error is not blamed on the password.",
+    "verified": "Four unit cases, three seen failing first. Not tried against the real backend (no test account)."
+   }
   },
   {
    "id": "KL-068",
@@ -1819,7 +1839,17 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/firstLaunch.ts",
+     "src/styles/base.css",
+     "tests/ui/visualDefects.test.ts"
+    ],
+    "change": "The button sits in a solid footer pinned to the bottom of the notice; the law cards scroll under it, cut off mid-card, which shows there is more.",
+    "reason": "Pinning keeps every word of the notice; tightening would have meant cutting legal text.",
+    "verified": "Unit test on the rule, seen failing first; the focus-trap tests still pass. Browser: button fully in view on load at 320 x 568 (500 to 544), 375 x 667 (599 to 643) and 390 x 844 (776 to 820); no horizontal scroll. Screenshots `audit/screenshots/after/KL-068-first-launch-*.jpg`."
+   }
   },
   {
    "id": "KL-069",
@@ -1838,7 +1868,16 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "partly resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/visualDefects.test.ts"
+    ],
+    "change": "The Oklahoma Archeological Survey phone link now has a 130 x 46 tap area (was 118 x 18) and each 3D colour picker row is at least 44 px tall; neither looks any different.",
+    "reason": "Padding with a matching negative margin, so nothing moves. The map credit toggle (24 x 24) is left: its chip is clipped to its chamfer, so a larger tap area means a larger chip, which is a visual change for Colin to decide. The small source and licence links on site pages are left as inline text links.",
+    "verified": "Unit test on the CSS rules, seen failing first. Phone link measured 130 x 46 in the browser at 320, 375 and 390 wide. Colour pickers not measured in a browser (the 3D page needs a point cloud download)."
+   }
   },
   {
    "id": "KL-070",
@@ -1857,7 +1896,19 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/map/markerReach.ts",
+     "src/map/knownLayer.ts",
+     "src/sites/publicLayer.ts",
+     "src/notebook/findsLayer.ts",
+     "tests/map/knownLayer.test.ts"
+    ],
+    "change": "A shared helper (`src/map/markerReach.ts`) keeps Tab only on markers inside the map view and re-checks after each map move. Used by the public-site, known-site and saved-find layers.",
+    "reason": "The markers stay tappable and labelled; only the keyboard order changes.",
+    "verified": "Unit test, seen failing first. Browser at 1280 x 800: 19 markers, 0 on screen and 0 tabbable at the start view and near Spiro; zoomed out, 3 on screen and exactly those 3 tabbable."
+   }
   },
   {
    "id": "KL-071",
@@ -1877,19 +1928,47 @@
    "verification": "Vitest, browser where possible.",
    "kind": "polish",
    "status": "open"
+  },
+  {
+   "id": "KL-072",
+   "severity": "P2",
+   "category": "Functional",
+   "component": "Elevation lookup (scan, computed view, profile)",
+   "file": "src/elevation/tiles.ts",
+   "description": "A scan, computed view or profile fails outright whenever the USGS index runs past its own 30 s gateway limit, which it did on four checks in a row on 2026-12-12. The gateway's error has no CORS header, so the browser reports a failed request and the app gave up at once.",
+   "steps_to_reproduce": "Scan view near 35.312, -94.569 while the USGS index is slow. In the page, the same lookup address answered 200 in 26.8 s and then failed at 29.3 s on the next call.",
+   "expected": "A lookup that dies at the gateway is asked again before the app reports the service as not responding.",
+   "actual": "First failure ended the scan; status line read 'Elevation service not responding'.",
+   "evidence": "Live scan check on the final build, 2026-12-12; browser fetch timings; curl 504 after 29.5 s three times.",
+   "root_cause": "findUsTiles made one request and mapped any rejection to 'offline'.",
+   "recommended_fix": "Ask once more when the request dies or answers 502 to 504; do not ask again when the app's own time limit ended it.",
+   "complexity": "S",
+   "confidence": "High",
+   "verification": "Vitest; live scan in the browser.",
+   "kind": "bug",
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/elevation/tiles.ts",
+     "tests/elevation/elevation.test.ts"
+    ],
+    "change": "The lookup asks a second time when the request dies or answers 502, 503 or 504. A request ended by the app's own 45 s limit is not asked again, and other answers (429, 404, unreadable) still fail at once.",
+    "reason": "One retry is the smallest change that turns the common failure into a wait. Measured in the page: the same address answered in 26.8 s, failed at 29.3 s, then answered in 9.6 s.",
+    "verified": "New unit test, seen failing first. Live in the browser on the final build at 390 x 844: one lookup failed (logged), the scan near Spiro still finished in 24 s with 1 candidate (C-01, score 65), and the Sky view computed view drew with no error."
+   }
   }
  ],
  "progress": {
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 47,
-  "open": 24,
+  "resolved": 52,
+  "open": 20,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
   "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
   "phase5b": "KL-031, KL-032 done 2026-12-12",
   "phase5c": "KL-049 done 2026-12-12",
   "phase6": "merged main; fresh audit 2026-12-12: KL-051 to KL-058 fixed, KL-059 to KL-071 logged open",
-  "phase7": "in progress"
+  "phase7": "KL-061, KL-062, KL-065, KL-067, KL-068, KL-070, KL-072 done 2026-12-12; KL-069 partly"
  }
 }
