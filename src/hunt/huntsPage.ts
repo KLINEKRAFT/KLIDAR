@@ -6,6 +6,8 @@ import { showToast as toast } from '../ui/toast';
 import { toKnownLatLng } from '../data/knownSites';
 import { createHuntsService, type Hunt, type HuntCandidate, type HuntsService } from './service';
 import { toQueueCandidates } from './queue';
+import { matchFinds } from '../notebook/match';
+import { findNumber } from '../notebook/types';
 
 const STATUS: Record<Hunt['status'], string> = { queued: 'Queued', running: 'Scanning', paused: 'Paused', done: 'Finished' };
 const LAW = 'Every result is a possible mound for desk review, not confirmed sites. Never dig or visit; possible burials are protected by Oklahoma law (21 O.S. 1168) and ARPA. Report to the Oklahoma Archeological Survey, (405) 325-7211.';
@@ -26,6 +28,9 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
   let scanning = false;
   let scannedNow = 0;
   let armed = false;
+  let disarm: ReturnType<typeof setTimeout> | undefined;
+  /** Counts scan loops, so one that was stopped cannot carry on beside a newer one. */
+  let run = 0;
   let error = '';
   let lastKey = '';
 
@@ -62,12 +67,16 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
 
   const scanLoop = async (huntId: string) => {
     if (scanning) return;
+    const mine = ++run;
     scanning = true; scannedNow = 0; paint(true);
-    while (scanning && isOpen()) {
+    while (scanning && run === mine && isOpen()) {
       const r = await svc.work();
+      // Stopped, or stopped and started again, while that request was out.
+      if (run !== mine) return;
       if ('error' in r) { toast(r.error === 'signed-out' ? 'Sign in again to keep scanning' : "Can't reach the scan server right now"); break; }
       scannedNow += r.data.scanned;
       await refresh();
+      if (run !== mine) return;
       if (store.get().huntId === huntId) void loadQueue(huntId);
       if (r.data.idle) break;
     }
@@ -76,7 +85,12 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
   };
 
   const openCandidate = (h: Hunt, rows: HuntCandidate[], i: number) => {
-    const cands = toQueueCandidates(rows, toKnownLatLng(store.get().knownSites));
+    // A result on a spot that is already a saved find opens as that find, so Save cannot add it twice.
+    const { matches } = matchFinds(toQueueCandidates(rows, toKnownLatLng(store.get().knownSites)), store.get().finds);
+    const cands = toQueueCandidates(rows, toKnownLatLng(store.get().knownSites)).map((x) => {
+      const f = matches.get(x.id);
+      return f ? { ...x, findId: f.id, findNumber: findNumber(f) } : x;
+    });
     const c = cands[i];
     void svc.markSeen(rows[i].id);
     rows[i].seen = true;
@@ -111,7 +125,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     const all = tapTarget(el('button', { className: 'outline cap', text: 'All hunts' }));
     all.addEventListener('click', () => store.set({ huntId: null }));
     const scan = tapTarget(el('button', { className: scanning ? 'outline cap' : 'accent cap', text: scanning ? 'Stop' : 'Scan now' }));
-    scan.addEventListener('click', () => { if (scanning) { scanning = false; paint(true); } else void scanLoop(h.id); });
+    scan.addEventListener('click', () => { if (scanning) { scanning = false; run++; paint(true); } else void scanLoop(h.id); });
     if (h.status === 'done' || h.status === 'paused') (scan as HTMLButtonElement).disabled = !scanning;
     const pause = tapTarget(el('button', { className: 'outline cap', text: h.status === 'paused' ? 'Resume' : 'Pause' }));
     (pause as HTMLButtonElement).disabled = h.status === 'done';
@@ -121,7 +135,15 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     });
     const del = tapTarget(el('button', { className: 'outline cap', text: armed ? 'Tap again to delete' : 'Delete' }));
     del.addEventListener('click', async () => {
-      if (!armed) { armed = true; del.textContent = 'Tap again to delete'; return; }
+      if (!armed) {
+        armed = true; del.textContent = 'Tap again to delete';
+        // The second tap has to follow soon; an armed button left on screen is a delete waiting for a stray tap.
+        clearTimeout(disarm);
+        disarm = setTimeout(() => { armed = false; paint(true); }, 4000);
+        return;
+      }
+      clearTimeout(disarm);
+      armed = false;
       const r = await svc.remove(h.id);
       if ('error' in r) { toast('Could not delete the hunt'); return; }
       hunts = (hunts ?? []).filter((x) => x.id !== h.id);
