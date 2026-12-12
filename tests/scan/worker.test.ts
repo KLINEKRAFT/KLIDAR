@@ -72,7 +72,7 @@ test('a download that never finishes ends the scan with a not-responding error',
     expect(reads).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     await p;
-    expect(out.at(-1)).toMatchObject({ type: 'error', scanId: 12, code: 'offline' });
+    expect(out.at(-1)).toMatchObject({ type: 'error', scanId: 12, code: 'unavailable' });
   } finally { vi.useRealTimers(); }
 });
 

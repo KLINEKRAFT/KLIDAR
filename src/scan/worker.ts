@@ -34,7 +34,7 @@ const timed = (ms: number): typeof fetch => (u, i) =>
 const windows = createWindowCache(async (win) => {
   // Both steps are limited: a stalled request would otherwise leave a scan or a view waiting for ever.
   const tiles = await findTiles(windowBounds(win), timedFetch(LOOKUP_TIMEOUT_MS));
-  const grid = await withDeadline(readWindow(tiles, win), READ_TIMEOUT_MS, () => new ElevationError('offline', 'Elevation download timed out'));
+  const grid = await withDeadline(readWindow(tiles, win), READ_TIMEOUT_MS, () => new ElevationError('unavailable', 'Elevation download timed out'));
   return { grid, tiles };
 });
 

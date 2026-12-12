@@ -136,3 +136,15 @@ test('when failed tiles leave too little to scan, the read fails rather than loo
   const sliver = { ...files, a: fakeTiff(0, 30, 5, 30, 1) };
   await expect(readWindow(THIRDS, WIN, async (u) => { if (u !== 'a') throw new Error('down'); return sliver[u] as never; }, { retryMs: 0 })).rejects.toMatchObject({ code: 'read-failed' });
 });
+
+test('an error answer from the elevation service is "unavailable"; only a failed request is "offline"', async () => {
+  await expect(findTiles([0, 0, 1, 1], async () => new Response('busy', { status: 429 }))).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(findTiles([0, 0, 1, 1], async () => new Response('<html>', { status: 200 }))).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(findTiles([0, 0, 1, 1], async () => { throw new TypeError('network'); })).rejects.toMatchObject({ code: 'offline' });
+});
+
+test('the coverage lookup tells a service error from being offline', async () => {
+  const { coverageNear } = await import('../../src/elevation/coverage');
+  expect(await coverageNear({ lat: 36, lng: -95 }, async () => new Response('down', { status: 503 }))).toEqual({ error: 'unavailable' });
+  expect(await coverageNear({ lat: 36, lng: -95 }, async () => { throw new TypeError('network'); })).toEqual({ error: 'offline' });
+});

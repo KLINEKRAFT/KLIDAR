@@ -19,6 +19,7 @@ const ERROR_TEXT: Record<string, string> = {
   'no-tiles': 'No 1 m lidar here yet',
   offline: 'Elevation service not responding. Try again.',
   'read-failed': 'Elevation service not responding. Try again.',
+  unavailable: 'The elevation service is having trouble. Try again later.',
 };
 
 export interface RunScanOptions {
