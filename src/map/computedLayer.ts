@@ -31,15 +31,18 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
   let cancelled = false;
   let lastCandidates = store.get().candidates;
 
+  let canvas: HTMLCanvasElement | null = null;
+
   const remove = () => {
     if (map.getLayer(ID)) map.removeLayer(ID);
     if (map.getSource(ID)) map.removeSource(ID);
   };
 
   const paint = (r: { rgba: Uint8ClampedArray; w: number; h: number; corners: [number, number][] }) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = r.w;
-    canvas.height = r.h;
+    // One canvas is kept and redrawn: a fresh one per render (up to 2200 x 2200) piles up on iOS.
+    canvas ??= document.createElement('canvas');
+    if (canvas.width !== r.w) canvas.width = r.w;
+    if (canvas.height !== r.h) canvas.height = r.h;
     let ctx: CanvasRenderingContext2D | null = null;
     try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
     ctx?.putImageData(new ImageData(r.rgba as unknown as Uint8ClampedArray<ArrayBuffer>, r.w, r.h), 0, 0);

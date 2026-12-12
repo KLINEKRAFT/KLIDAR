@@ -96,3 +96,12 @@ test('the hunt outline goes once the map shows other candidates', () => {
   store.set({ candidates: [{ id: 'C-01' } as never] });
   expect(store.get().huntArea).toBeNull();
 });
+
+// KL-032
+test('the outline is not rebuilt for state changes that do not touch it', () => {
+  const { store } = setup();
+  const spy = vi.spyOn(JSON, 'stringify');
+  for (let i = 0; i < 5; i++) store.set({ gps: { ...store.get().gps, heading: i } });
+  expect(spy).not.toHaveBeenCalled();
+  spy.mockRestore();
+});

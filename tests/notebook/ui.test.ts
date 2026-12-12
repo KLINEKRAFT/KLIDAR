@@ -167,3 +167,22 @@ test('a second tap on the delete confirmation does not send a second delete', as
   finish();
   await vi.waitFor(() => expect(store.get().sheet).toBe('none'));
 });
+
+// KL-032: the finds list was serialised on every state change, including each compass tick.
+test('the notebook does no work for state changes while another page is showing', () => {
+  const { store } = page({ page: { name: 'map' as const } });
+  const spy = vi.spyOn(JSON, 'stringify');
+  for (let i = 0; i < 5; i++) store.set({ gps: { ...store.get().gps, heading: i } });
+  expect(spy).not.toHaveBeenCalled();
+  spy.mockRestore();
+});
+
+test('an open notebook is not rebuilt by a change that is not about finds', () => {
+  const { store, root } = page();
+  const before = root.querySelector('.find-list');
+  const spy = vi.spyOn(JSON, 'stringify');
+  store.set({ gps: { ...store.get().gps, heading: 90 } });
+  expect(spy).not.toHaveBeenCalled();
+  expect(root.querySelector('.find-list')).toBe(before);
+  spy.mockRestore();
+});

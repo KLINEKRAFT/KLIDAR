@@ -95,3 +95,12 @@ test('lines are held to 500 m; a find gets an east-west line three times its wid
   const [s, t] = lineAround(36, -95, 5);
   expect(distanceM({ lat: s[1], lng: s[0] }, { lat: t[1], lng: t[0] })).toBeCloseTo(60, 0);
 });
+
+// KL-032
+test('the profile line is not rebuilt for state changes that do not touch it', () => {
+  const { store } = setup();
+  const spy = vi.spyOn(JSON, 'stringify');
+  for (let i = 0; i < 5; i++) store.set({ gps: { ...store.get().gps, heading: i } });
+  expect(spy).not.toHaveBeenCalled();
+  spy.mockRestore();
+});

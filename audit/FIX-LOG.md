@@ -362,6 +362,24 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`, `src/ui/legal.ts`
 - **Verified:** 10 tests failed first, then passed. Chromium at 390 x 844: three filters 354 px wide with full labels; field notice gap 10 px; a 76-character toast spans 16 to 374 px on two lines; terrain rows overlap 1 px; search placeholder still fits. Screenshots after/KL-042-search-clear-390.jpg, after/KL-042-site-filters-390.jpg, after/KL-042-law-cards-390.jpg. The clear button rule is WebKit-prefixed and was seen in Chromium only, not Safari.
 
+### KL-031 · Computed views (P3)
+
+- **Problem:** Replaced view requests were still fully computed, each render made a new canvas up to 2200 x 2200, and a throw while reading candidate detail left the sheet on "Reading the scan...".
+- **Root cause:** The worker handled every render message in turn with no idea a newer one was waiting; paint() created a canvas each time; the detail handler had no try/catch.
+- **Change:** The worker notes the newest render request, yields once, and answers "superseded" for any request that has been replaced before computing it. The map layer keeps one canvas and redraws it. A detail read that throws answers with no detail.
+- **Why this way:** The map layer already ignores answers to requests it has replaced, so the new answer needs no handling. Nothing in the render or detail maths changed.
+- **Files:** `src/scan/worker.ts`, `src/map/computedLayer.ts`, `tests/scan/worker.test.ts`, `tests/map/computedLayer.test.ts`
+- **Verified:** 3 tests failed first, then passed (two requests queued together: the first is dropped and the second drawn; two renders use one canvas; a throwing detail read answers). In Chromium, four view taps in a row ended on Sky view with no console errors, but the USGS elevation service was returning 504 at the time, so the computed picture itself could not be confirmed in the browser.
+
+### KL-032 · Store subscribers (P3)
+
+- **Problem:** Every state change, including each compass tick, serialised all finds and rebuilt two map outlines; dragging the topo year slider re-added the map source on every step.
+- **Root cause:** Subscribers compared serialised copies of their data without first checking whether their part of the state had changed.
+- **Change:** The notebook does nothing while another page is showing and only re-serialises when handed a different list. The hunt outline and profile line return early unless their own state changed. A layer that is already showing gets new tiles 200 ms after the value settles; switching a layer on or off is still immediate.
+- **Why this way:** Reference checks cost nothing and keep the existing comparison as the second line of defence.
+- **Files:** `src/notebook/notebookPage.ts`, `src/hunt/drawArea.ts`, `src/profile/profileTool.ts`, `src/map/contextLayers.ts`, `tests/notebook/ui.test.ts`, `tests/hunt/draw.test.ts`, `tests/profile/profileTool.test.ts`, `tests/map/contextLayers.test.ts`
+- **Verified:** 5 tests failed first, then passed, and were confirmed to fail against the old code. Not measured on the phone; the notebook still rebuilds (and loses its scroll position) when a find really changes.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

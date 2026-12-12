@@ -879,7 +879,18 @@
    "confidence": "High (code)",
    "verification": "Count compute calls in a Vitest worker test.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/scan/worker.ts",
+     "src/map/computedLayer.ts",
+     "tests/scan/worker.test.ts",
+     "tests/map/computedLayer.test.ts"
+    ],
+    "change": "The worker notes the newest render request, yields once, and answers \"superseded\" for any request that has been replaced before computing it. The map layer keeps one canvas and redraws it. A detail read that throws answers with no detail.",
+    "reason": "The map layer already ignores answers to requests it has replaced, so the new answer needs no handling. Nothing in the render or detail maths changed.",
+    "verified": "3 tests failed first, then passed (two requests queued together: the first is dropped and the second drawn; two renders use one canvas; a throwing detail read answers). In Chromium, four view taps in a row ended on Sky view with no console errors, but the USGS elevation service was returning 504 at the time, so the computed picture itself could not be confirmed in the browser."
+   }
   },
   {
    "id": "KL-032",
@@ -898,7 +909,22 @@
    "confidence": "High (code)",
    "verification": "Profiler; unit test call counts.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/notebook/notebookPage.ts",
+     "src/hunt/drawArea.ts",
+     "src/profile/profileTool.ts",
+     "src/map/contextLayers.ts",
+     "tests/notebook/ui.test.ts",
+     "tests/hunt/draw.test.ts",
+     "tests/profile/profileTool.test.ts",
+     "tests/map/contextLayers.test.ts"
+    ],
+    "change": "The notebook does nothing while another page is showing and only re-serialises when handed a different list. The hunt outline and profile line return early unless their own state changed. A layer that is already showing gets new tiles 200 ms after the value settles; switching a layer on or off is still immediate.",
+    "reason": "Reference checks cost nothing and keep the existing comparison as the second line of defence.",
+    "verified": "5 tests failed first, then passed, and were confirmed to fail against the old code. Not measured on the phone; the notebook still rebuilds (and loses its scroll position) when a find really changes."
+   }
   },
   {
    "id": "KL-033",
@@ -1314,9 +1340,10 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 34,
-  "open": 16,
+  "resolved": 36,
+  "open": 14,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
-  "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open"
+  "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
+  "phase5b": "KL-031, KL-032 done 2026-12-12"
  }
 }

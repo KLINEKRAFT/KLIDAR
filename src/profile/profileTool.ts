@@ -61,7 +61,10 @@ export function mountProfileTool(
   let panel: { node: HTMLElement; update: (s: AppState) => void } | null = null;
   let lastData = '';
 
+  let lastProfile: AppState['profile'] | undefined;
   const draw = (s: AppState) => {
+    if (s.profile === lastProfile) return;
+    lastProfile = s.profile;
     const data = features(s);
     const key = JSON.stringify(data);
     if (key === lastData) return;

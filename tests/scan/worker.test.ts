@@ -12,8 +12,13 @@ vi.mock('../../src/elevation/read', async (orig) => ({
 vi.mock('../../src/scan/nhd', () => ({ fetchFlowlines: async () => [], NHD_TIMEOUT_MS: 1 }));
 vi.mock('../../src/scan/wells', () => ({ fetchWells: async () => [] }));
 vi.mock('../../src/scan/ponds', () => ({ fetchWaterbodies: async () => [] }));
+const detailThrows = { on: false };
+vi.mock('../../src/scan/detail', async (orig) => {
+  const real = await orig<typeof import('../../src/scan/detail')>();
+  return { ...real, candidateDetail: (...a: Parameters<typeof real.candidateDetail>) => { if (detailThrows.on) throw new Error('bad grid'); return real.candidateDetail(...a); } };
+});
 const ran = vi.fn();
-vi.mock('../../src/scan/pipeline', () => ({ runPipeline: (...a: unknown[]) => { ran(...a); return []; } }));
+vi.mock('../../src/scan/pipeline', () => ({ runPipeline: (...a: unknown[]) => { ran(...a); (a[1] as { onGrid?: (g: unknown) => void }).onGrid?.(a[0]); return []; } }));
 
 const out: WorkerOut[] = [];
 const send = (m: WorkerIn) => (self as unknown as { onmessage(e: { data: WorkerIn }): Promise<void> }).onmessage({ data: m });
@@ -83,4 +88,34 @@ test('the tile lookup is given a fetch of its own, so it can be timed out', asyn
   reads[0].resolve();
   await p;
   expect(typeof vi.mocked(findTiles).mock.calls.at(-1)?.[1]).toBe('function');
+});
+
+// KL-031
+const macrotask = () => new Promise((r) => setTimeout(r, 5));
+const view = { view: 'sky', reliefScale: 15, sunAzimuth: 315, sunAltitude: 35, exaggeration: 2 } as never;
+
+test('a render that was replaced before it started is not computed', async () => {
+  const b: [number, number, number, number] = [-90, 36, -89.99, 36.01];
+  const first = send({ type: 'render', reqId: 1, bounds: b, params: view });
+  const second = send({ type: 'render', reqId: 2, bounds: b, params: view });
+  await macrotask();
+  await tick();
+  reads.forEach((r) => r.resolve());
+  await Promise.all([first, second]);
+  const replies = out.filter((m) => m.type === 'render') as { reqId: number; data?: unknown; error?: string }[];
+  expect(replies.find((m) => m.reqId === 1)).toMatchObject({ error: 'superseded' });
+  expect(replies.find((m) => m.reqId === 2)?.data).toBeDefined();
+});
+
+test('a candidate detail that throws still answers, so the sheet does not wait for ever', async () => {
+  const p = send(scan(20, -91));
+  await tick();
+  reads[0].resolve();
+  await p;
+  out.length = 0;
+  detailThrows.on = true;
+  try {
+    await send({ type: 'detail', reqId: 5, lat: 36.005, lng: -90.995, outline: [], diameterM: 20 });
+  } finally { detailThrows.on = false; }
+  expect(out).toEqual([{ type: 'detail', reqId: 5, detail: null }]);
 });

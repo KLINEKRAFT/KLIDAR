@@ -14,11 +14,19 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
   let sort: Sort = 'score';
   let status: FindStatus | '' = '';
   let lastKey = '';
+  let lastFinds: AppState['finds'] | null = null;
+  let findsKey = '';
   const render = (s: AppState) => {
-    const key = `${s.page.name}|${s.account?.email ?? ''}|${JSON.stringify(s.finds)}`;
+    // Nothing to do while another page is showing; this runs on every state change.
+    if (s.page.name !== 'notebook') {
+      if (lastKey) { lastKey = ''; host.replaceChildren(); }
+      return;
+    }
+    // The list is only serialised when the store hands over a different list.
+    if (s.finds !== lastFinds) { lastFinds = s.finds; findsKey = JSON.stringify(s.finds); }
+    const key = `${s.account?.email ?? ''}|${findsKey}`;
     if (key === lastKey) return;
     lastKey = key;
-    if (s.page.name !== 'notebook') { host.replaceChildren(); return; }
     host.replaceChildren(build(s));
   };
 

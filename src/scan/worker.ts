@@ -53,6 +53,9 @@ let profileGrid: Grid | null = null;
 const holds = (g: Grid | null, pts: [number, number][]): g is Grid =>
   !!g && pts.every(([lng, lat]) => { const [x, y] = toUtm(lng, lat, g.zone); return covers(g, x, y); });
 
+/** The newest render request; older ones still waiting are dropped. */
+let latestRender = 0;
+
 self.onmessage = async (e: MessageEvent<WorkerIn>) => {
   const msg = e.data;
   if (msg.type === 'detail') {
@@ -60,7 +63,9 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     const g = last;
     const [x, y] = toUtm(msg.lng, msg.lat, g.zone);
     const outline = msg.outline.map(([lng, lat]) => toUtm(lng, lat, g.zone) as [number, number]);
-    const detail = candidateDetail(g, { x, y, outline, diameterM: msg.diameterM });
+    // A throw here would leave the candidate sheet waiting; answer with nothing instead.
+    let detail: ReturnType<typeof candidateDetail> = null;
+    try { detail = candidateDetail(g, { x, y, outline, diameterM: msg.diameterM }); } catch { detail = null; }
     post({ type: 'detail', reqId: msg.reqId, detail }, detail ? detail.tiles.map((t) => t.pixels.buffer) : []);
     return;
   }
@@ -81,6 +86,11 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     return;
   }
   if (msg.type === 'render') {
+    // Only the newest view is wanted. Yield once so requests already queued behind this one can
+    // announce themselves, then drop this one if it has been replaced.
+    latestRender = msg.reqId;
+    await new Promise((r) => setTimeout(r, 0));
+    if (latestRender !== msg.reqId) { post({ type: 'render', reqId: msg.reqId, error: 'superseded' }); return; }
     try {
       const r = await renderer.render(msg.bounds, msg.params, { detail: msg.detail });
       const rgba = toRgba(r.gray);
