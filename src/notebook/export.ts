@@ -11,8 +11,8 @@ const TEXT_COLS = new Set<string>(['number', 'status', 'alt', 'first_seen', 'las
 
 const cell = (v: unknown, text = false): string => {
   let s = v == null ? '' : String(v);
-  // A spreadsheet runs a text cell that starts with = + - @ as a formula.
-  if (text && /^[=+\-@]/.test(s)) s = `'${s}`;
+  // A spreadsheet runs a text cell that starts with = + - @ (or a tab or return before one) as a formula.
+  if (text && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

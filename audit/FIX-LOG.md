@@ -380,6 +380,14 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `src/notebook/notebookPage.ts`, `src/hunt/drawArea.ts`, `src/profile/profileTool.ts`, `src/map/contextLayers.ts`, `tests/notebook/ui.test.ts`, `tests/hunt/draw.test.ts`, `tests/profile/profileTool.test.ts`, `tests/map/contextLayers.test.ts`
 - **Verified:** 5 tests failed first, then passed, and were confirmed to fail against the old code. Not measured on the phone; the notebook still rebuilds (and loses its scroll position) when a find really changes.
 
+### KL-048 · Smaller hardening items (P4), partly resolved
+
+- **Problem:** Snapshot bucket had no size or type limit; the CSV formula guard missed a leading tab or return; recently viewed tile addresses stayed cached after sign-out; Google Fonts loads on every start.
+- **Change:** Three of the four items. A new migration limits the snapshot bucket to JPEG files of at most 8 MB. The CSV export also neutralises cells that start with a tab or carriage return. Signing out deletes the cache of recently viewed map tiles (saved offline areas are kept).
+- **Why this way:** Each is the smallest change for its item. The fourth item, loading Geist from Google Fonts on every start, is not done: self-hosting needs the font files added to the repository or a font package added as a dependency, which is Colin's call.
+- **Files:** `supabase/migrations/20261214_snapshot_bucket_limits.sql`, `src/notebook/export.ts`, `src/ui/cache.ts`, `src/ui/settings.ts`, `tests/supabase/migrations.test.ts`, `tests/notebook/export.test.ts`, `tests/ui/sites.test.ts`
+- **Verified:** 3 tests failed first, then passed. The migration was run twice on a local PostgreSQL 16 with a stand-in storage.buckets table: both runs succeeded and the bucket read private, 8388608 bytes, {image/jpeg}. It has NOT been applied to the live Supabase project. Sign-out was checked with a stand-in Cache Storage only, not in Safari.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

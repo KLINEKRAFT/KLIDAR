@@ -8,7 +8,7 @@ import { mountSheet, segment } from './sheet';
 import { showToast } from './toast';
 import { loadPrefs, savePrefs, SENSITIVITY, type CoordFormat, type Sensitivity } from '../state/prefs';
 import { ENGINE_VERSION } from '../scan/pipeline';
-import { clearCaches } from './cache';
+import { clearCaches, forgetRecentTiles } from './cache';
 import { version } from '../../package.json';
 
 export interface SettingsDeps {
@@ -76,6 +76,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     const signOut = tapTarget(el('button', { className: 'outline cap', text: 'Sign out' }));
     signOut.addEventListener('click', async () => {
       await svc.signOut();
+      void forgetRecentTiles();
       store.set({ account: null, knownSites: [] });
     });
     const who = el('span', { className: 'mono hint' });

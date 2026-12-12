@@ -37,3 +37,10 @@ test('hunt_create limits the number of tiles and checks every tile box on the se
   expect(create).toMatch(/jsonb_array_length\(p_tiles\) > 2000/);
   expect(create).toMatch(/not a valid map box/);
 });
+
+// KL-048
+test('the snapshot bucket takes JPEG only, up to 8 MB, and stays private', () => {
+  const s = sql('20261214_snapshot_bucket_limits.sql');
+  expect(s).toMatch(/update storage\.buckets[\s\S]*file_size_limit = 8388608[\s\S]*allowed_mime_types = array\['image\/jpeg'\][\s\S]*where id = 'find-snapshots'/);
+  expect(s).not.toMatch(/public\s*=\s*true/);
+});

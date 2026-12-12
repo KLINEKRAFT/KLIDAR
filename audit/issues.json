@@ -1295,7 +1295,21 @@
    "confidence": "High (code)",
    "verification": "Unit tests; network log shows no fonts.googleapis.com.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "partly resolved",
+   "resolution": {
+    "files": [
+     "supabase/migrations/20261214_snapshot_bucket_limits.sql",
+     "src/notebook/export.ts",
+     "src/ui/cache.ts",
+     "src/ui/settings.ts",
+     "tests/supabase/migrations.test.ts",
+     "tests/notebook/export.test.ts",
+     "tests/ui/sites.test.ts"
+    ],
+    "change": "Three of the four items. A new migration limits the snapshot bucket to JPEG files of at most 8 MB. The CSV export also neutralises cells that start with a tab or carriage return. Signing out deletes the cache of recently viewed map tiles (saved offline areas are kept).",
+    "reason": "Each is the smallest change for its item. The fourth item, loading Geist from Google Fonts on every start, is not done: self-hosting needs the font files added to the repository or a font package added as a dependency, which is Colin's call.",
+    "verified": "3 tests failed first, then passed. The migration was run twice on a local PostgreSQL 16 with a stand-in storage.buckets table: both runs succeeded and the bucket read private, 8388608 bytes, {image/jpeg}. It has NOT been applied to the live Supabase project. Sign-out was checked with a stand-in Cache Storage only, not in Safari."
+   }
   },
   {
    "id": "KL-049",

@@ -18,3 +18,11 @@ export async function clearCaches(): Promise<number> {
   window.dispatchEvent(new CustomEvent('klidar:reload-tiles'));
   return n;
 }
+
+/** The service worker's cache of terrain tiles seen while browsing (see public/sw.js). */
+export const RECENT_TILES = 'klidar-recent-tiles';
+
+/** Forget which map tiles were looked at; used on sign-out. Saved offline areas are kept. */
+export async function forgetRecentTiles(): Promise<void> {
+  try { if (typeof caches !== 'undefined') await caches.delete(RECENT_TILES); } catch { /* Cache Storage blocked */ }
+}

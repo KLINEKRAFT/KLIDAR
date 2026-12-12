@@ -68,6 +68,18 @@ test('signed in: shows the account, site count and sign out', async () => {
   expect(store.get().knownSites).toEqual([]);
 });
 
+// KL-048: map tiles looked at while signed in do not stay on the phone after signing out.
+test('signing out forgets the recently viewed map tiles', async () => {
+  const del = vi.fn(async () => true);
+  vi.stubGlobal('caches', { delete: del });
+  try {
+    const { root } = open({ sheet: 'settings', account: { email: 'c@x' } });
+    btn(root, 'Sign out').click();
+    await flush();
+    expect(del).toHaveBeenCalledWith('klidar-recent-tiles');
+  } finally { vi.unstubAllGlobals(); }
+});
+
 test('importing a file adds the parsed sites and reports skipped rows', async () => {
   const seen = toasts();
   const { root, store, svc } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x') }));
