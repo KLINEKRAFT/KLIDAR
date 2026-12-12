@@ -10,7 +10,7 @@ const POINTS: PointSet = {
 function fakeScene() {
   const calls: Record<string, unknown[]> = {};
   const api: SceneApi = {
-    setPoints: vi.fn(), setColors: vi.fn((c: Float32Array) => { calls.colors = [c]; }), setExaggeration: vi.fn(), setSlice: vi.fn(), setExploded: vi.fn(), dispose: vi.fn(),
+    setPoints: vi.fn(), setColors: vi.fn((c: Float32Array) => { calls.colors = [c]; }), setExaggeration: vi.fn(), setSlice: vi.fn(), setExploded: vi.fn(), setInset: vi.fn(), dispose: vi.fn(),
   };
   return { api, calls };
 }
@@ -45,6 +45,24 @@ test('colour mode, exaggeration, slice and exploded view drive the scene', async
   expect(s.scene.api.setSlice).toHaveBeenLastCalledWith(expect.objectContaining({ on: true }));
   click(s.root, 'Exploded');
   expect(s.scene.api.setExploded).toHaveBeenLastCalledWith(true);
+});
+
+test('the scene is told how much of the screen the controls cover, and again when they are hidden', async () => {
+  const s = open();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalled());
+  expect(s.scene.api.setInset).toHaveBeenCalled();
+  const before = (s.scene.api.setInset as ReturnType<typeof vi.fn>).mock.calls.length;
+  click(s.root, 'Hide controls');
+  expect((s.scene.api.setInset as ReturnType<typeof vi.fn>).mock.calls.length).toBe(before + 1);
+});
+
+test('the info line says the post marks the map centre when opened from the map', async () => {
+  const store = createStore<AppState>(initialState());
+  const root = document.createElement('div');
+  const scene = fakeScene();
+  mountPointsPage(root, store, { load: vi.fn(async (): Promise<PointResult> => ({ data: POINTS })), createScene: async () => scene.api });
+  store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'Map centre' } });
+  await vi.waitFor(() => expect(root.textContent).toMatch(/post marks the map centre/));
 });
 
 test('a colour picker changes the colours and is remembered', async () => {
