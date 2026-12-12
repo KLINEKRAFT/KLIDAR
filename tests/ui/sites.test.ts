@@ -190,3 +190,36 @@ test('repeat taps on Sign in send one request, and the button is off while it is
   finish();
   await vi.waitFor(() => expect(b.disabled).toBe(false));
 });
+
+// KL-065: places searched for while signed in do not stay on the phone after signing out.
+test('signing out forgets the recent search spots', async () => {
+  localStorage.setItem('klidar.recent', JSON.stringify([{ label: 'Spiro', lat: 35.31, lng: -94.57 }]));
+  const { root } = open({ sheet: 'settings', account: { email: 'c@x' } });
+  btn(root, 'Sign out').click();
+  await flush();
+  expect(localStorage.getItem('klidar.recent')).toBeNull();
+});
+
+test('Clear cache forgets recent search spots and says that offline areas are kept', async () => {
+  localStorage.setItem('klidar.recent', JSON.stringify([{ label: 'Spiro', lat: 35.31, lng: -94.57 }]));
+  const { root } = open({ sheet: 'settings' });
+  expect(root.textContent).toMatch(/Offline areas are kept/);
+  btn(root, 'Clear cache').click();
+  await vi.waitFor(() => expect(localStorage.getItem('klidar.recent')).toBeNull());
+});
+
+// KL-067
+test.each([
+  ['Invalid login credentials', /Email or password is not right/],
+  ['Request rate limit reached', /Too many tries/],
+  ['Email not confirmed', /not been confirmed/],
+  ['Database error granting user', /Could not sign in/],
+])('a sign-in refused with "%s" is explained in plain words', async (error, said) => {
+  const seen = toasts();
+  const { root } = open({ sheet: 'settings' }, fakeSvc({ signIn: vi.fn(async () => ({ error })) }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'c@x';
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.value = 'secret-pass';
+  btn(root, 'Sign in').click();
+  await flush();
+  expect(seen.join(' ')).toMatch(said);
+});
