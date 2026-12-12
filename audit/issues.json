@@ -297,7 +297,16 @@
    "confidence": "Medium",
    "verification": "performance.measureUserAgentSpecificMemory or a worker heap log before/after.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "partly resolved",
+   "resolution": {
+    "files": [
+     "src/scan/ponds.ts",
+     "tests/scan/ponds.test.ts"
+    ],
+    "change": "The water mask now works in three full-size arrays, reused in turn, instead of eight alive at once. The arithmetic and its order are unchanged.",
+    "reason": "This was the largest single peak in a scan and could be cut without touching any result. The rest of the finding (about 130 MB the worker keeps after a scan, and relief computed for every cell) needs changes to the scan maths and is left open.",
+    "verified": "Measured in Node on a 2048 x 2048 grid with ponds and no-data holes: peak process memory 356 MB before, 269 MB after (about 87 MB less), run time 613 ms before, 505 ms after. The mask is identical: same cell count and checksum at 300, 700 and 2048 cells square, and a test now pins the count and checksum taken from the old code. Not measured on an iPhone, which is where the limit matters."
+   }
   },
   {
    "id": "KL-011",

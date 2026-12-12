@@ -397,6 +397,15 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `src/ui/dom.ts`, `src/ui/searchBar.ts`, `src/ui/scramble.ts`, `src/ui/rail.ts`, `src/ui/dock.ts`, `src/hunt/huntsPage.ts`, `src/sites/pages.ts`, `src/notebook/notebookPage.ts`, `src/pointcloud/page.ts`, `src/styles/base.css`, `tests/ui/a11ySmall.test.ts`
 - **Verified:** 8 tests failed first, then passed. axe-core 4 in Chromium on the production build: home, Sites, a site page, Settings, Layers and the recent list report no serious or critical violations (baseline: aria-dialog-name serious on every sheet, aria-allowed-role on 19 site cards, plus label-content-name-mismatch on two chips). What remains is the moderate "region" notice for the controls floating over the map. Site cards measure the same as their list item at 390 and 1280 wide; a recent spot was chosen with Tab and Enter. Not tested with VoiceOver; the decode change in particular is verified by unit test only.
 
+### KL-010 · Scan worker memory (P2), partly resolved
+
+- **Problem:** A 2048 x 2048 scan peaked at roughly 265 MB in the water mask alone; iOS may kill the tab mid-scan.
+- **Root cause:** Eight 34 MB arrays were alive at once.
+- **Change:** The water mask now works in three full-size arrays, reused in turn, instead of eight alive at once. The arithmetic and its order are unchanged.
+- **Why this way:** This was the largest single peak in a scan and could be cut without touching any result. The rest of the finding (about 130 MB the worker keeps after a scan, and relief computed for every cell) needs changes to the scan maths and is left open.
+- **Files:** `src/scan/ponds.ts`, `tests/scan/ponds.test.ts`
+- **Verified:** Measured in Node on a 2048 x 2048 grid with ponds and no-data holes: peak process memory 356 MB before, 269 MB after (about 87 MB less), run time 613 ms before, 505 ms after. The mask is identical: same cell count and checksum at 300, 700 and 2048 cells square, and a test now pins the count and checksum taken from the old code. Not measured on an iPhone, which is where the limit matters.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

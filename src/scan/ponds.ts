@@ -34,20 +34,23 @@ const DEFAULTS: Required<WaterOptions> = { roughM: 0.004, minM2: 100, maxM2: 500
 /** Box half-width, cells, for the roughness (a 5 x 5 mean, twice). */
 const BOX = 2;
 
-/** Separable box mean over (2r+1) square cells, edges clamped. */
-function boxMean(src: Float64Array, w: number, h: number, r: number): Float64Array {
-  const tmp = new Float64Array(w * h), out = new Float64Array(w * h), n = 2 * r + 1;
+/**
+ * Separable box mean over (2r+1) square cells, edges clamped, written back over `a`.
+ * `tmp` is scratch of the same size. Working in place keeps a 2048 x 2048 scan to three
+ * full-size arrays here instead of eight (KL-010).
+ */
+function boxMeanInPlace(a: Float64Array, tmp: Float64Array, w: number, h: number, r: number): void {
+  const n = 2 * r + 1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let s = 0;
-    for (let k = -r; k <= r; k++) s += src[y * w + Math.min(w - 1, Math.max(0, x + k))];
+    for (let k = -r; k <= r; k++) s += a[y * w + Math.min(w - 1, Math.max(0, x + k))];
     tmp[y * w + x] = s / n;
   }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let s = 0;
     for (let k = -r; k <= r; k++) s += tmp[Math.min(h - 1, Math.max(0, y + k)) * w + x];
-    out[y * w + x] = s / n;
+    a[y * w + x] = s / n;
   }
-  return out;
 }
 
 /** Square dilation of a 0/1 mask by r cells. */
@@ -112,16 +115,21 @@ export function waterMask(g: Grid, opts: WaterOptions = {}): Uint8Array {
   const o = { ...DEFAULTS, ...opts };
   const { w, h, data } = g;
   const n = w * h, a = g.cell * g.cell;
-  const z = new Float64Array(n), bad = new Float64Array(n);
-  for (let i = 0; i < n; i++) { const v = data[i]; if (Number.isNaN(v)) bad[i] = 1; else z[i] = v; }
-  const mean = boxMean(z, w, h, BOX);
-  const res2 = new Float64Array(n);
-  for (let i = 0; i < n; i++) res2[i] = (z[i] - mean[i]) ** 2;
-  const rough2 = boxMean(res2, w, h, BOX);
-  const badNear = boxMean(boxMean(bad, w, h, BOX), w, h, BOX);
+  // Three full-size work arrays, reused in turn. The arithmetic and its order are unchanged.
+  const tmp = new Float64Array(n), z = new Float64Array(n), work = new Float64Array(n);
   const smooth = new Uint8Array(n);
+  // 1. Cells with no-data within two box widths cannot be judged: mark them in `smooth` for now.
+  for (let i = 0; i < n; i++) work[i] = Number.isNaN(data[i]) ? 1 : 0;
+  boxMeanInPlace(work, tmp, w, h, BOX);
+  boxMeanInPlace(work, tmp, w, h, BOX);
+  for (let i = 0; i < n; i++) smooth[i] = work[i] ? 0 : 1;
+  // 2. Roughness: the mean squared difference from the local mean.
+  for (let i = 0; i < n; i++) { const v = data[i]; z[i] = Number.isNaN(v) ? 0 : v; work[i] = z[i]; }
+  boxMeanInPlace(work, tmp, w, h, BOX);
+  for (let i = 0; i < n; i++) work[i] = (z[i] - work[i]) ** 2;
+  boxMeanInPlace(work, tmp, w, h, BOX);
   const lim = o.roughM * o.roughM;
-  for (let i = 0; i < n; i++) if (!badNear[i] && rough2[i] < lim) smooth[i] = 1;
+  for (let i = 0; i < n; i++) if (smooth[i] && !(work[i] < lim)) smooth[i] = 0;
 
   const out = new Uint8Array(n);
   const label = new Int32Array(n);

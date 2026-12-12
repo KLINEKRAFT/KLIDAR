@@ -133,3 +133,24 @@ test('the pipeline finds lidar ponds itself and takes mapped ponds in lng/lat', 
   expect(withPond!.alt).toBe('Pond dam or spoil');
   expect(withPond!.score).toBeLessThan(base.score);
 });
+
+// KL-010: the water mask was rewritten to use three full-size work arrays instead of eight.
+// The count and checksum below were taken from the old code on the same grid, so any change
+// in what counts as water fails here.
+test('the lower-memory water mask marks exactly the same cells as before', () => {
+  const N = 300;
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const data = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) data[y * N + x] = 200 + 0.01 * x + 2 * Math.sin(x / 37) * Math.cos(y / 53) + (rnd() - 0.5) * 0.4;
+  for (let k = 0; k < 12; k++) {
+    const cx = 100 + Math.floor(rnd() * (N - 200)), cy = 100 + Math.floor(rnd() * (N - 200)), r = 15 + Math.floor(rnd() * 25);
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) data[y * N + x] = 195 + (rnd() - 0.5) * 0.001;
+  }
+  for (let k = 0; k < 2000; k++) data[Math.floor(rnd() * N * N)] = NaN;
+  const m = waterMask({ w: N, h: N, cell: 1, x0: 0, y0: N, zone: 15, data });
+  let sum = 0, hash = 0;
+  for (let i = 0; i < m.length; i++) { sum += m[i]; hash = (hash * 31 + m[i] * (i % 9973)) >>> 0; }
+  expect(sum).toBe(5107);
+  expect(hash).toBe(1298059248);
+});
