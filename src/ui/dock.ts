@@ -70,12 +70,15 @@ export function mountDock(root: HTMLElement, store: Store<AppState>, svc: FindsS
   root.append(scan, dock);
 
   let lastKey = '';
+  let lastList: AppState['candidates'] | null = null;
   const render = (s: AppState) => {
     const n = s.candidates.length;
     const index = Math.min(Math.max(s.dock.index, 0), Math.max(n - 1, 0));
     const key = `${n}|${s.dock.expanded}|${index}|${s.candidates.map(c => c.id + (c.findId ?? '')).join()}`;
-    if (key === lastKey) return;
+    // A new scan can return the same ids in the same number, so the list itself is compared too.
+    if (key === lastKey && s.candidates === lastList) return;
     lastKey = key;
+    lastList = s.candidates;
     root.classList.toggle('expanded', s.dock.expanded && n > 0);
     dock.replaceChildren();
     if (n === 0) return;

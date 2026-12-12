@@ -47,8 +47,13 @@ async function findUsTiles(bbox: [number, number, number, number], fetchFn: type
   } catch {
     throw new ElevationError('offline', 'Elevation service not responding');
   }
-  if (!res.ok) throw new ElevationError('offline', `Elevation service answered ${res.status}`);
-  const body = (await res.json()) as { items?: { downloadURL?: string; publicationDate?: string }[] };
+  if (!res.ok) throw new ElevationError('unavailable', `Elevation service answered ${res.status}`);
+  let body: { items?: { downloadURL?: string; publicationDate?: string }[] };
+  try {
+    body = (await res.json()) as typeof body;
+  } catch {
+    throw new ElevationError('unavailable', 'Elevation service sent an answer that could not be read');
+  }
   const tiles = (body.items ?? [])
     .filter((i) => i.downloadURL?.toLowerCase().endsWith('.tif'))
     .map((i) => ({

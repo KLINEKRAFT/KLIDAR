@@ -1,6 +1,7 @@
 import type { AppState, Store } from '../state/store';
 import { SITE_KINDS, EXACT_M, type NewSite } from '../data/knownSites';
 import { defaultService, refreshSites, type SitesService } from '../data/service';
+import { webUrl } from '../data/importSites';
 import { el, tapTarget } from './dom';
 import { mountSheet } from './sheet';
 import { showToast } from './toast';
@@ -27,29 +28,39 @@ export function mountSiteSheet(root: HTMLElement, store: Store<AppState>, svc: S
     notes.value = d.notes ?? '';
     const test = el('input', { attrs: { type: 'checkbox', name: 'is_test' } });
     test.checked = d.is_test ?? (d.precision_m ?? EXACT_M) <= EXACT_M;
-    const save = tapTarget(el('button', { className: 'accent cap', text: 'Save' }));
-    const del = tapTarget(el('button', { className: 'outline cap', text: 'Delete' }));
+    const save = tapTarget(el('button', { className: 'accent cap', text: 'Save' })) as HTMLButtonElement;
+    const del = tapTarget(el('button', { className: 'outline cap', text: 'Delete' })) as HTMLButtonElement;
+    // One request at a time: a second tap while saving would add the site twice.
+    let busy = false;
+    let armed = false;
+    const setBusy = (b: boolean) => { busy = b; save.disabled = b; del.disabled = b; };
 
     const done = async () => { await refreshSites(store, svc); store.set({ sheet: 'none', siteDraft: null }); };
     save.addEventListener('click', async () => {
+      if (busy) return;
       const n = name.value.trim();
       if (!n) { showToast('Give the site a name'); return; }
       const fields = { name: n, kind: kind.value as NewSite['kind'], notes: notes.value.trim() || null, is_test: test.checked };
+      setBusy(true);
       const r = editing
         ? await svc.update(d.id!, fields)
         : await svc.add([{ ...fields, lat: d.lat, lng: d.lng, precision_m: EXACT_M }]);
-      if (!('data' in r)) { showToast('Could not save. Try again.'); return; }
+      if (!('data' in r)) { setBusy(false); showToast('Could not save. Try again.'); return; }
       await done();
     });
     del.addEventListener('click', async () => {
+      if (busy) return;
+      // Deleting cannot be undone, so it takes a second tap.
+      if (!armed) { armed = true; del.textContent = 'Tap again to delete'; return; }
+      setBusy(true);
       const r = await svc.remove(d.id!);
-      if (!('data' in r)) { showToast('Could not delete. Try again.'); return; }
+      if (!('data' in r)) { setBusy(false); showToast('Could not delete. Try again.'); return; }
       await done();
     });
 
     const profileBtn = d.ext_id && /^US-\d{3}$/i.test(d.ext_id) ? tapTarget(el('button', { className: 'outline cap', text: 'View profile' })) : null;
     profileBtn?.addEventListener('click', () => store.set({ sheet: 'none', siteDraft: null, page: { name: 'site', slug: d.ext_id!.toLowerCase() } }));
-    const links = [d.source_url, d.source_url2].filter(Boolean).map(u => el('a', { className: 'mono hint src-link', text: u!, attrs: { href: u!, target: '_blank', rel: 'noopener noreferrer' } }));
+    const links = [d.source_url, d.source_url2].map(webUrl).filter(Boolean).map(u => el('a', { className: 'mono hint src-link', text: u!, attrs: { href: u!, target: '_blank', rel: 'noopener noreferrer' } }));
     body.append(
       title, where,
       name, kind, notes,

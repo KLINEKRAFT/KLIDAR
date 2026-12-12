@@ -53,3 +53,20 @@ test('a county-sized area is allowed and the cap is stated in km2', () => {
   expect(tiles.length).toBeGreaterThan(500);
   expect(tiles.length).toBeLessThan(700);
 });
+
+// The server (hunt_create) refuses hunts over 2000 tiles and tile boxes wider than 0.1 degrees;
+// the largest hunt the app allows must stay inside both, anywhere lidar is offered.
+test.each([[25, 'south Texas'], [36, 'Oklahoma'], [49, 'the Canadian border'], [60, 'northern Canada']])('the largest allowed hunt at latitude %d (%s) fits the server limits', (lat) => {
+  const sideKm = Math.sqrt(MAX_AREA_KM2) * 0.999;
+  const dLat = sideKm / 111, dLng = sideKm / (111 * Math.cos((lat * Math.PI) / 180));
+  const ring: Ring = [[-95, lat], [-95 + dLng, lat], [-95 + dLng, lat + dLat], [-95, lat + dLat]];
+  expect(areaKm2(ring)).toBeLessThanOrEqual(MAX_AREA_KM2);
+  const tiles = huntTiles(ring);
+  expect(tiles.length).toBeLessThanOrEqual(2000);
+  for (const t of tiles) for (const b of [t.bbox, t.core]) {
+    expect(b[2] - b[0]).toBeGreaterThan(0);
+    expect(b[2] - b[0]).toBeLessThanOrEqual(0.1);
+    expect(b[3] - b[1]).toBeGreaterThan(0);
+    expect(b[3] - b[1]).toBeLessThanOrEqual(0.1);
+  }
+});

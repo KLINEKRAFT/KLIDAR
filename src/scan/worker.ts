@@ -12,12 +12,16 @@ import { covers, lineSection } from './profile';
 import { fillNoData, type Grid } from './grid';
 import { createRenderer } from './renderer';
 import { toRgba } from './terrainViews';
+import { ElevationError } from '../elevation/errors';
+import { LOOKUP_TIMEOUT_MS, READ_TIMEOUT_MS, timedFetch, withDeadline } from '../elevation/deadline';
 import type { WorkerIn, WorkerOut } from './client';
 
 const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
 /** The last scan's cleaned grid, kept so candidate detail can draw from it. */
 let last: Grid | null = null;
+/** The newest scan asked for. An older one that is still downloading stops when it sees it has been replaced. */
+let currentScan = 0;
 
 /**
  * A fetch that gives up after ms. The stream and well lookups only refine the score,
@@ -28,8 +32,10 @@ const timed = (ms: number): typeof fetch => (u, i) =>
 
 /** The last 1 m window read, shared by computed views, scans and profiles so a spot downloads once. */
 const windows = createWindowCache(async (win) => {
-  const tiles = await findTiles(windowBounds(win));
-  return { grid: await readWindow(tiles, win), tiles };
+  // Both steps are limited: a stalled request would otherwise leave a scan or a view waiting for ever.
+  const tiles = await findTiles(windowBounds(win), timedFetch(LOOKUP_TIMEOUT_MS));
+  const grid = await withDeadline(readWindow(tiles, win), READ_TIMEOUT_MS, () => new ElevationError('unavailable', 'Elevation download timed out'));
+  return { grid, tiles };
 });
 
 /** Read and clean the 1 m window for a lng/lat box. */
@@ -88,11 +94,12 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     }
     return;
   }
-  const { bounds, known, minScore } = msg;
+  const { scanId, bounds, known, minScore } = msg;
+  currentScan = scanId;
   try {
     last = null;
     renderer.setScanGrid(null);
-    post({ type: 'step', step: 'fetch', pct: 0 });
+    post({ type: 'step', scanId, step: 'fetch', pct: 0 });
     const win = windowForView(bounds);
     // The window actually scanned (the centre 2 km at most); reused when the computed view already read it.
     // NHD flowlines join the D8 flow for the drainage check; a failed lookup gives none.
@@ -102,15 +109,17 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     const [{ grid, tiles }, streams, wells, ponds] = await Promise.all([
       windows.get(win), fetchFlowlines(box, timed(NHD_TIMEOUT_MS)), fetchWells(box, timed(8000)), fetchWaterbodies(box, timed(NHD_TIMEOUT_MS)),
     ]);
+    if (currentScan !== scanId) return;
     assertCoverage(grid);
     const knownPts = known.map((k) => {
       const [x, y] = toUtm(k.lng, k.lat, win.zone);
       return { id: k.id, x, y, radiusM: k.radiusM };
     });
-    const candidates = runPipeline(grid, { known: knownPts, minScore, streams, wells, ponds, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', step, pct }) });
-    post({ type: 'done', candidates, zone: win.zone, sources: [...new Set(tiles.map((t) => t.project))] });
+    const candidates = runPipeline(grid, { known: knownPts, minScore, streams, wells, ponds, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', scanId, step, pct }) });
+    post({ type: 'done', scanId, candidates, zone: win.zone, sources: [...new Set(tiles.map((t) => t.project))] });
   } catch (err) {
+    if (currentScan !== scanId) return;
     const code = (err as { code?: string }).code ?? 'read-failed';
-    post({ type: 'error', code, message: (err as Error).message });
+    post({ type: 'error', scanId, code, message: (err as Error).message });
   }
 };

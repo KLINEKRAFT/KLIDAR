@@ -126,3 +126,44 @@ test('find markers carry the find number', () => {
   expect(m.textContent).toContain('N-02');
   expect(m.getAttribute('aria-label')).toBe('Saved find N-02, score 90');
 });
+
+const pressed = (root: ParentNode, text: string) => btn(root, text).getAttribute('aria-pressed');
+
+test('a status change that cannot be saved goes back to what it was', async () => {
+  const { root, store } = sheet({}, fakeFinds({ update: vi.fn(async () => ({ error: 'offline' as const })) }, [A, B]));
+  btn(root, 'Ruled out').click();
+  await vi.waitFor(() => expect(pressed(root, 'Promising')).toBe('true'));
+  expect(pressed(root, 'Ruled out')).toBe('false');
+  expect(store.get().finds.find((f) => f.id === 'b')!.status).toBe('promising');
+});
+
+test('a confidence change that cannot be saved goes back to what it was', async () => {
+  const { root, store } = sheet({}, fakeFinds({ update: vi.fn(async () => ({ error: 'offline' as const })) }, [A, B]));
+  btn(root, '2').click();
+  await vi.waitFor(() => expect(pressed(root, '4')).toBe('true'));
+  expect(pressed(root, '2')).toBe('false');
+  expect(store.get().finds.find((f) => f.id === 'b')!.confidence).toBe(4);
+});
+
+test('notes typed just before the sheet closes are still saved', async () => {
+  const { root, store, svc } = sheet();
+  const notes = root.querySelector<HTMLTextAreaElement>('textarea')!;
+  notes.value = 'Low rise beside the creek';
+  store.set({ sheet: 'none' });
+  await vi.waitFor(() => expect(svc.update).toHaveBeenCalledWith('b', { notes: 'Low rise beside the creek' }));
+  expect(svc.update).toHaveBeenCalledTimes(1);
+});
+
+test('a second tap on the delete confirmation does not send a second delete', async () => {
+  let finish!: () => void;
+  const remove = vi.fn(() => new Promise<{ data: null }>((r) => { finish = () => r({ data: null }); }));
+  const { root, store } = sheet({}, fakeFinds({ remove: remove as never }, [A, B]));
+  btn(root, 'Delete').click();
+  const yes = btn(root, 'Delete find and snapshots');
+  yes.click();
+  yes.click();
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(yes.disabled).toBe(true);
+  finish();
+  await vi.waitFor(() => expect(store.get().sheet).toBe('none'));
+});

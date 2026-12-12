@@ -50,3 +50,12 @@ test('GeoJSON points and polygons import', () => {
   expect(sites[1].lat).toBeCloseTo(35.133, 2);
   expect(errors).toEqual(['Feature 3: missing name']);
 });
+
+test('source links keep only http and https addresses', () => {
+  const csv = 'name,lat,lng,source_url,source_url2\nA,35.1,-94.1,javascript:alert(1),https://ok.example/x\nB,35.2,-94.2,HTTP://ok.example/y,data:text/html;base64,AAAA';
+  const { sites } = parseImport(csv, 'sites.csv');
+  expect(sites[0].source_url).toBeNull();
+  expect(sites[0].source_url2).toBe('https://ok.example/x');
+  expect(sites[1].source_url).toBe('HTTP://ok.example/y');
+  expect(sites[1].source_url2).toBeNull();
+});

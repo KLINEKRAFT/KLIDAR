@@ -94,3 +94,94 @@ test('a window that is almost all no-data is reported as no lidar', async () => 
   g.data.fill(1, 0, 50);
   expect(() => assertCoverage(g)).not.toThrow();
 });
+
+const THIRDS: TileRef[] = [
+  { url: 'a', project: 'A', published: '2023' },
+  { url: 'b', project: 'B', published: '2022' },
+  { url: 'c', project: 'C', published: '2021' },
+];
+const WIN = { x0: 0, y0: 30, w: 90, h: 30, zone: 15 };
+const thirds = () => ({ a: fakeTiff(0, 30, 30, 30, 1), b: fakeTiff(30, 30, 30, 30, 2), c: fakeTiff(60, 30, 30, 30, 3) }) as Record<string, unknown>;
+
+test('one unreadable tile is skipped and the rest of the window is still read', async () => {
+  const files = thirds();
+  const open = vi.fn(async (u: string) => { if (u === 'b') throw new Error('502'); return files[u] as never; });
+  const g = await readWindow(THIRDS, WIN, open, { retryMs: 0 });
+  expect(g.data[10]).toBe(1);
+  expect(Number.isNaN(g.data[45])).toBe(true);
+  expect(g.data[80]).toBe(3);
+  // The failed tile was tried a second time before it was given up on.
+  expect(open.mock.calls.filter(([u]) => u === 'b')).toHaveLength(2);
+});
+
+test('a tile that fails once is read on the second try', async () => {
+  const files = thirds();
+  let tries = 0;
+  const g = await readWindow(THIRDS, WIN, async (u) => { if (u === 'b' && tries++ === 0) throw new Error('reset'); return files[u] as never; }, { retryMs: 0 });
+  expect(g.data[45]).toBe(2);
+});
+
+test('a tile whose pixels cannot be read is skipped like one that cannot be opened', async () => {
+  const files = thirds();
+  const bad = { getImage: async () => ({ ...(await (files.b as ReturnType<typeof fakeTiff>).getImage()), readRasters: async () => { throw new Error('range'); } }) };
+  const g = await readWindow(THIRDS, WIN, async (u) => (u === 'b' ? bad : files[u]) as never, { retryMs: 0 });
+  expect(g.data[10]).toBe(1);
+  expect(Number.isNaN(g.data[45])).toBe(true);
+});
+
+test('when failed tiles leave too little to scan, the read fails rather than looking like no coverage', async () => {
+  const files = thirds();
+  await expect(readWindow(THIRDS, WIN, async () => { throw new Error('down'); }, { retryMs: 0 })).rejects.toMatchObject({ code: 'read-failed' });
+  // Only a sliver read (under the coverage needed to scan) with the rest failed.
+  const sliver = { ...files, a: fakeTiff(0, 30, 5, 30, 1) };
+  await expect(readWindow(THIRDS, WIN, async (u) => { if (u !== 'a') throw new Error('down'); return sliver[u] as never; }, { retryMs: 0 })).rejects.toMatchObject({ code: 'read-failed' });
+});
+
+test('an error answer from the elevation service is "unavailable"; only a failed request is "offline"', async () => {
+  await expect(findTiles([0, 0, 1, 1], async () => new Response('busy', { status: 429 }))).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(findTiles([0, 0, 1, 1], async () => new Response('<html>', { status: 200 }))).rejects.toMatchObject({ code: 'unavailable' });
+  await expect(findTiles([0, 0, 1, 1], async () => { throw new TypeError('network'); })).rejects.toMatchObject({ code: 'offline' });
+});
+
+test('the coverage lookup tells a service error from being offline', async () => {
+  const { coverageNear } = await import('../../src/elevation/coverage');
+  expect(await coverageNear({ lat: 36, lng: -95 }, async () => new Response('down', { status: 503 }))).toEqual({ error: 'unavailable' });
+  expect(await coverageNear({ lat: 36, lng: -95 }, async () => { throw new TypeError('network'); })).toEqual({ error: 'offline' });
+});
+
+/** A fake GeoTIFF in the given UTM zone whose value at each pixel is its own easting, so sampling can be checked by position. */
+function eastingTiff(zone: number, ox: number, oy: number, w: number, h: number) {
+  return {
+    getImage: async () => ({
+      getOrigin: () => [ox, oy, 0], getResolution: () => [1, -1, 0], getWidth: () => w, getHeight: () => h,
+      getGDALNoData: () => -9999,
+      getGeoKeys: () => ({ ProjectedCSTypeGeoKey: 26900 + zone }),
+      readRasters: async ({ window: [c0, r0, c1, r1] }: { window: number[] }) => {
+        const out = new Float32Array((c1 - c0) * (r1 - r0));
+        for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) out[(r - r0) * (c1 - c0) + (c - c0)] = ox + c + 0.5 - 200000;
+        return [out];
+      },
+    }),
+  };
+}
+
+test('a tile published in the neighbouring UTM zone still fills the window (the 96 W line near Tulsa)', async () => {
+  // Just east of 96 W the window is in zone 15, but this survey was published in zone 14.
+  const win = windowForView([-95.9960, 35.9995, -95.9945, 36.0005]);
+  expect(win.zone).toBe(15);
+  const [cx, cy] = toUtm(-95.99525, 36, 14);
+  const tiff = eastingTiff(14, Math.floor(cx) - 600, Math.floor(cy) + 600, 1200, 1200);
+  const g = await readWindow([{ url: 'z14', project: 'OK_West', published: '2022' }], win, async () => tiff as never);
+  let filled = 0, worst = 0;
+  for (let r = 0; r < win.h; r += 7) for (let c = 0; c < win.w; c += 7) {
+    const v = g.data[r * win.w + c];
+    if (Number.isNaN(v)) continue;
+    filled++;
+    // Where this window cell's centre falls in the tile's own zone.
+    const [lng, lat] = fromUtm(win.x0 + c + 0.5, win.y0 - r - 0.5, 15);
+    worst = Math.max(worst, Math.abs(v + 200000 - toUtm(lng, lat, 14)[0]));
+  }
+  expect(filled).toBeGreaterThan(100);
+  expect(g.data.some((v) => Number.isNaN(v))).toBe(false);
+  expect(worst).toBeLessThan(0.1);
+});

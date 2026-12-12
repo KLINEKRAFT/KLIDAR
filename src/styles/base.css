@@ -51,7 +51,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .chips { align-items: center; }
 .search-hint { position: fixed; top: calc(var(--safe-top) + 56px); left: calc(var(--safe-left) + 14px); right: calc(var(--safe-right) + 64px); color: var(--text); text-shadow: 0 0 6px var(--bg); }
 .search-hint:empty { display: none; }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-top) + 60px); padding: 10px 14px; font-size: 14px; white-space: nowrap; z-index: 5; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-top) + 60px); padding: 10px 14px; font-size: 14px; white-space: nowrap; z-index: 19; }
 .scan-btn { position: fixed; left: 50%; transform: translateX(-50%); width: 150px; bottom: calc(var(--safe-bottom) + 26px + 52px + 16px); clip-path: var(--ch); letter-spacing: 0.16em; color: var(--on-accent); transition: bottom 0.35s cubic-bezier(.2,.8,.2,1); }
 .expanded .scan-btn { bottom: calc(var(--safe-bottom) + 26px + 230px + 16px); }
 .dock { position: fixed; left: calc(var(--safe-left) + 12px); right: calc(var(--safe-right) + 12px); bottom: calc(var(--safe-bottom) + 26px); }
@@ -77,8 +77,9 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .dock-pager [data-pager] i { width: 5px; height: 5px; background: var(--dim); }
 .dock-pager [data-pager].on i { background: var(--accent); }
 .dock-collapse { position: absolute; right: 0; top: 0; }
-.backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto; background: var(--panel); clip-path: var(--sheet-top);
+/* Sheets draw above full-screen pages (15) and below first launch (18); the toast sits above both. */
+.backdrop { position: fixed; inset: 0; z-index: 16; background: rgba(0, 0, 0, 0.35); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 17; max-height: 78vh; overflow-y: auto; background: var(--panel); clip-path: var(--sheet-top);
   padding: 0 calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 20px) calc(var(--safe-left) + 16px); animation: sheet-in 0.32s cubic-bezier(.2,.8,.2,1); }
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 .sheet-handle { display: grid; place-items: center; width: 100%; }

@@ -7,12 +7,19 @@ type Datasets = PointsIn['datasets'];
 export async function datasetsAt(lat: number, lng: number, fetcher: typeof fetch = fetch): Promise<{ data: Datasets } | { error: 'offline' | 'unavailable' }> {
   // About 100 m is enough to pick a dataset; the box itself is cut on the phone.
   const r = (v: number) => Math.round(v * 1000) / 1000;
+  let res: Response;
   try {
-    const res = await fetcher(`/api/pointclouds?lat=${r(lat)}&lng=${r(lng)}`);
-    if (!res.ok) return { error: 'unavailable' };
-    return { data: ((await res.json()) as { datasets: Datasets }).datasets };
+    res = await fetcher(`/api/pointclouds?lat=${r(lat)}&lng=${r(lng)}`);
   } catch {
     return { error: 'offline' };
+  }
+  // An answer that is an error, or not the list we expect, means the service is in trouble, not that the phone is offline.
+  if (!res.ok) return { error: 'unavailable' };
+  try {
+    const datasets = ((await res.json()) as { datasets?: Datasets }).datasets;
+    return Array.isArray(datasets) ? { data: datasets } : { error: 'unavailable' };
+  } catch {
+    return { error: 'unavailable' };
   }
 }
 

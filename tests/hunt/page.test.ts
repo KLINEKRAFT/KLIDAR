@@ -102,3 +102,13 @@ test('Pause and Delete; delete asks twice', async () => {
   await vi.waitFor(() => expect(svc.remove).toHaveBeenCalledWith('h1'));
   await vi.waitFor(() => expect(store.get().huntId).toBeNull());
 });
+
+test('opened straight at Hunts before the account is known, the list loads once the account arrives', async () => {
+  const { root, store } = open({ account: null });
+  const svc = fakeHunts();
+  mountHuntsPage(root, store, svc);
+  expect(svc.list).not.toHaveBeenCalled();
+  store.set({ account: { email: 'c@x' } });
+  await vi.waitFor(() => expect(root.textContent).toContain('Le Flore east'));
+  expect(svc.list).toHaveBeenCalledTimes(1);
+});

@@ -22,6 +22,7 @@ const COMPUTE_TEXT: Record<string, string> = {
   ready: 'Computed view on',
   'no-tiles': 'No 1 m lidar here',
   offline: 'Offline: cannot read lidar',
+  unavailable: 'The lidar service is having trouble. Try again later.',
 };
 
 const WELLS_TEXT: Record<WellsState['status'], (n: number) => string> = {

@@ -32,59 +32,73 @@ const zoneOf = (keys: Record<string, number> | null): number | null => {
   return null;
 };
 
+/** Wait before the one retry of a failed tile, ms. */
+const RETRY_MS = 400;
+
 /**
  * Read a 1 m window from one or more tiles. Tiles are used in the order given
  * (newest first), so the newest survey wins where they overlap. Cells no tile
- * covers stay NaN. Tiles in another UTM zone are skipped.
+ * covers stay NaN. Tiles in another UTM zone or in Canada's Lambert grid are resampled.
+ *
+ * A tile that cannot be opened or read is tried once more and then skipped, so one
+ * bad file does not cost the whole window (an older survey often covers the same
+ * ground). The read fails only when skipped tiles leave too little to scan.
  */
-export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener = fromUrl as unknown as Opener): Promise<Grid> {
+export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener = fromUrl as unknown as Opener, opts: { retryMs?: number } = {}): Promise<Grid> {
   const data = new Float32Array(win.w * win.h).fill(NaN);
   let left = data.length;
+  let failed = 0;
   for (const t of tiles) {
     if (!left) break;
-    let img;
     try {
-      img = await (await open(t.url)).getImage();
+      left -= await fillFrom(t, win, data, open);
     } catch {
-      throw new ElevationError('read-failed', 'Could not open elevation file');
-    }
-    if (img.getGeoKeys()?.ProjectedCSTypeGeoKey === CANADA_EPSG) {
-      left -= await resampleLambert(img, win, data);
-      continue;
-    }
-    const z = zoneOf(img.getGeoKeys());
-    if (z !== null && z !== win.zone) continue;
-    const [ox, oy] = img.getOrigin();
-    const [rx, ry] = img.getResolution();
-    const c0 = Math.max(0, Math.floor((win.x0 - ox) / rx));
-    const r0 = Math.max(0, Math.floor((oy - win.y0) / -ry));
-    const c1 = Math.min(img.getWidth(), Math.ceil((win.x0 + win.w - ox) / rx));
-    const r1 = Math.min(img.getHeight(), Math.ceil((oy - (win.y0 - win.h)) / -ry));
-    if (c1 <= c0 || r1 <= r0) continue;
-    let band: ArrayLike<number>;
-    try {
-      band = ((await img.readRasters({ window: [c0, r0, c1, r1] })) as ArrayLike<number>[])[0];
-    } catch {
-      throw new ElevationError('read-failed', 'Could not read elevation file');
-    }
-    const nd = img.getGDALNoData();
-    const bw = c1 - c0;
-    for (let r = r0; r < r1; r++) {
-      const gy = Math.round(win.y0 - (oy + r * ry)); // grid row of this tile row
-      if (gy < 0 || gy >= win.h) continue;
-      for (let c = c0; c < c1; c++) {
-        const gx = Math.round(ox + c * rx - win.x0);
-        if (gx < 0 || gx >= win.w) continue;
-        const gi = gy * win.w + gx;
-        if (!Number.isNaN(data[gi])) continue;
-        const v = band[(r - r0) * bw + (c - c0)];
-        if (Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd)) continue;
-        data[gi] = v;
-        left--;
+      await new Promise((r) => setTimeout(r, opts.retryMs ?? RETRY_MS));
+      try {
+        left -= await fillFrom(t, win, data, open);
+      } catch {
+        failed++;
       }
     }
   }
+  if (failed && (data.length - left) / data.length < MIN_COVERAGE) throw new ElevationError('read-failed', 'Could not read elevation files');
   return { w: win.w, h: win.h, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data };
+}
+
+/** Fill the window's empty cells from one tile. Returns cells filled; throws when the tile cannot be opened or read. */
+async function fillFrom(t: TileRef, win: UtmWindow, data: Float32Array, open: Opener): Promise<number> {
+  const img = await (await open(t.url)).getImage();
+  if (img.getGeoKeys()?.ProjectedCSTypeGeoKey === CANADA_EPSG) return resample(img, win, data, CANADA_LCC);
+  const z = zoneOf(img.getGeoKeys());
+  // A survey is published in one zone even where it reaches into the next (96 W runs through the
+  // Tulsa and Osage area), so a tile from the neighbouring zone is resampled, not skipped.
+  if (z !== null && z !== win.zone) return resample(img, win, data, utmDef(z));
+  const [ox, oy] = img.getOrigin();
+  const [rx, ry] = img.getResolution();
+  const c0 = Math.max(0, Math.floor((win.x0 - ox) / rx));
+  const r0 = Math.max(0, Math.floor((oy - win.y0) / -ry));
+  const c1 = Math.min(img.getWidth(), Math.ceil((win.x0 + win.w - ox) / rx));
+  const r1 = Math.min(img.getHeight(), Math.ceil((oy - (win.y0 - win.h)) / -ry));
+  if (c1 <= c0 || r1 <= r0) return 0;
+  const band = ((await img.readRasters({ window: [c0, r0, c1, r1] })) as ArrayLike<number>[])[0];
+  const nd = img.getGDALNoData();
+  const bw = c1 - c0;
+  let filled = 0;
+  for (let r = r0; r < r1; r++) {
+    const gy = Math.round(win.y0 - (oy + r * ry)); // grid row of this tile row
+    if (gy < 0 || gy >= win.h) continue;
+    for (let c = c0; c < c1; c++) {
+      const gx = Math.round(ox + c * rx - win.x0);
+      if (gx < 0 || gx >= win.w) continue;
+      const gi = gy * win.w + gx;
+      if (!Number.isNaN(data[gi])) continue;
+      const v = band[(r - r0) * bw + (c - c0)];
+      if (Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd)) continue;
+      data[gi] = v;
+      filled++;
+    }
+  }
+  return filled;
 }
 
 /** Share of a window that must hold real elevation before it is worth scanning. */
@@ -102,20 +116,24 @@ type Image = Awaited<ReturnType<TiffLike['getImage']>>;
 /** Lattice spacing, in cells, for projecting window cells into a tile's CRS; interpolated between. */
 const LATTICE = 16;
 
+const utmDef = (zone: number) => `+proj=utm +zone=${zone} +datum=NAD83 +units=m +no_defs`;
+
 /**
- * Fill the window's empty cells from a tile in Canada Atlas Lambert (EPSG:3979):
+ * Fill the window's empty cells from a tile in another projection (Canada Atlas
+ * Lambert, EPSG:3979, or a neighbouring UTM zone), given as a proj4 definition:
  * each UTM cell centre is projected into the tile and sampled bilinearly.
  * Projections run on a coarse lattice; over 2 km the error of interpolating
  * between lattice points is far below a millimetre. Returns cells filled.
  */
-async function resampleLambert(img: Image, win: UtmWindow, data: Float32Array): Promise<number> {
-  const utm = `+proj=utm +zone=${win.zone} +datum=NAD83 +units=m +no_defs`;
-  const toLcc = proj4(utm, CANADA_LCC);
+async function resample(img: Image, win: UtmWindow, data: Float32Array, tileCrs: string): Promise<number> {
+  const toLcc = proj4(utmDef(win.zone), tileCrs);
   const nx = Math.ceil(win.w / LATTICE) + 1, ny = Math.ceil(win.h / LATTICE) + 1;
   const lx = new Float64Array(nx * ny), ly = new Float64Array(nx * ny);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const [x, y] = toLcc.forward([win.x0 + Math.min(i * LATTICE, win.w), win.y0 - Math.min(j * LATTICE, win.h)]);
+    // The lattice runs past the window's edge at full spacing: the interpolation below assumes even spacing,
+    // so clamping the last point to the edge would shift cells in the last partial step by metres.
+    const [x, y] = toLcc.forward([win.x0 + i * LATTICE, win.y0 - j * LATTICE]);
     lx[j * nx + i] = x; ly[j * nx + i] = y;
     minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
   }
@@ -126,12 +144,7 @@ async function resampleLambert(img: Image, win: UtmWindow, data: Float32Array): 
   const r0 = Math.max(0, Math.floor((oy - maxY) / -ry) - 2);
   const r1 = Math.min(img.getHeight(), Math.ceil((oy - minY) / -ry) + 2);
   if (c1 <= c0 || r1 <= r0) return 0;
-  let band: ArrayLike<number>;
-  try {
-    band = ((await img.readRasters({ window: [c0, r0, c1, r1] })) as ArrayLike<number>[])[0];
-  } catch {
-    throw new ElevationError('read-failed', 'Could not read elevation file');
-  }
+  const band = ((await img.readRasters({ window: [c0, r0, c1, r1] })) as ArrayLike<number>[])[0];
   const nd = img.getGDALNoData();
   const bw = c1 - c0, bh = r1 - r0;
   const val = (c: number, r: number): number => {

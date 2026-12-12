@@ -100,7 +100,38 @@ test('the site sheet edits and deletes an existing site', async () => {
   const { root, svc } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { ...SPIRO } });
   expect(root.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Spiro Mounds');
   btn(root, 'Delete').click();
+  await flush();
+  // The first tap only arms the button; a slip of the thumb must not delete a site.
+  expect(svc.remove).not.toHaveBeenCalled();
+  btn(root, 'Tap again to delete').click();
   await vi.waitFor(() => expect(svc.remove).toHaveBeenCalledWith('s1'));
+});
+
+test('a second tap on Save while the first is still saving does not add the site twice', async () => {
+  let finish!: () => void;
+  const add = vi.fn((s: Omit<KnownSite, 'id'>[]) => new Promise<{ data: KnownSite[] }>((r) => { finish = () => r({ data: s.map((x, i) => ({ ...x, id: `n${i}` })) }); }));
+  const { root, store } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { lat: 35.3, lng: -94.5 } }, fakeSvc({ add: add as never }));
+  root.querySelector<HTMLInputElement>('input[name="name"]')!.value = 'Rise';
+  const save = btn(root, 'Save');
+  save.click();
+  save.click();
+  await flush();
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(save.disabled).toBe(true);
+  finish();
+  await vi.waitFor(() => expect(store.get().sheet).toBe('none'));
+});
+
+test('a failed save lets you try again', async () => {
+  const add = vi.fn(async () => ({ error: 'offline' as const }));
+  const { root } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { lat: 35.3, lng: -94.5 } }, fakeSvc({ add: add as never }));
+  root.querySelector<HTMLInputElement>('input[name="name"]')!.value = 'Rise';
+  const save = btn(root, 'Save');
+  save.click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(2));
 });
 
 test('the site sheet asks to sign in first when signed out', () => {
@@ -115,4 +146,10 @@ test('a known site carrying a reference id links to its public profile', () => {
   btn(root, 'View profile').click();
   expect(store.get().page).toEqual({ name: 'site', slug: 'us-001' });
   expect(store.get().sheet).toBe('none');
+});
+
+test('the site sheet only links http and https sources', () => {
+  const { root } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { ...SPIRO, source_url: 'javascript:alert(1)', source_url2: 'https://ok.example/x' } });
+  const hrefs = [...root.querySelectorAll<HTMLAnchorElement>('a.src-link')].map((a) => a.getAttribute('href'));
+  expect(hrefs).toEqual(['https://ok.example/x']);
 });

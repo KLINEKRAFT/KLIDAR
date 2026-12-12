@@ -82,14 +82,27 @@ begin
 end $$;
 
 -- Next find number for the signed-in user (N-01, N-02, ...).
-create or replace function public.next_find_seq() returns integer
-language sql stable security invoker as $$
-  select coalesce(max(seq), 0) + 1 from public.finds where owner = auth.uid()
-$$;
+-- Created only when missing: 20261212 replaces it with a counter that never reuses a
+-- number, and re-running this file must not put the older version back.
+do $$
+begin
+  if to_regprocedure('public.next_find_seq()') is null then
+    execute $fn$
+      create function public.next_find_seq() returns integer
+      language sql stable security invoker set search_path = '' as $body$
+        select coalesce(max(seq), 0) + 1 from public.finds where owner = auth.uid()
+      $body$
+    $fn$;
+  end if;
+end $$;
 
 drop trigger if exists finds_touch on public.finds;
-create or replace function public.finds_touch() returns trigger language plpgsql as $$
-begin new.updated_at := now(); return new; end $$;
+create or replace function public.finds_touch() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := pg_catalog.now();
+  return new;
+end $$;
 create trigger finds_touch before update on public.finds for each row execute function public.finds_touch();
 
 -- Private bucket for snapshots; each user reads and writes only their own folder.
