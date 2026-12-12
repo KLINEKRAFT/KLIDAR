@@ -1,7 +1,11 @@
 // Time limits for the public elevation and lidar services, which can accept a request and never answer.
 
-/** How long a lookup (which files cover this spot) may take. */
-export const LOOKUP_TIMEOUT_MS = 30_000;
+/**
+ * How long a lookup (which files cover this spot) may take. The USGS index has been measured
+ * answering in 24 s, and its own gateway gives up at about 30 s, so this sits above that:
+ * it only ends requests the service has already abandoned.
+ */
+export const LOOKUP_TIMEOUT_MS = 45_000;
 /** How long reading one 1 m window out of its GeoTIFFs may take. */
 export const READ_TIMEOUT_MS = 90_000;
 /** How long one point-cloud file may take. */

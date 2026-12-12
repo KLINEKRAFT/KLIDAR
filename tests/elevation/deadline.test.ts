@@ -39,3 +39,8 @@ test('a deadline rejects work that never finishes, and leaves finished work alon
   await expect(withDeadline(Promise.resolve(3), 1000, () => new Error('too slow'))).resolves.toBe(3);
   await expect(withDeadline(Promise.reject(new Error('own')), 1000, () => new Error('too slow'))).rejects.toThrow('own');
 });
+
+test('the lookup limit is longer than the 30 s at which the USGS gateway itself gives up', async () => {
+  const { LOOKUP_TIMEOUT_MS } = await import('../../src/elevation/deadline');
+  expect(LOOKUP_TIMEOUT_MS).toBeGreaterThan(30_000);
+});
