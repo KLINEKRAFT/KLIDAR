@@ -16,6 +16,8 @@ export interface SceneApi {
   setExaggeration(v: number): void;
   setSlice(s: Slice): void;
   setExploded(on: boolean): void;
+  /** Pixels at the bottom of the canvas covered by the controls. */
+  setInset(px: number): void;
   dispose(): void;
 }
 export interface PointsDeps {
@@ -123,16 +125,26 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       el('p', { className: 'hint', text: 'Public 3DEP lidar points. A candidate is a possibility, not a confirmed site. Never dig, probe or collect at one, and do not go to one to look.' }));
     const panel = frame(el('div', { className: 'panel pc-panel' }, controls));
     const hide = tapTarget(el('button', { className: 'outline cap pc-hide', text: 'Hide controls' }));
+    const bottom = el('div', { className: 'pc-bottom' }, hide, panel);
+    // Keep the opened spot in the middle of the part of the screen the controls leave clear.
+    const coveredPx = () => {
+      const host = canvasHost.getBoundingClientRect(), b = bottom.getBoundingClientRect();
+      return host.height && b.height ? Math.max(0, host.bottom - b.top) : 0;
+    };
+    const syncInset = () => scene?.setInset(coveredPx());
+    const insetObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(syncInset) : null;
+    insetObserver?.observe(bottom);
     hide.addEventListener('click', () => {
       const on = panel.toggleAttribute('hidden');
       hide.textContent = on ? 'Show controls' : 'Hide controls';
+      syncInset();
     });
 
     root.append(el('div', { className: 'page pc-page', attrs: { role: 'region', 'aria-label': '3D view' } },
       canvasHost,
       el('header', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, el('span', { className: 'cap page-kicker', text: '3D · USGS 3DEP' }), el('span', { className: 'pc-label', text: label }))),
       status,
-      el('div', { className: 'pc-bottom' }, hide, panel)));
+      bottom));
 
     void (async () => {
       const r = await deps.load(lat, lng, (done, total) => { if (!closed) status.textContent = `Reading points · ${done} of ${total} tiles`; });
@@ -143,18 +155,19 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       if (closed) { s.dispose(); return; }
       scene = s;
       status.remove();
+      s.setInset(coveredPx());
       s.setPoints(points);
       paintPickers();
       recolor();
       s.setExaggeration(exag);
       s.setSlice({ ...slice });
       s.setExploded(exploded);
-      info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${BOX_M} m box`.replace('  ', ' ');
+      info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${BOX_M} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
       const present = new Set(Array.from(points.cls, classGroup));
       legend.textContent = `Bottom to top: ${LAYER_ORDER.filter(g => present.has(g)).map(g => GROUP_LABEL[g]).join(' · ')}`;
     })();
 
-    return () => { closed = true; scene?.dispose(); scene = null; };
+    return () => { closed = true; insetObserver?.disconnect(); scene?.dispose(); scene = null; };
   };
 
   store.subscribe(render);

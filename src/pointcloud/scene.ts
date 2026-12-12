@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { classGroup, LAYER_ORDER } from './colors';
 import type { SceneApi, Slice } from './page';
 import type { PointSet } from './types';
+import { fitDistance, viewOffset } from './framing';
 
 const VERT = /* glsl */ `
 attribute vec3 color;
@@ -48,8 +49,9 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
   const frames = new THREE.Group();
   scene.add(frames);
   const lineMat = new THREE.LineBasicMaterial({ color: 0xd9e8ff, transparent: true, opacity: 0.35 });
+  const markMat = new THREE.LineBasicMaterial({ color: 0xd9e8ff });
   let layerFloor: number[] = [];
-  let zBase = 0, half = 75, relief = 10, explodeTarget = 0;
+  let zBase = 0, half = 75, relief = 10, explodeTarget = 0, inset = 0;
   // Exploded layers sit one data-height apart, plus a margin, whatever the exaggeration.
   const gapFor = () => relief * uniforms.uExag.value + Math.max(8, half * 0.15);
   const stackTop = () => relief * uniforms.uExag.value + gapFor() * Math.max(0, layerFloor.length - 1) * explodeTarget;
@@ -58,7 +60,9 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
   const frameView = (side = false) => {
     const top = stackTop();
     const target = new THREE.Vector3(0, top / 2, side ? -sliceAt : 0);
-    const dist = Math.max(half * 2.4, top * 1.5);
+    // Fit the whole box (corners included) and the stack height into what the screen shows above the controls.
+    const radius = Math.hypot(half * Math.SQRT2, top / 2);
+    const dist = fitDistance(radius, camera.fov, host.clientWidth || 1, host.clientHeight || 1, inset);
     const dir = side ? new THREE.Vector3(0, 0.08, 1).normalize() : camera.position.clone().sub(controls.target).normalize();
     controls.target.copy(target);
     camera.position.copy(target.clone().add(dir.multiplyScalar(dist)));
@@ -75,6 +79,12 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
       ]);
       frames.add(new THREE.LineLoop(g, lineMat));
     }
+    // The spot the view was opened on (the map centre or the candidate): a post and a small ring on the ground.
+    const floor = (layerFloor[0] ?? 0) * uniforms.uExag.value;
+    const r = Math.max(2, half * 0.03);
+    frames.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, floor, 0), new THREE.Vector3(0, stackTop() + r * 2, 0)]), markMat));
+    const ring = Array.from({ length: 33 }, (_, k) => new THREE.Vector3(r * Math.cos((k / 32) * Math.PI * 2), floor + 0.2, r * Math.sin((k / 32) * Math.PI * 2)));
+    frames.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), markMat));
   };
 
   const resize = () => {
@@ -83,6 +93,8 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     camera.aspect = w / h;
+    const o = viewOffset(w, h, inset);
+    if (o) camera.setViewOffset(o.fullW, o.fullH, o.x, o.y, o.w, o.h); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
   const ro = new ResizeObserver(resize);
@@ -146,6 +158,12 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
       sliceAt = s.at;
       // A slice reads as a profile: turn side-on to it when it is switched on.
       if (turnedOn) frameView(true);
+    },
+    setInset(px: number) {
+      if (Math.abs(px - inset) < 1) return;
+      inset = px;
+      resize();
+      if (half) frameView();
     },
     setExploded(on: boolean) {
       if ((on ? 1 : 0) === explodeTarget) return;
