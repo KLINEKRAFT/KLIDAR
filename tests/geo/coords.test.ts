@@ -58,3 +58,7 @@ test('hemisphere letters do not get a position outside North America through', (
   expect(parseCoordinates('35 N 94 E')).toBeNull();
   expect(parseCoordinates('35.31 N 94.57 W')).toEqual({ lat: 35.31, lng: -94.57 });
 });
+test('the words lat and lng around a pair are read, not rejected', () => {
+  expect(parseCoordinates('lat 35.31 lng -94.57')).toEqual({ lat: 35.31, lng: -94.57 });
+  expect(parseCoordinates('Latitude: 35.31, Longitude: -94.57')).toEqual({ lat: 35.31, lng: -94.57 });
+});

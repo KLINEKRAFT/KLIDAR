@@ -77,7 +77,7 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
     const p = parseCoordinates(text);
     if (p) { go(p, formatCoord(p.lat, p.lng, 'dec', 4)); return; }
     // A coordinate pair that is not a usable position: say so, and never send it to the place search.
-    if (looksLikeCoordinates(text)) { hint.textContent = 'Those coordinates are outside North America. Use latitude, longitude, such as 35.31, -94.57.'; return; }
+    if (looksLikeCoordinates(text)) { hint.textContent = (text.match(/\d+(?:\.\d+)?/g) ?? []).length === 2 ? 'Those coordinates are outside North America. Use latitude, longitude, such as 35.31, -94.57.' : 'Could not read those as coordinates. Use latitude, longitude, such as 35.31, -94.57.'; return; }
     const t = parsePlss(text);
     if (t) {
       hint.textContent = 'Looking up the section…';
@@ -98,6 +98,10 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
   });
   input.addEventListener('input', () => { hint.textContent = ''; showRecent(); });
   input.addEventListener('focus', showRecent);
-  input.addEventListener('blur', () => { recent.hidden = true; });
+  // The list closes when focus leaves the field and the list, not when Tab moves from one to the other.
+  const leaving = (e: FocusEvent) => { const to = e.relatedTarget as Node | null; if (!to || (to !== input && !recent.contains(to))) recent.hidden = true; };
+  input.addEventListener('blur', leaving);
+  recent.addEventListener('focusout', leaving);
+  recent.addEventListener('keydown', (e) => { if (e.key === 'Escape') { recent.hidden = true; input.focus(); } });
   root.append(frame(el('label', { className: 'panel search' }, icon('search'), input)), hint, recent);
 }

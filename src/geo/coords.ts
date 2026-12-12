@@ -40,13 +40,14 @@ function parseDecimalPair(text: string): LatLng | null {
   return asIs ? { lat: a, lng: b } : { lat: b, lng: a };
 }
 
+const WORDS = /\b(?:lat(?:itude)?|lng|long?(?:itude)?)\b\s*[:=]?/gi;
+
 export function parseCoordinates(text: string): LatLng | null {
-  const t = text.trim().toUpperCase();
+  const t = text.replace(WORDS, ' ').trim().toUpperCase();
   if (!t) return null;
   return /[NSEW]/.test(t) ? parseHemisphereForm(t) : parseDecimalPair(t);
 }
 
-const WORDS = /\b(?:lat(?:itude)?|lng|long?(?:itude)?)\b\s*[:=]?/gi;
 
 /**
  * Text written as coordinates, whether or not it is a usable position: two or more numbers with

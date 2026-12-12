@@ -73,3 +73,26 @@ test('numbers that are not a coordinate pair still go to the place search', asyn
   enter('74104-1234');
   await vi.waitFor(() => expect(search).toHaveBeenCalledWith('74104-1234'));
 });
+
+// KL-058: Tab from the search field reaches the list of matches; the list closes when focus leaves both.
+test('the list of matches stays open while focus moves into it, and closes when focus leaves', async () => {
+  const { root, enter, input, go } = setup([P({ label: 'Springfield, MO' }), P({ label: 'Springfield, IL' })]);
+  document.body.append(root);
+  input.focus();
+  enter('Springfield');
+  const list = root.querySelector<HTMLElement>('.recent')!;
+  await vi.waitFor(() => expect(list.hidden).toBe(false));
+  const rows = [...list.querySelectorAll<HTMLElement>('button')];
+  input.dispatchEvent(new FocusEvent('blur', { relatedTarget: rows[0] }));
+  expect(list.hidden).toBe(false);
+  rows[0].focus();
+  rows[0].dispatchEvent(new FocusEvent('focusout', { relatedTarget: rows[1], bubbles: true }));
+  expect(list.hidden).toBe(false);
+  rows[1].dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }));
+  expect(go).toHaveLength(1);
+  enter('Springfield');
+  await vi.waitFor(() => expect(list.hidden).toBe(false));
+  list.querySelector('button')!.dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body, bubbles: true }));
+  expect(list.hidden).toBe(true);
+  root.remove();
+});
