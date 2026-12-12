@@ -1,0 +1,30 @@
+// KLIDAR's local MCP connector for Claude Desktop: runs long area scans on this Mac and reports back with images.
+// It reads public USGS lidar and writes only to the reports folder. It never touches KLIDAR's database.
+import { homedir, cpus } from 'node:os';
+import { join } from 'node:path';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { JobManager } from './jobs.js';
+import { workerPool } from './pool.js';
+import { createTools } from './tools.js';
+import { lidarViews } from './lidarViews.js';
+
+declare const __KLIDAR_VERSION__: string;
+
+const dir = process.env.KLIDAR_REPORTS_DIR || join(homedir(), 'Documents', 'KLIDAR Reports');
+const size = Math.max(1, Number(process.env.KLIDAR_CONCURRENCY) || Math.min(4, cpus().length - 1));
+const pool = workerPool(new URL('./scan-worker.mjs', import.meta.url), size);
+const jobs = new JobManager(dir, pool, { concurrency: size });
+const tools = createTools(jobs, { views: lidarViews });
+
+const server = new McpServer({ name: 'klidar', version: typeof __KLIDAR_VERSION__ === 'string' ? __KLIDAR_VERSION__ : 'dev' });
+for (const [name, t] of Object.entries(tools)) {
+  server.registerTool(name, { title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args: unknown) => t.handler(args));
+}
+
+const resumed = jobs.resumeInterrupted();
+// stdout carries the protocol, so notes go to stderr (Claude Desktop keeps them in its MCP log).
+console.error(`klidar: reports in ${dir}, ${size} scan workers${resumed.length ? `, resumed ${resumed.join(', ')}` : ''}`);
+const transport = new StdioServerTransport();
+transport.onclose = () => { void pool.close().then(() => process.exit(0)); };
+await server.connect(transport);

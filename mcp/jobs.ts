@@ -1,0 +1,226 @@
+// Long scans as background jobs, saved to a folder on the Mac so they survive a restart.
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { huntTiles, areaKm2, MAX_AREA_KM2, TILE_CORE_M, type HuntTile, type Ring } from '../src/hunt/tiles.js';
+import type { HuntCandidateRow } from '../src/hunt/scanTile.js';
+import type { UtmWindow } from '../src/elevation/window.js';
+import { ENGINE_VERSION } from '../src/scan/pipeline.js';
+
+export type Result<T> = { data: T } | { error: string };
+
+export interface Area { west: number; south: number; east: number; north: number }
+
+/** A small hillshade of a tile's window, for the overview map. */
+export interface TileOverview { gray: Uint8Array; w: number; h: number; factor: number; win: UtmWindow }
+
+export type TileOutcome = { candidates: HuntCandidateRow[]; sources: string[]; overview?: TileOverview } | { error: string };
+export type TileRunner = (tile: HuntTile, opts: { minScore: number; overviewFactor: number }) => Promise<TileOutcome>;
+
+export type JobState = 'running' | 'done' | 'cancelled';
+
+export interface Job {
+  id: string;
+  name: string;
+  created: string;
+  finished?: string;
+  area: Area;
+  minScore: number;
+  engine: string;
+  state: JobState;
+  tiles: number;
+  done: number[];
+  failed: { idx: number; error: string }[];
+  sources: string[];
+  overviewFactor: number;
+}
+
+export interface JobCandidate extends HuntCandidateRow { tile: number; rank: number }
+
+export interface JobOptions { concurrency?: number; retries?: number; retryDelayMs?: number }
+
+/** Seconds per tile seen on the area scans (download plus scan). */
+export const SECONDS_PER_TILE = 15;
+export const DEFAULT_MIN_SCORE = 50;
+/** Widest overview image, in pixels. */
+export const OVERVIEW_MAX_PX = 1800;
+
+const ringOf = (a: Area): Ring => [[a.west, a.south], [a.east, a.south], [a.east, a.north], [a.west, a.north]];
+export const tilesFor = (a: Area): HuntTile[] => huntTiles(ringOf(a));
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const stamp = (d: Date) => d.toISOString().slice(0, 16).replace(/[-:T]/g, (c) => (c === 'T' ? '-' : c === ':' ? '' : '-'));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function checkArea(a: Area): string | null {
+  const nums = [a.west, a.south, a.east, a.north];
+  if (nums.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return 'The area needs west, south, east and north in degrees.';
+  if (a.west >= a.east) return 'west must be less than east.';
+  if (a.south >= a.north) return 'south must be less than north.';
+  if (a.south < -90 || a.north > 90 || a.west < -180 || a.east > 180) return 'The area is outside the world.';
+  const km2 = areaKm2(ringOf(a));
+  if (km2 > MAX_AREA_KM2) return `The area is ${Math.round(km2)} km2; the most one scan covers is ${MAX_AREA_KM2} km2.`;
+  return null;
+}
+
+export class JobManager {
+  private jobs = new Map<string, Job>();
+  private cands = new Map<string, JobCandidate[]>();
+  private running = new Map<string, { stop: boolean; done: Promise<void> }>();
+  private readonly concurrency: number;
+  private readonly retries: number;
+  private readonly retryDelayMs: number;
+
+  constructor(readonly dir: string, private readonly runner: TileRunner, opts: JobOptions = {}) {
+    this.concurrency = Math.max(1, opts.concurrency ?? 3);
+    this.retries = opts.retries ?? 2;
+    this.retryDelayMs = opts.retryDelayMs ?? 5000;
+    mkdirSync(dir, { recursive: true });
+    for (const name of readdirSync(dir)) {
+      const f = join(dir, name, 'job.json');
+      if (!existsSync(f)) continue;
+      try {
+        const job = JSON.parse(readFileSync(f, 'utf8')) as Job;
+        this.jobs.set(job.id, job);
+        const cf = join(dir, name, 'candidates.json');
+        this.cands.set(job.id, existsSync(cf) ? JSON.parse(readFileSync(cf, 'utf8')) : []);
+      } catch { /* a damaged folder is skipped */ }
+    }
+  }
+
+  folder(id: string): string { return join(this.dir, id); }
+
+  start(area: Area, opts: { name?: string; minScore?: number } = {}): Result<Job & { estimateMin: number }> {
+    const bad = checkArea(area);
+    if (bad) return { error: bad };
+    const tiles = tilesFor(area);
+    if (!tiles.length) return { error: 'The area is too small to scan.' };
+    const now = new Date();
+    const name = opts.name?.trim() || 'Area scan';
+    let id = `${stamp(now)}-${slug(name) || 'area'}`;
+    for (let k = 2; this.jobs.has(id) || existsSync(this.folder(id)); k++) id = `${stamp(now)}-${slug(name) || 'area'}-${k}`;
+    const cols = Math.ceil(((area.east - area.west) * 111000 * Math.cos(((area.south + area.north) / 2) * Math.PI / 180)) / TILE_CORE_M);
+    const job: Job = {
+      id, name, created: now.toISOString(), area, minScore: opts.minScore ?? DEFAULT_MIN_SCORE, engine: ENGINE_VERSION,
+      state: 'running', tiles: tiles.length, done: [], failed: [], sources: [],
+      overviewFactor: Math.max(2, Math.ceil((cols * TILE_CORE_M) / OVERVIEW_MAX_PX)),
+    };
+    this.jobs.set(id, job);
+    this.cands.set(id, []);
+    mkdirSync(this.folder(id), { recursive: true });
+    this.save(job);
+    this.run(job);
+    return { data: { ...job, estimateMin: this.estimateMin(tiles.length) } };
+  }
+
+  estimateMin(tiles: number): number {
+    return Math.max(1, Math.ceil((tiles * SECONDS_PER_TILE) / this.concurrency / 60));
+  }
+
+  get(id: string): Job | undefined { return this.jobs.get(id); }
+
+  list(): Job[] { return [...this.jobs.values()].sort((a, b) => b.created.localeCompare(a.created)); }
+
+  /** Candidates best first, numbered from 1. */
+  candidates(id: string): JobCandidate[] {
+    const list = [...(this.cands.get(id) ?? [])];
+    list.sort((a, b) => b.score - a.score || b.lat - a.lat || a.lng - b.lng);
+    return list.map((c, i) => ({ ...c, rank: i + 1 }));
+  }
+
+  cancel(id: string): Result<true> {
+    const job = this.jobs.get(id);
+    if (!job) return { error: `No job ${id}.` };
+    const r = this.running.get(id);
+    if (r) r.stop = true;
+    else if (job.state === 'running') { job.state = 'cancelled'; this.save(job); }
+    return { data: true };
+  }
+
+  /** Carry on with the tiles not yet scanned. */
+  resume(id: string): Result<true> {
+    const job = this.jobs.get(id);
+    if (!job) return { error: `No job ${id}.` };
+    if (this.running.has(id)) return { data: true };
+    if (job.state === 'done' && !job.failed.length) return { error: 'That scan is already finished, with every tile read.' };
+    job.state = 'running';
+    job.failed = [];
+    delete job.finished;
+    this.save(job);
+    this.run(job);
+    return { data: true };
+  }
+
+  /** Restart the jobs that were running when the app last quit. */
+  resumeInterrupted(): string[] {
+    const ids = this.list().filter((j) => j.state === 'running' && !this.running.has(j.id)).map((j) => j.id);
+    for (const id of ids) this.resume(id);
+    return ids;
+  }
+
+  /** Resolves when the job stops running (for tests and shutdown). */
+  async idle(id: string): Promise<void> { await this.running.get(id)?.done; }
+
+  /** Tile overview saved by the runner, if any. */
+  overview(id: string, idx: number): TileOverview | null {
+    const meta = join(this.folder(id), 'tiles', `${idx}.json`);
+    if (!existsSync(meta)) return null;
+    const m = JSON.parse(readFileSync(meta, 'utf8')) as Omit<TileOverview, 'gray'>;
+    return { ...m, gray: new Uint8Array(readFileSync(join(this.folder(id), 'tiles', `${idx}.bin`))) };
+  }
+
+  private run(job: Job): void {
+    const tiles = tilesFor(job.area);
+    const seen = new Set([...job.done, ...job.failed.map((f) => f.idx)]);
+    const queue = tiles.filter((t) => !seen.has(t.idx));
+    const ctl = { stop: false, done: Promise.resolve() };
+    const worker = async () => {
+      for (let t = queue.shift(); t && !ctl.stop; t = queue.shift()) await this.scanOne(job, t, ctl);
+    };
+    ctl.done = Promise.all(Array.from({ length: Math.min(this.concurrency, queue.length || 1) }, worker)).then(() => {
+      job.state = ctl.stop ? 'cancelled' : 'done';
+      if (job.state === 'done') job.finished = new Date().toISOString();
+      this.save(job);
+      this.running.delete(job.id);
+    });
+    this.running.set(job.id, ctl);
+  }
+
+  private async scanOne(job: Job, tile: HuntTile, ctl: { stop: boolean }): Promise<void> {
+    let out: TileOutcome = { error: 'not-run' };
+    for (let attempt = 0; attempt <= this.retries && !ctl.stop; attempt++) {
+      if (attempt) await sleep(this.retryDelayMs * attempt);
+      try { out = await this.runner(tile, { minScore: job.minScore, overviewFactor: job.overviewFactor }); }
+      catch (e) { out = { error: e instanceof Error ? e.message : 'failed' }; }
+      // No lidar here is an answer, not a fault: do not ask again.
+      if (!('error' in out) || out.error === 'no-tiles') break;
+    }
+    if (ctl.stop && 'error' in out && out.error === 'not-run') return;
+    if ('error' in out) {
+      if (out.error === 'no-tiles') job.done.push(tile.idx);
+      else job.failed.push({ idx: tile.idx, error: out.error });
+    } else {
+      const list = this.cands.get(job.id)!;
+      const a = job.area;
+      // Edge tiles reach past the box; keep only what lies inside the area asked for.
+      const inside = out.candidates.filter((c) => c.lng >= a.west && c.lng <= a.east && c.lat >= a.south && c.lat <= a.north);
+      list.push(...inside.map((c) => ({ ...c, tile: tile.idx, rank: 0 })));
+      for (const s of out.sources) if (!job.sources.includes(s)) job.sources.push(s);
+      if (out.overview) this.saveOverview(job.id, tile.idx, out.overview);
+      job.done.push(tile.idx);
+      writeFileSync(join(this.folder(job.id), 'candidates.json'), JSON.stringify(list));
+    }
+    this.save(job);
+  }
+
+  private saveOverview(id: string, idx: number, o: TileOverview): void {
+    const d = join(this.folder(id), 'tiles');
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, `${idx}.bin`), o.gray);
+    const { gray: _g, ...meta } = o;
+    writeFileSync(join(d, `${idx}.json`), JSON.stringify(meta));
+  }
+
+  private save(job: Job): void {
+    writeFileSync(join(this.folder(job.id), 'job.json'), JSON.stringify(job, null, 2));
+  }
+}

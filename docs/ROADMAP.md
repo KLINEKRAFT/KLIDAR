@@ -198,6 +198,12 @@ Built (v0.7.0):
 - **Lidar ponds:** the scan finds pond water in the 1 m lidar itself: a very smooth patch (under 4 mm of roughness against 6 to 10 mm on a ploughed field), lying level (tilt under 0.35 %), 100 m2 to 5 ha, with the ground around it standing higher. A rise with at least 20 m2 of that water within 8 m of its foot, and standing above it, is penalised as a likely pond dam or spoil, and the evidence says so. Checked on 1 m 3DEP near Spiro (five farm ponds found, no field patches) and in Payne County (four lakes and ponds outlined exactly).
 - **Mapped ponds:** USGS NHD lake, pond and reservoir outlines for the scanned box back the lidar check up, within 15 m of a rise's foot since the outlines are often 5 to 15 m off. The lookup has the same 12 s limit as the streams; a slow or failed one gives none and the scan goes on. Engine 0.5.0.
 
+## Claude Desktop connector (added after ponds)
+
+- **What:** a local MCP server (`mcp/`) that Claude Desktop on Colin's Mac starts by itself. Claude can start a long area scan (up to 3000 km2, the same tiles and engine as hunt mode), check progress, list possibilities, look at any of them as hillshade, openness and 0.25 m contour images, and write a report with an overview map and candidate sheets. Setup is in `docs/mcp.md`.
+- **Read-only and private:** it never touches the Supabase project and has no public endpoint. It reads public USGS lidar, NHD water and state well records, and writes only to `~/Documents/KLIDAR Reports`. Jobs keep going in background threads while Claude Desktop is open and pick up where they left off if it is reopened.
+- **Wording and law:** every result is called a possibility. Each report carries the laws and the reporting contact for the state (Oklahoma, Florida, or the SHPO elsewhere) and a privacy note.
+
 ## M10. OAS report (later; Ask first)
 
 - A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).

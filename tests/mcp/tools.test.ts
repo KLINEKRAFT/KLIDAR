@@ -1,0 +1,126 @@
+// @vitest-environment node
+import { mkdtempSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { JobManager, type TileRunner } from '../../mcp/jobs';
+import { createTools } from '../../mcp/tools';
+import { raster } from '../../mcp/png';
+
+const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+
+const runner: TileRunner = async (tile) => {
+  const lng = (tile.core[0] + tile.core[2]) / 2, lat = (tile.core[1] + tile.core[3]) / 2;
+  return {
+    candidates: [{ lat, lng, outline: [[lng, lat]], score: 60 + tile.idx, height_m: 0.9, diameter_m: 18, evidence: ['Round rise', 'Sharp edge'], alt: 'Sand dune' }],
+    sources: ['FL_Test_2018'],
+  };
+};
+
+const setup = () => {
+  const d = mkdtempSync(join(tmpdir(), 'klidar-tools-'));
+  const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
+  const views = vi.fn(async () => raster(12, 6, [90, 90, 90]));
+  return { d, jobs, views, tools: createTools(jobs, { views }) };
+};
+const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+
+async function scanned() {
+  const s = setup();
+  const r = await s.tools.scan_area.handler({ ...AREA, name: 'Ocala' });
+  const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+  await s.jobs.idle(id);
+  return { ...s, id };
+}
+
+describe('MCP tools', () => {
+  it('every tool is described, and none writes to Supabase', () => {
+    const { tools } = setup();
+    expect(Object.keys(tools).sort()).toEqual(['cancel_scan', 'candidate_views', 'list_candidates', 'list_jobs', 'resume_scan', 'scan_area', 'scan_status', 'write_report']);
+    for (const t of Object.values(tools)) expect(t.description.length).toBeGreaterThan(20);
+    const src = readFileSync(join(__dirname, '../../mcp/tools.ts'), 'utf8');
+    expect(src).not.toMatch(/supabase/i);
+  });
+
+  it('scan_area starts a background job and says how long it will take', async () => {
+    const { tools } = setup();
+    const r = await tools.scan_area.handler({ ...AREA });
+    expect(textOf(r)).toMatch(/job \S+/);
+    expect(textOf(r)).toMatch(/9 tiles/);
+    expect(textOf(r)).toMatch(/scan_status/);
+  });
+
+  it('scan_area reports a bad area as a tool error', async () => {
+    const { tools } = setup();
+    const r = await tools.scan_area.handler({ west: -100, south: 30, east: -98, north: 32 });
+    expect(r.isError).toBe(true);
+  });
+
+  it('scan_status gives progress and the top possibilities', async () => {
+    const { tools, id } = await scanned();
+    const t = textOf(await tools.scan_status.handler({ job_id: id }));
+    expect(t).toMatch(/9 of 9 tiles/);
+    expect(t).toMatch(/done/i);
+    expect(t).toContain('68');
+    expect(t).toMatch(/possib/i);
+  });
+
+  it('list_candidates filters by score and keeps the possibility wording', async () => {
+    const { tools, id } = await scanned();
+    const t = textOf(await tools.list_candidates.handler({ job_id: id, min_score: 65 }));
+    expect(t.match(/^#\d+/gm)).toHaveLength(4);
+    expect(t).toMatch(/possib/i);
+    expect(t).not.toMatch(/confirmed (mound|site)/i);
+  });
+
+  it('candidate_views returns one PNG image per rank asked for', async () => {
+    const { tools, id, views } = await scanned();
+    const r = await tools.candidate_views.handler({ job_id: id, ranks: [1, 2] });
+    const imgs = r.content.filter((c) => c.type === 'image') as { data: string; mimeType: string }[];
+    expect(imgs).toHaveLength(2);
+    expect(imgs[0].mimeType).toBe('image/png');
+    expect(Buffer.from(imgs[0].data, 'base64').subarray(1, 4).toString()).toBe('PNG');
+    expect(views).toHaveBeenCalledTimes(2);
+  });
+
+  it('candidate_views refuses more than six at a time', async () => {
+    const { tools, id } = await scanned();
+    const r = await tools.candidate_views.handler({ job_id: id, ranks: [1, 2, 3, 4, 5, 6, 7] });
+    expect(r.isError).toBe(true);
+  });
+
+  it('write_report saves a markdown report, an overview and candidate sheets in the job folder', async () => {
+    const { tools, id, d } = await scanned();
+    const r = await tools.write_report.handler({ job_id: id, top: 3 });
+    const folder = join(d, id);
+    expect(textOf(r)).toContain(folder);
+    expect(r.content.some((c) => c.type === 'image')).toBe(true);
+    const md = readFileSync(join(folder, 'report.md'), 'utf8');
+    expect(md).toMatch(/possib/i);
+    expect(md).not.toMatch(/confirmed (mound|site)/i);
+    expect(md).toContain('872.05');
+    expect(md).toMatch(/private/i);
+    expect(existsSync(join(folder, 'overview.png'))).toBe(true);
+    expect(readdirSync(join(folder, 'sheets')).sort()).toEqual(['candidate-1.png', 'candidate-2.png', 'candidate-3.png']);
+  });
+
+  it('resume_scan runs a stopped scan on to the end', async () => {
+    const { tools, jobs } = setup();
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await tools.cancel_scan.handler({ job_id: id });
+    await jobs.idle(id);
+    const again = await tools.resume_scan.handler({ job_id: id });
+    expect(again.isError).toBeFalsy();
+    await jobs.idle(id);
+    expect(jobs.get(id)!.state).toBe('done');
+    expect(jobs.get(id)!.done).toHaveLength(9);
+  });
+
+  it('unknown job ids are tool errors, not crashes', async () => {
+    const { tools } = setup();
+    for (const name of ['scan_status', 'list_candidates', 'write_report', 'cancel_scan', 'resume_scan'] as const) {
+      const r = await tools[name].handler({ job_id: 'nope' });
+      expect(r.isError).toBe(true);
+    }
+  });
+});

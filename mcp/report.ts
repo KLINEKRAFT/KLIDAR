@@ -1,0 +1,53 @@
+// The written report for a finished (or partly finished) area scan. Every candidate is a possibility.
+import { areaKm2 } from '../src/hunt/tiles.js';
+import type { Job, JobCandidate } from './jobs.js';
+import { lawsFor, stateFor, STATE_NAME } from './laws.js';
+
+const f5 = (n: number) => n.toFixed(5);
+
+export function candidateLine(c: JobCandidate): string {
+  return `#${c.rank}  score ${c.score}  ${f5(c.lat)}, ${f5(c.lng)}  ${Math.round(c.diameter_m)} m across, ${c.height_m.toFixed(1)} m high  look-alike: ${c.alt}  evidence: ${c.evidence.join('; ') || 'none listed'}`;
+}
+
+export function buildReport(job: Job, cands: JobCandidate[], opts: { top: number; sheets: number[] }): string {
+  const a = job.area;
+  const km2 = areaKm2([[a.west, a.south], [a.east, a.south], [a.east, a.north], [a.west, a.north]]);
+  const state = stateFor([a.west, a.south, a.east, a.north]);
+  const band = (lo: number, hi = 101) => cands.filter((c) => c.score >= lo && c.score < hi).length;
+  const alts = new Map<string, number>();
+  for (const c of cands) alts.set(c.alt, (alts.get(c.alt) ?? 0) + 1);
+  const top = cands.slice(0, opts.top);
+  const L: string[] = [];
+  L.push(`# KLIDAR area scan: ${job.name}`, '');
+  L.push('Every candidate below is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork. Treat this as a list of places worth a closer look in the imagery, nothing more.', '');
+  L.push('## The scan', '');
+  L.push(`- Area: west ${f5(a.west)}, south ${f5(a.south)}, east ${f5(a.east)}, north ${f5(a.north)} (about ${Math.round(km2)} km2)`);
+  L.push(`- State: ${state ? `${STATE_NAME[state]} (by a rough boundary box; check near a state line)` : 'not one KLIDAR has notes for'}`);
+  L.push(`- Tiles: ${job.done.length} of ${job.tiles} scanned${job.failed.length ? `, ${job.failed.length} could not be read (tiles ${job.failed.map((x) => x.idx).join(', ')})` : ''}`);
+  L.push(`- Lidar: ${job.sources.length ? job.sources.join(', ') : 'none found'} (USGS 3DEP 1 m)`);
+  L.push(`- Scan engine ${job.engine}, lowest score kept ${job.minScore}`);
+  L.push(`- Started ${job.created.slice(0, 16).replace('T', ' ')} UTC${job.finished ? `, finished ${job.finished.slice(0, 16).replace('T', ' ')} UTC` : `, state: ${job.state}`}`, '');
+  L.push('## What turned up', '');
+  L.push(`${cands.length} possibilities: ${band(80)} scoring 80 or more, ${band(60, 80)} from 60 to 79, ${band(0, 60)} below 60.`, '');
+  if (alts.size) {
+    L.push('Most likely look-alikes, by count:', '');
+    for (const [k, n] of [...alts].sort((x, y) => y[1] - x[1])) L.push(`- ${k}: ${n}`);
+    L.push('');
+  }
+  L.push('![Overview](overview.png)', '', 'The overview is a hillshade of the area with the top possibilities numbered by rank.', '');
+  L.push(`## Top ${top.length} possibilities`, '');
+  if (!top.length) L.push('None scored high enough to list.', '');
+  else {
+    L.push('| Rank | Score | Lat, lng | Across | High | Look-alike | Evidence |', '| --- | --- | --- | --- | --- | --- | --- |');
+    for (const c of top) L.push(`| ${c.rank} | ${c.score} | ${f5(c.lat)}, ${f5(c.lng)} | ${Math.round(c.diameter_m)} m | ${c.height_m.toFixed(1)} m | ${c.alt} | ${c.evidence.join('; ')} |`);
+    L.push('');
+  }
+  if (opts.sheets.length) {
+    L.push('## Candidate sheets', '', 'Each sheet shows the same ground three ways: hillshade, openness, and 0.25 m contours. The red circle is the size of the rise. A built mound tends to be round, smooth and even on every side; a dune, a spoil pile or a windthrow mound usually is not.', '');
+    for (const r of opts.sheets) L.push(`### Possibility #${r}`, '', `![Possibility ${r}](sheets/candidate-${r}.png)`, '');
+  }
+  L.push('## Laws and reporting', '');
+  for (const l of lawsFor(state)) L.push(`- ${l}`);
+  L.push('', '## Privacy', '', 'This report is saved only in this folder on this Mac. KLIDAR did not upload it or share it anywhere. Keep the coordinates private: do not post them or send them to anyone except the state archaeology office.', '');
+  return L.join('\n');
+}
