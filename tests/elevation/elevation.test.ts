@@ -94,3 +94,45 @@ test('a window that is almost all no-data is reported as no lidar', async () => 
   g.data.fill(1, 0, 50);
   expect(() => assertCoverage(g)).not.toThrow();
 });
+
+const THIRDS: TileRef[] = [
+  { url: 'a', project: 'A', published: '2023' },
+  { url: 'b', project: 'B', published: '2022' },
+  { url: 'c', project: 'C', published: '2021' },
+];
+const WIN = { x0: 0, y0: 30, w: 90, h: 30, zone: 15 };
+const thirds = () => ({ a: fakeTiff(0, 30, 30, 30, 1), b: fakeTiff(30, 30, 30, 30, 2), c: fakeTiff(60, 30, 30, 30, 3) }) as Record<string, unknown>;
+
+test('one unreadable tile is skipped and the rest of the window is still read', async () => {
+  const files = thirds();
+  const open = vi.fn(async (u: string) => { if (u === 'b') throw new Error('502'); return files[u] as never; });
+  const g = await readWindow(THIRDS, WIN, open, { retryMs: 0 });
+  expect(g.data[10]).toBe(1);
+  expect(Number.isNaN(g.data[45])).toBe(true);
+  expect(g.data[80]).toBe(3);
+  // The failed tile was tried a second time before it was given up on.
+  expect(open.mock.calls.filter(([u]) => u === 'b')).toHaveLength(2);
+});
+
+test('a tile that fails once is read on the second try', async () => {
+  const files = thirds();
+  let tries = 0;
+  const g = await readWindow(THIRDS, WIN, async (u) => { if (u === 'b' && tries++ === 0) throw new Error('reset'); return files[u] as never; }, { retryMs: 0 });
+  expect(g.data[45]).toBe(2);
+});
+
+test('a tile whose pixels cannot be read is skipped like one that cannot be opened', async () => {
+  const files = thirds();
+  const bad = { getImage: async () => ({ ...(await (files.b as ReturnType<typeof fakeTiff>).getImage()), readRasters: async () => { throw new Error('range'); } }) };
+  const g = await readWindow(THIRDS, WIN, async (u) => (u === 'b' ? bad : files[u]) as never, { retryMs: 0 });
+  expect(g.data[10]).toBe(1);
+  expect(Number.isNaN(g.data[45])).toBe(true);
+});
+
+test('when failed tiles leave too little to scan, the read fails rather than looking like no coverage', async () => {
+  const files = thirds();
+  await expect(readWindow(THIRDS, WIN, async () => { throw new Error('down'); }, { retryMs: 0 })).rejects.toMatchObject({ code: 'read-failed' });
+  // Only a sliver read (under the coverage needed to scan) with the rest failed.
+  const sliver = { ...files, a: fakeTiff(0, 30, 5, 30, 1) };
+  await expect(readWindow(THIRDS, WIN, async (u) => { if (u !== 'a') throw new Error('down'); return sliver[u] as never; }, { retryMs: 0 })).rejects.toMatchObject({ code: 'read-failed' });
+});

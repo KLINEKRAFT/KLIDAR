@@ -73,3 +73,39 @@ test('a file whose body cannot be read counts as a network failure', async () =>
   const fetcher = (async () => ({ ok: true, json: async () => { throw new DOMException('aborted', 'AbortError'); } })) as unknown as typeof fetch;
   await expect(readPointsInBox('https://x/ept', 36, -95, {} as never, { fetcher })).rejects.toBeInstanceOf(FetchError);
 });
+
+function cloud(failing: (key: string, tryNo: number) => boolean) {
+  const half = 400;
+  const files: Record<string, unknown> = {
+    '/ept.json': { bounds: [CX - half, CY - half, -half, CX + half, CY + half, half], points: 3, dataType: 'laszip', hierarchyType: 'json' },
+    '/ept-hierarchy/0-0-0-0.json': { '0-0-0-0': 3, '1-0-0-0': 1, '1-1-1-1': 1 },
+  };
+  const laz: Record<string, Uint8Array> = {
+    '0-0-0-0': lasFile([[0, 0, 200, 2]]), '1-0-0-0': lasFile([[-30 * K, -30 * K, 199, 2]]), '1-1-1-1': lasFile([[50 * K, 60 * K, 210, 6]]),
+  };
+  const tries: Record<string, number> = {};
+  return async (u: string) => {
+    const path = u.replace('https://b/X', '');
+    const m = path.match(/ept-data\/(.+)\.laz$/);
+    if (!m) return new Response(JSON.stringify(files[path]));
+    tries[m[1]] = (tries[m[1]] ?? 0) + 1;
+    if (failing(m[1], tries[m[1]])) throw new TypeError('reset');
+    return new Response(laz[m[1]] as unknown as BodyInit);
+  };
+}
+
+test('one point file that cannot be fetched is skipped and the rest still load', async () => {
+  const progress: number[] = [];
+  const p = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: cloud((k) => k === '1-0-0-0') as never, retryMs: 0, onProgress: (d, t) => progress.push(d / t) });
+  expect(p.n).toBe(2);
+  expect(progress.at(-1)).toBe(1);
+});
+
+test('a point file that fails once is fetched again', async () => {
+  const p = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: cloud((k, n) => k === '1-0-0-0' && n === 1) as never, retryMs: 0 });
+  expect(p.n).toBe(3);
+});
+
+test('when every point file fails the load fails as offline', async () => {
+  await expect(readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: cloud(() => true) as never, retryMs: 0 })).rejects.toThrow('offline');
+});

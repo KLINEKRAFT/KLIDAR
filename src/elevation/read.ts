@@ -32,59 +32,71 @@ const zoneOf = (keys: Record<string, number> | null): number | null => {
   return null;
 };
 
+/** Wait before the one retry of a failed tile, ms. */
+const RETRY_MS = 400;
+
 /**
  * Read a 1 m window from one or more tiles. Tiles are used in the order given
  * (newest first), so the newest survey wins where they overlap. Cells no tile
  * covers stay NaN. Tiles in another UTM zone are skipped.
+ *
+ * A tile that cannot be opened or read is tried once more and then skipped, so one
+ * bad file does not cost the whole window (an older survey often covers the same
+ * ground). The read fails only when skipped tiles leave too little to scan.
  */
-export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener = fromUrl as unknown as Opener): Promise<Grid> {
+export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener = fromUrl as unknown as Opener, opts: { retryMs?: number } = {}): Promise<Grid> {
   const data = new Float32Array(win.w * win.h).fill(NaN);
   let left = data.length;
+  let failed = 0;
   for (const t of tiles) {
     if (!left) break;
-    let img;
     try {
-      img = await (await open(t.url)).getImage();
+      left -= await fillFrom(t, win, data, open);
     } catch {
-      throw new ElevationError('read-failed', 'Could not open elevation file');
-    }
-    if (img.getGeoKeys()?.ProjectedCSTypeGeoKey === CANADA_EPSG) {
-      left -= await resampleLambert(img, win, data);
-      continue;
-    }
-    const z = zoneOf(img.getGeoKeys());
-    if (z !== null && z !== win.zone) continue;
-    const [ox, oy] = img.getOrigin();
-    const [rx, ry] = img.getResolution();
-    const c0 = Math.max(0, Math.floor((win.x0 - ox) / rx));
-    const r0 = Math.max(0, Math.floor((oy - win.y0) / -ry));
-    const c1 = Math.min(img.getWidth(), Math.ceil((win.x0 + win.w - ox) / rx));
-    const r1 = Math.min(img.getHeight(), Math.ceil((oy - (win.y0 - win.h)) / -ry));
-    if (c1 <= c0 || r1 <= r0) continue;
-    let band: ArrayLike<number>;
-    try {
-      band = ((await img.readRasters({ window: [c0, r0, c1, r1] })) as ArrayLike<number>[])[0];
-    } catch {
-      throw new ElevationError('read-failed', 'Could not read elevation file');
-    }
-    const nd = img.getGDALNoData();
-    const bw = c1 - c0;
-    for (let r = r0; r < r1; r++) {
-      const gy = Math.round(win.y0 - (oy + r * ry)); // grid row of this tile row
-      if (gy < 0 || gy >= win.h) continue;
-      for (let c = c0; c < c1; c++) {
-        const gx = Math.round(ox + c * rx - win.x0);
-        if (gx < 0 || gx >= win.w) continue;
-        const gi = gy * win.w + gx;
-        if (!Number.isNaN(data[gi])) continue;
-        const v = band[(r - r0) * bw + (c - c0)];
-        if (Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd)) continue;
-        data[gi] = v;
-        left--;
+      await new Promise((r) => setTimeout(r, opts.retryMs ?? RETRY_MS));
+      try {
+        left -= await fillFrom(t, win, data, open);
+      } catch {
+        failed++;
       }
     }
   }
+  if (failed && (data.length - left) / data.length < MIN_COVERAGE) throw new ElevationError('read-failed', 'Could not read elevation files');
   return { w: win.w, h: win.h, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data };
+}
+
+/** Fill the window's empty cells from one tile. Returns cells filled; throws when the tile cannot be opened or read. */
+async function fillFrom(t: TileRef, win: UtmWindow, data: Float32Array, open: Opener): Promise<number> {
+  const img = await (await open(t.url)).getImage();
+  if (img.getGeoKeys()?.ProjectedCSTypeGeoKey === CANADA_EPSG) return resampleLambert(img, win, data);
+  const z = zoneOf(img.getGeoKeys());
+  if (z !== null && z !== win.zone) return 0;
+  const [ox, oy] = img.getOrigin();
+  const [rx, ry] = img.getResolution();
+  const c0 = Math.max(0, Math.floor((win.x0 - ox) / rx));
+  const r0 = Math.max(0, Math.floor((oy - win.y0) / -ry));
+  const c1 = Math.min(img.getWidth(), Math.ceil((win.x0 + win.w - ox) / rx));
+  const r1 = Math.min(img.getHeight(), Math.ceil((oy - (win.y0 - win.h)) / -ry));
+  if (c1 <= c0 || r1 <= r0) return 0;
+  const band = ((await img.readRasters({ window: [c0, r0, c1, r1] })) as ArrayLike<number>[])[0];
+  const nd = img.getGDALNoData();
+  const bw = c1 - c0;
+  let filled = 0;
+  for (let r = r0; r < r1; r++) {
+    const gy = Math.round(win.y0 - (oy + r * ry)); // grid row of this tile row
+    if (gy < 0 || gy >= win.h) continue;
+    for (let c = c0; c < c1; c++) {
+      const gx = Math.round(ox + c * rx - win.x0);
+      if (gx < 0 || gx >= win.w) continue;
+      const gi = gy * win.w + gx;
+      if (!Number.isNaN(data[gi])) continue;
+      const v = band[(r - r0) * bw + (c - c0)];
+      if (Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd)) continue;
+      data[gi] = v;
+      filled++;
+    }
+  }
+  return filled;
 }
 
 /** Share of a window that must hold real elevation before it is worth scanning. */
