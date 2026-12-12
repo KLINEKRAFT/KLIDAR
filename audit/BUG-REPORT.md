@@ -2,7 +2,7 @@
 
 50 issues: P1 2, P2 18, P3 25, P4 5. Full fields are in `issues.json`.
 
-**Status on 2026-12-12:** 52 resolved, 20 open (P1 0, P2 4, P3 11, P4 5). Resolved in Phase 1: KL-001, KL-002, KL-011, KL-012, KL-033. Phase 2: KL-003, KL-004, KL-005, KL-006, KL-007, KL-008, KL-009, KL-023, KL-024, KL-027, KL-029, KL-034. Phase 3: KL-021, KL-022, KL-025, KL-026, KL-028, KL-040. Phase 5 so far: KL-013, KL-014. Also resolved since: KL-015, KL-016, KL-017, KL-019, KL-020, KL-036, KL-037, KL-038, KL-042, KL-031, KL-032, KL-049, KL-051, KL-052, KL-053, KL-054, KL-055, KL-056, KL-057, KL-058, KL-061, KL-062, KL-072, KL-065, KL-067, KL-068, KL-070. What changed and how each was checked is in `FIX-LOG.md`. The entries below are the findings as first written.
+**Status on 2026-12-12:** 54 resolved, 18 open (P1 0, P2 4, P3 9, P4 5). Resolved in Phase 1: KL-001, KL-002, KL-011, KL-012, KL-033. Phase 2: KL-003, KL-004, KL-005, KL-006, KL-007, KL-008, KL-009, KL-023, KL-024, KL-027, KL-029, KL-034. Phase 3: KL-021, KL-022, KL-025, KL-026, KL-028, KL-040. Phase 5 so far: KL-013, KL-014. Also resolved since: KL-015, KL-016, KL-017, KL-019, KL-020, KL-036, KL-037, KL-038, KL-042, KL-031, KL-032, KL-049, KL-051, KL-052, KL-053, KL-054, KL-055, KL-056, KL-057, KL-058, KL-061, KL-062, KL-072, KL-065, KL-067, KL-068, KL-070, KL-063, KL-066. What changed and how each was checked is in `FIX-LOG.md`. The entries below are the findings as first written.
 
 Kinds: **confirmed defect** (reproduced or unambiguous in code), **suspected defect** (mechanism read in code, not reproduced), **design recommendation** (judgement, not a bug).
 

@@ -568,6 +568,24 @@ An independent pass that had not seen this folder or the git history tested the 
 - **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
 - **Verified:** Unit test on the rules, seen failing first. Phone link measured 130 x 46 in the browser at 320, 375 and 390 wide. Colour pickers not measured in a browser.
 
+### KL-063 · Unknown routes (P3)
+
+- **Problem:** An address the app does not know, such as #/whatever or #/sites/spiro-mounds/extra, showed the map but kept the odd address in the bar.
+- **Root cause:** The router fell back to the map page without touching the address.
+- **Change:** When the address is not a route, the router replaces it with the plain map address (no new history entry). The bare #/3d address is left alone, as before.
+- **Why this way:** The map is home, so an unknown address quietly becomes home; a "not found" screen would be a new screen for a one-person app.
+- **Files:** `src/sites/router.ts`, `tests/sites/pages.test.ts`
+- **Verified:** Unit test, seen failing first; 821 tests pass. Not re-checked in a browser.
+
+### KL-066 · Hunt worker (P3)
+
+- **Problem:** In the hunt worker, one lane failing sent the answer while the other lane was still scanning; deleting a hunt mid-run answered 502; the cron secret was compared with ===.
+- **Root cause:** Promise.all returns at the first rejection; a submit for a tile that no longer exists raises P0002, which was treated like any database error; plain string comparison.
+- **Change:** Both lanes always run to their end: a failure stops new tiles from starting, and a tile already being scanned is submitted before the answer goes out. A submit refused with P0002 (tile gone) is skipped and the run carries on. The cron secret is compared without stopping at the first different character.
+- **Why this way:** Keeps the handler shape and its status codes; no new dependency.
+- **Files:** `api/hunt-work.ts`, `tests/api/huntWork.test.ts`
+- **Verified:** Two unit tests, seen failing first; the ten existing worker tests still pass. NOT verified on a deployment: the function only runs on Vercel with the hunts migration applied.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

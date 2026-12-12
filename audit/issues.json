@@ -1724,7 +1724,16 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/sites/router.ts",
+     "tests/sites/pages.test.ts"
+    ],
+    "change": "When the address is not a route, the router replaces it with the plain map address (no new history entry). The bare #/3d address is left alone, as before.",
+    "reason": "The map is home, so an unknown address quietly becomes home; a \"not found\" screen would be a new screen for a one-person app.",
+    "verified": "Unit test, seen failing first; 821 tests pass. Not re-checked in a browser."
+   }
   },
   {
    "id": "KL-064",
@@ -1792,7 +1801,16 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "api/hunt-work.ts",
+     "tests/api/huntWork.test.ts"
+    ],
+    "change": "Both lanes always run to their end: a failure stops new tiles from starting, and a tile already being scanned is submitted before the answer goes out. A submit refused with P0002 (tile gone) is skipped and the run carries on. The cron secret is compared without stopping at the first different character.",
+    "reason": "Keeps the handler shape and its status codes; no new dependency.",
+    "verified": "Two unit tests, seen failing first; the ten existing worker tests still pass. NOT verified on a deployment: the function only runs on Vercel with the hunts migration applied."
+   }
   },
   {
    "id": "KL-067",
@@ -1962,13 +1980,13 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 52,
-  "open": 20,
+  "resolved": 54,
+  "open": 18,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
   "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
   "phase5b": "KL-031, KL-032 done 2026-12-12",
   "phase5c": "KL-049 done 2026-12-12",
   "phase6": "merged main; fresh audit 2026-12-12: KL-051 to KL-058 fixed, KL-059 to KL-071 logged open",
-  "phase7": "KL-061, KL-062, KL-065, KL-067, KL-068, KL-070, KL-072 done 2026-12-12; KL-069 partly"
+  "phase7": "KL-061, KL-062, KL-063, KL-065, KL-066, KL-067, KL-068, KL-070, KL-072 done 2026-12-12; KL-069 partly"
  }
 }
