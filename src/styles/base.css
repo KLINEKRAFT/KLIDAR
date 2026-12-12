@@ -338,7 +338,11 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
   padding: calc(var(--safe-top) + 28px) 20px calc(var(--safe-bottom) + 24px); }
 .first-inner { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
 .first-launch h1 { font-size: 34px; font-weight: 700; letter-spacing: 0.02em; font-family: var(--mono); }
-.first-ok { min-height: 48px; margin-top: 14px; }
+.first-ok { min-height: 48px; width: 100%; }
+/* Stays in view on a short screen; the notice scrolls under it, behind a solid footer. */
+.first-foot { position: sticky; bottom: calc(-1 * (var(--safe-bottom) + 24px)); flex-shrink: 0; background: var(--bg);
+  padding: 12px 0 calc(var(--safe-bottom) + 24px); margin-bottom: calc(-1 * (var(--safe-bottom) + 24px)); }
+.rule a[href^='tel:'] { display: inline-block; padding: 13px 6px; margin: -13px -6px; }
 .laws { display: flex; flex-direction: column; gap: 10px; }
 .law { padding: 10px 12px; --aug-tl: 9px; --aug-br: 9px; --aug-border-all: 1px; --aug-border-bg: var(--line); }
 .sheet .hint + .laws { margin-top: 10px; }
@@ -362,7 +366,8 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .no-cov { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
 body:has(.no-cov) .scan-btn { visibility: hidden; }
 .ctx-row .outline.cap { padding: 0 12px; }
-.ctx-row > div:first-child { flex: 1; min-width: 0; padding: 8px 12px 8px 0; }
+.ctx-row > div:first-child, .ctx-row > .hint:first-child { flex: 1; min-width: 0; padding: 8px 12px 8px 0; }
+.ctx-row > button { flex-shrink: 0; white-space: nowrap; }
 .ctx-row > .seg { flex: 0 0 148px; }
 .acct-row > .wide { flex: 1; }
 body:has(.sheet) .scan-btn { visibility: hidden; }
@@ -383,7 +388,7 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .pc-panel[hidden] { display: none; }
 .pc-panel .sec { margin-top: 0; }
 .pc-pickers { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 10px 0 4px; }
-.pc-pick { display: flex; align-items: center; gap: 7px; }
+.pc-pick { display: flex; align-items: center; gap: 7px; min-height: 44px; min-width: 44px; }
 .pc-pick input[type='color'] { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); background: none; }
 .pc-toggles { display: flex; gap: 8px; margin: 12px 0 6px; }
 .pc-toggle { flex: 1; height: 40px; }

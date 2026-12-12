@@ -62,3 +62,15 @@ test('the map status line starts below the map credit', () => {
   const status = px(rule('.status-root'));
   expect(status).toBeGreaterThanOrEqual(credit + 40);
 });
+
+// KL-069: small secondary controls get a 44 px tap area without growing on screen.
+test('the phone link and the 3D colour pickers have a 44 px tap area', () => {
+  expect(rule(".rule a[href^='tel:']")).toMatch(/padding:\s*13px/);
+  expect(rule('.pc-pick')).toMatch(/min-height:\s*44px/);
+});
+
+// KL-068: the acknowledge button stays in view while the notice scrolls.
+test('the first-launch button is pinned to the bottom of the notice', () => {
+  expect(rule('.first-foot')).toMatch(/position:\s*sticky/);
+  expect(rule('.first-foot')).toMatch(/background:\s*var\(--bg\)/);
+});
