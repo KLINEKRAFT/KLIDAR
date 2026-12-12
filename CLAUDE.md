@@ -8,7 +8,7 @@ The plan for the remaining work is in `docs/ROADMAP.md`. The full designs are in
 
 - Vite 6, TypeScript 5.9 with no framework (plain DOM through `src/ui/dom.ts` `el()`), MapLibre GL 5, geotiff.js, proj4, and fflate.
 - Supabase (supabase-js 2) handles auth (email and password, inside the app), the `known_sites`, `finds`, `find_sightings` and `find_snapshots` tables, and the private storage bucket `find-snapshots`.
-- Vercel hosts static `dist/` plus the `api/` functions (`/api/proxy` is an allow-listed GET proxy).
+- Vercel hosts static `dist/` plus the `api/` functions (`territories`, `pointclouds`, `hunt-work`). There is no general proxy: the old `/api/proxy` was removed as a security risk, so add a narrow function per service if one is ever needed. `vercel.json` sets the security headers and the content security policy.
 - Tests run on Vitest 3 with jsdom. `npm test` runs the suite and `npm run build` runs tsc first, then Vite.
 
 ## IDs

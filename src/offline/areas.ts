@@ -27,7 +27,7 @@ const overlaps = (a: number[], b: number[]) => a[0] < b[2] && a[2] > b[0] && a[1
 
 /** The base-map layers to save: the hillshade (relief and sky are computed from 1 m data and need a connection). */
 export function templatesFor(b: [number, number, number, number]): string[] {
-  const t = [exportImageTileUrl('hillshade', { viaProxy: false })];
+  const t = [exportImageTileUrl('hillshade')];
   if (overlaps(b, CANADA)) t.push(canadaTileUrl('hillshade'));
   return t;
 }

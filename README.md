@@ -7,6 +7,6 @@ A private, phone-first web app for browsing bare-earth lidar terrain across Nort
 
 ## Build and deploy
 
-The Vercel project `klidar` builds every push: `npm run build` (type check, then Vite) to `dist/`, plus the `api/proxy` function. Keep deployment protection on.
+The Vercel project `klidar` builds every push: `npm run build` (type check, then Vite) to `dist/`, plus the `api/` functions. Keep deployment protection on.
 
 Tests: `npm test`.
