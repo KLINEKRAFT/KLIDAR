@@ -48,7 +48,8 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     lastKey = key;
     if (s.page.name !== 'hunts') { host.replaceChildren(); scanning = false; return; }
     armed = false;
-    if (!wasOpen && s.account) void refresh();
+    // Also when the page was opened before the account was known (a cold start at #/hunts).
+    if (s.account && (!wasOpen || hunts === null)) void refresh();
     if (s.account && s.huntId && queue?.huntId !== s.huntId) { queue = null; void loadQueue(s.huntId); }
     paint(true);
   };
