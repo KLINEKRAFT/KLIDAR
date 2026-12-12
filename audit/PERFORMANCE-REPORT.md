@@ -52,3 +52,37 @@ iOS memory kills during scans, three.js leaks (KL-030), and canvas memory pressu
 ## Not measured
 
 Database response times and real-device performance.
+
+## After the fixes (2026-12-12, merged build)
+
+Lighthouse, same mobile profile, five runs each, alternating, both builds served by `vite preview` on the same machine. Another browser test was running at the same time, so single runs are noisy; medians are the fair figure.
+
+| Metric | Baseline build (`e94f543`) | Current build | Change |
+| --- | --- | --- | --- |
+| Performance score (5 runs) | 74, 71, 56, 55, 71 | 72, 72, 72, 58, 58 | |
+| Performance score (median) | 71 | 72 | flat |
+| Total Blocking Time (median) | 2,275 ms | 1,870 ms | about 18% lower, within noise |
+| Time to Interactive (median) | 7.1 s | 6.7 s | flat |
+| First Contentful Paint (median) | 1.5 s | 1.5 s | flat |
+
+**Start-up performance did not measurably improve, and it was not expected to:** the start-up bundle (KL-044) is still open. An earlier comparison that showed the current build as slower was a measurement error (one build was served compressed and the other was not).
+
+| File | Baseline | Current |
+| --- | --- | --- |
+| `index-*.js` | 1,378 kB | 1,388 kB (includes the long-press menu from main) |
+| `index-*.css` | 262 kB | 265 kB |
+| scan worker | 230 kB | 231 kB |
+
+What did change, with measurements:
+
+| Item | Before | After | How measured |
+| --- | --- | --- | --- |
+| Water mask on a 2048 x 2048 grid (KL-010, part) | 356 MB peak, 613 ms | 269 MB peak, 505 ms, identical output | Node, max RSS, same input, output count and hash compared |
+| Replaced render requests (KL-031) | every queued view computed | only the newest computed | unit test |
+| Canvas per computed view (KL-031) | new canvas up to 2,200 x 2,200 each time | one canvas reused | unit test |
+| Notebook serialising all finds (KL-032) | on every store update | only when the finds change and the page is open | unit test |
+| Topo-year slider (KL-032) | a tile-source swap per step | one swap after 200 ms | unit test |
+| Stalled elevation request (KL-005) | waits for ever | times out | unit test |
+| 3D view line geometry (KL-030, part) | never freed | freed on rebuild and close | unit test |
+
+Still not measured: Interaction to Next Paint, database response times, real-device performance, iOS memory during a scan. A live scan could not be timed again: the USGS tile index was timing out during the final checks.
