@@ -20,3 +20,43 @@ test('status panel is announced to screen readers', () => {
   s.set({ terrainStatus: 'unavailable' });
   expect(root.querySelector('[role="status"]')).not.toBeNull();
 });
+
+test('a computed view that failed says so on the map, and a tap tries again', () => {
+  const s = createStore(initialState());
+  const root = document.createElement('div');
+  mountStatus(root, s);
+  s.set({ terrainStatus: 'ok', computeStatus: 'read-failed' });
+  expect(root.textContent).toContain('Could not compute this view');
+  const btn = root.querySelector('button')!;
+  expect(btn.textContent).toContain('Retry');
+  btn.click();
+  expect(s.get().computeRetry).toBe(1);
+});
+
+test('no 1 m lidar is explained on the map', () => {
+  const s = createStore(initialState());
+  const root = document.createElement('div');
+  mountStatus(root, s);
+  s.set({ terrainStatus: 'ok', computeStatus: 'no-tiles' });
+  expect(root.textContent).toContain('No 1 m lidar here');
+});
+
+test('computing shows a quiet note, and a zoomed-out view says only the centre is computed', () => {
+  const s = createStore(initialState());
+  const root = document.createElement('div');
+  mountStatus(root, s);
+  s.set({ terrainStatus: 'ok', computeStatus: 'loading' });
+  expect(root.textContent).toContain('Computing');
+  s.set({ computeStatus: 'ready', computeClipped: true });
+  expect(root.textContent).toContain('centre 2 km');
+  s.set({ computeClipped: false });
+  expect(root.textContent).toBe('');
+});
+
+test('the terrain service message comes first', () => {
+  const s = createStore(initialState());
+  const root = document.createElement('div');
+  mountStatus(root, s);
+  s.set({ terrainStatus: 'unavailable', computeStatus: 'read-failed' });
+  expect(root.textContent).toContain('Terrain service not responding');
+});

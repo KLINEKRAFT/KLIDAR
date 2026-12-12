@@ -5,6 +5,7 @@ import { EXACT_M, type KnownSite } from '../data/knownSites';
 import { el } from '../ui/dom';
 import { createLongPress } from './longPress';
 import { whenStyleReady } from './ready';
+import { openPressMenu } from '../ui/pressSheet';
 
 /** Circles showing how far off coarse site coordinates may be. */
 export function knownFeatures(sites: KnownSite[]): FeatureCollection {
@@ -28,7 +29,7 @@ export function siteMarker(s: KnownSite): HTMLElement {
     el('i'), el('span', { className: 'mono site-tag', text: s.name }));
 }
 
-/** Known-site markers and circles, plus long-press to add a site. */
+/** Known-site markers and circles, plus the long-press menu (pin a detail area, add a site). */
 export function mountKnownLayer(map: maplibregl.Map, store: Store<AppState>, Marker: typeof maplibregl.Marker): void {
   let markers: maplibregl.Marker[] = [];
   let lastSites: KnownSite[] | null = null, lastShow: boolean | null = null;
@@ -53,7 +54,8 @@ export function mountKnownLayer(map: maplibregl.Map, store: Store<AppState>, Mar
   store.subscribe(render);
   render(store.get());
 
-  const open = (at: { lat: number; lng: number }) => store.set({ siteDraft: { lat: at.lat, lng: at.lng }, sheet: 'site' });
+  // A long-press opens the press menu: pin a detail area there, or add a known site.
+  const open = (at: { lat: number; lng: number }) => openPressMenu(store, at);
   const lp = createLongPress(open);
   map.on('touchstart', (e) => { if (e.points.length === 1) lp.start(e.point, e.lngLat); else lp.end(); });
   map.on('touchmove', (e) => lp.move(e.point));

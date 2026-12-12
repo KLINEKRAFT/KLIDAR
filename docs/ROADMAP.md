@@ -210,6 +210,13 @@ Built (v0.7.0):
 - **Sharper up close:** a box up to about 1.1 km a side is drawn at half-metre pixels, by bilinear interpolation of the 1 m grid before shading, so it stays smooth past the service's zoom 18. The copy says the lidar is still 1 m and the finer pixels add no new detail. Contour smoothing now scales with the cell size.
 - Nothing new is fetched or sent: it reads the same USGS 1 m tiles the views already use.
 
+## Long-press menu and view status (added after the pinned detail area)
+
+- **Long-press menu:** a long-press on the map (or a right-click on a computer) opens a short menu for that spot: pick 250 m, 500 m or 1 km and pin the detail area there, or add a known site, which is what a long-press used to do on its own. While the menu is open the map zooms out to show the dashed box the radius would pin, and pinning zooms in to fill the screen with it.
+- **"The layers do nothing" fix:** every pan asked the worker for a new view, and each one downloaded and computed in turn, so the view on screen could be several pans behind. Now a render that a newer one has replaced stops before it computes, and a slow download for an old view no longer replaces the newer window.
+- **Status on the map:** the map now says when a view is computing, when it failed (with Retry), when there is no 1 m lidar, and when it is zoomed out past the centre 2 km a view is computed for. Before, all of this showed only inside the Layers drawer, and the base hillshade looked the same as every view. A failed render also takes the old computed view off the map, so it is not mistaken for the new setting.
+- Nothing new is fetched or sent.
+
 ## M10. OAS report (later; Ask first)
 
 - A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).

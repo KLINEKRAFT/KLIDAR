@@ -47,14 +47,13 @@ const loadWindow = async (bounds: [number, number, number, number]): Promise<Gri
 
 /** Computed terrain views; reads the window itself when the scan grid does not cover the view. */
 const renderer = createRenderer({ load: loadWindow });
+/** The newest render asked for; older ones still waiting on a download stop before computing. */
+let latestRender = 0;
 
 /** The window last read for a profile, reused while new lines stay inside it. */
 let profileGrid: Grid | null = null;
 const holds = (g: Grid | null, pts: [number, number][]): g is Grid =>
   !!g && pts.every(([lng, lat]) => { const [x, y] = toUtm(lng, lat, g.zone); return covers(g, x, y); });
-
-/** The newest render request; older ones still waiting are dropped. */
-let latestRender = 0;
 
 self.onmessage = async (e: MessageEvent<WorkerIn>) => {
   const msg = e.data;
@@ -86,13 +85,14 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     return;
   }
   if (msg.type === 'render') {
-    // Only the newest view is wanted. Yield once so requests already queued behind this one can
-    // announce themselves, then drop this one if it has been replaced.
+    // Panning asks for a view per stop; only the newest is worth computing. Yield once so requests
+    // already queued behind this one can announce themselves, then drop this one if it has been
+    // replaced; a render that is already downloading stops through `stale`.
     latestRender = msg.reqId;
     await new Promise((r) => setTimeout(r, 0));
     if (latestRender !== msg.reqId) { post({ type: 'render', reqId: msg.reqId, error: 'superseded' }); return; }
     try {
-      const r = await renderer.render(msg.bounds, msg.params, { detail: msg.detail });
+      const r = await renderer.render(msg.bounds, msg.params, { detail: msg.detail, stale: () => latestRender !== msg.reqId });
       const rgba = toRgba(r.gray);
       post({ type: 'render', reqId: msg.reqId, data: { rgba, w: r.w, h: r.h, corners: r.corners } }, [rgba.buffer]);
     } catch (err) {

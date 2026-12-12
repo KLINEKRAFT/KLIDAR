@@ -40,11 +40,17 @@ export interface AppState {
   exaggeration: number;
   /** Computed terrain view over the 1 m window: 'idle', 'loading', 'ready' or an error code. */
   computeStatus: string;
+  /** Bumped by the map's Retry to compute the same view again. */
+  computeRetry: number;
+  /** The map shows more than the centre 2 km the computed view covers. */
+  computeClipped: boolean;
+  /** The point a long-press opened the press menu for. */
+  pressAt: { lng: number; lat: number } | null;
   /** Pinned detail area: read once at 1 m around a point and kept while the map moves. */
   detailArea: { lng: number; lat: number; radiusM: number } | null;
   /** Radius the next pin uses, metres. */
   detailRadius: number;
-  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'field' | 'offline' | 'profile';
+  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'field' | 'offline' | 'profile' | 'press';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
   terrainStatus: 'ok' | 'loading' | 'unavailable' | 'no-coverage';
@@ -157,6 +163,9 @@ export function initialState(): AppState {
     sunAzimuth: 315,
     exaggeration: 3,
     computeStatus: 'idle',
+    computeRetry: 0,
+    computeClipped: false,
+    pressAt: null,
     detailArea: null,
     detailRadius: 500,
     context: { water: false, topo: false, aerial: false, soils: false },
