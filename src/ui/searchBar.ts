@@ -1,5 +1,5 @@
 import type { AppState, Store } from '../state/store';
-import { parseCoordinates, type LatLng } from '../geo/coords';
+import { looksLikeCoordinates, parseCoordinates, type LatLng } from '../geo/coords';
 import { findPlss, parsePlss, type Plss } from '../geo/plss';
 import type { Result } from '../data/knownSites';
 import { formatCoord } from '../geo/format';
@@ -70,6 +70,8 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
     const text = input.value.trim();
     const p = parseCoordinates(text);
     if (p) { go(p, formatCoord(p.lat, p.lng, 'dec', 4)); return; }
+    // A coordinate pair that is not a usable position: say so, and never send it to the place search.
+    if (looksLikeCoordinates(text)) { hint.textContent = 'Those coordinates are outside North America. Use latitude, longitude, such as 35.31, -94.57.'; return; }
     const t = parsePlss(text);
     if (t) {
       hint.textContent = 'Looking up the section…';

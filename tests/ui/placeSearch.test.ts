@@ -56,3 +56,20 @@ test('coordinates are never sent to the place search', () => {
   expect(search).not.toHaveBeenCalled();
   expect(go).toEqual([{ lat: 35.31, lng: -94.57 }]);
 });
+
+test.each(['999,999', '120, 500', '35.31, 94.57', '0 0'])('coordinates that are not in North America (%s) say so and are not sent to the place search', async (text) => {
+  const { enter, search, go, root } = setup([P({})]);
+  enter(text);
+  await Promise.resolve();
+  expect(root.textContent).toMatch(/outside North America/);
+  expect(search).not.toHaveBeenCalled();
+  expect(go).toEqual([]);
+});
+
+test('numbers that are not a coordinate pair still go to the place search', async () => {
+  const { enter, search } = setup([P({})]);
+  enter('74104');
+  await vi.waitFor(() => expect(search).toHaveBeenCalledWith('74104'));
+  enter('74104-1234');
+  await vi.waitFor(() => expect(search).toHaveBeenCalledWith('74104-1234'));
+});

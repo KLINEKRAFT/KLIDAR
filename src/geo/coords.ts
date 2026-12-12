@@ -44,3 +44,9 @@ export function parseCoordinates(text: string): LatLng | null {
   if (!t) return null;
   return /[NSEW]/.test(t) ? parseHemisphereForm(t) : parseDecimalPair(t);
 }
+
+const NUM = String.raw`[-+]?\d+(?:\.\d+)?\s*°?\s*[NSEW]?`;
+const PAIR = new RegExp(`^\\s*${NUM}\\s*[,;\\s]\\s*${NUM}\\s*$`, 'i');
+
+/** Two numbers written as a coordinate pair, whether or not they are a usable position. */
+export const looksLikeCoordinates = (text: string): boolean => PAIR.test(text);
