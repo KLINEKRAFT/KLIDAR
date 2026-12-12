@@ -185,3 +185,21 @@ test('a tile published in the neighbouring UTM zone still fills the window (the 
   expect(g.data.some((v) => Number.isNaN(v))).toBe(false);
   expect(worst).toBeLessThan(0.1);
 });
+
+// KL-072: the USGS index sometimes runs past its own gateway limit and the request dies; the next try usually answers.
+test('a lookup that dies or times out at the gateway is tried once more before giving up', async () => {
+  const ok = { items: [{ downloadURL: 'https://x/Projects/OK_A/TIFF/a.tif', publicationDate: '2020-01-01' }] };
+  let calls = 0;
+  const flaky: typeof fetch = async () => { if (++calls === 1) throw new TypeError('Failed to fetch'); return new Response(JSON.stringify(ok), { status: 200 }); };
+  expect(await findTiles([-94.6, 35.3, -94.5, 35.4], flaky)).toHaveLength(1);
+  expect(calls).toBe(2);
+  calls = 0;
+  const gateway: typeof fetch = async () => (++calls === 1 ? new Response('timeout', { status: 504 }) : new Response(JSON.stringify(ok), { status: 200 }));
+  expect(await findTiles([-94.6, 35.3, -94.5, 35.4], gateway)).toHaveLength(1);
+  calls = 0;
+  await expect(findTiles([0, 0, 1, 1], async () => { calls++; throw new TypeError('network'); })).rejects.toMatchObject({ code: 'offline' });
+  expect(calls).toBe(2);
+  calls = 0;
+  await expect(findTiles([0, 0, 1, 1], async () => { calls++; return new Response('busy', { status: 429 }); })).rejects.toMatchObject({ code: 'unavailable' });
+  expect(calls).toBe(1);
+});
