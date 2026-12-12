@@ -12,6 +12,8 @@ import { covers, lineSection } from './profile';
 import { fillNoData, type Grid } from './grid';
 import { createRenderer } from './renderer';
 import { toRgba } from './terrainViews';
+import { ElevationError } from '../elevation/errors';
+import { LOOKUP_TIMEOUT_MS, READ_TIMEOUT_MS, timedFetch, withDeadline } from '../elevation/deadline';
 import type { WorkerIn, WorkerOut } from './client';
 
 const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
@@ -30,8 +32,10 @@ const timed = (ms: number): typeof fetch => (u, i) =>
 
 /** The last 1 m window read, shared by computed views, scans and profiles so a spot downloads once. */
 const windows = createWindowCache(async (win) => {
-  const tiles = await findTiles(windowBounds(win));
-  return { grid: await readWindow(tiles, win), tiles };
+  // Both steps are limited: a stalled request would otherwise leave a scan or a view waiting for ever.
+  const tiles = await findTiles(windowBounds(win), timedFetch(LOOKUP_TIMEOUT_MS));
+  const grid = await withDeadline(readWindow(tiles, win), READ_TIMEOUT_MS, () => new ElevationError('offline', 'Elevation download timed out'));
+  return { grid, tiles };
 });
 
 /** Read and clean the 1 m window for a lng/lat box. */

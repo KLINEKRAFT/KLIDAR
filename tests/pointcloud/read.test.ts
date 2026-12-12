@@ -67,3 +67,9 @@ test('a dropped connection is an offline error', async () => {
   const fetcher = async () => { throw new TypeError('x'); };
   await expect(readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never })).rejects.toThrow('offline');
 });
+
+test('a file whose body cannot be read counts as a network failure', async () => {
+  const { FetchError, readPointsInBox } = await import('../../src/pointcloud/read');
+  const fetcher = (async () => ({ ok: true, json: async () => { throw new DOMException('aborted', 'AbortError'); } })) as unknown as typeof fetch;
+  await expect(readPointsInBox('https://x/ept', 36, -95, {} as never, { fetcher })).rejects.toBeInstanceOf(FetchError);
+});

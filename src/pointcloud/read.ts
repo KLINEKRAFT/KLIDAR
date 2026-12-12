@@ -23,14 +23,14 @@ async function getJson<T>(fetcher: typeof fetch, url: string): Promise<T> {
   let res: Response;
   try { res = await fetcher(url); } catch { throw new FetchError('offline'); }
   if (!res.ok) throw new Error(`${res.status} ${url}`);
-  return res.json() as Promise<T>;
+  try { return (await res.json()) as T; } catch { throw new FetchError('offline'); }
 }
 
 async function getBytes(fetcher: typeof fetch, url: string): Promise<Uint8Array> {
   let res: Response;
   try { res = await fetcher(url); } catch { throw new FetchError('offline'); }
   if (!res.ok) throw new Error(`${res.status} ${url}`);
-  return new Uint8Array(await res.arrayBuffer());
+  try { return new Uint8Array(await res.arrayBuffer()); } catch { throw new FetchError('offline'); }
 }
 
 /** Read every point of one EPT dataset inside a box around the spot. */

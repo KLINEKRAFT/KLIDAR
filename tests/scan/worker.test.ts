@@ -63,3 +63,24 @@ test('a replaced scan that fails does not report the failure', async () => {
   await second;
   expect(out.at(-1)).toMatchObject({ type: 'done', scanId: 11 });
 });
+
+test('a download that never finishes ends the scan with a not-responding error', async () => {
+  vi.useFakeTimers();
+  try {
+    const p = send(scan(12, -100));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(reads).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await p;
+    expect(out.at(-1)).toMatchObject({ type: 'error', scanId: 12, code: 'offline' });
+  } finally { vi.useRealTimers(); }
+});
+
+test('the tile lookup is given a fetch of its own, so it can be timed out', async () => {
+  const { findTiles } = await import('../../src/elevation/tiles');
+  const p = send(scan(13, -101));
+  await tick();
+  reads[0].resolve();
+  await p;
+  expect(typeof vi.mocked(findTiles).mock.calls.at(-1)?.[1]).toBe('function');
+});
