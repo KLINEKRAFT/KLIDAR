@@ -433,7 +433,16 @@
    "confidence": "High",
    "verification": "Keyboard test shows a focus style on every stop; screenshot of disabled and pressed states.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/states.test.ts"
+    ],
+    "change": "One shared focus ring drawn 2 px inside the control (dark on accent fills), the search box border turns accent while the input has focus, buttons dim to 70% while pressed and to 40% when disabled.",
+    "reason": "An inset outline survives clip-path, needs no extra markup, and uses only theme colours.",
+    "verified": "Tests failed first, then passed. Chromium at 1280 x 800: focused chip reports a 2 px solid outline at -2 px; the search box border reads #D9E8FF with focus; screenshots after/KL-015-focus-in-sheet-1280.jpg and after/KL-015-focus-search-1280.jpg. Pressed and disabled looks are covered by the rule test only; not checked on a touch screen."
+   }
   },
   {
    "id": "KL-016",
@@ -452,7 +461,16 @@
    "confidence": "High (measured)",
    "verification": "Re-run the size dump.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/states.test.ts"
+    ],
+    "change": "Each marker button gets a transparent 44 px tap area centred on the mark. The drawn size is unchanged.",
+    "reason": "A pseudo-element keeps MapLibre marker anchoring and the look exactly as they were.",
+    "verified": "Tests failed first, then passed. Chromium: all 19 public markers respond 20 px off-centre (baseline: 12 px was the limit of a 24 px mark) and still measure 24 px drawn. Candidate, find and known-site marks share the same rule but were not exercised in the browser (no candidates or account available)."
+   }
   },
   {
    "id": "KL-017",
@@ -471,7 +489,16 @@
    "confidence": "High (screenshot)",
    "verification": "Screenshot at 320, 375, 390, 430 with 1 and 5 candidates.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/states.test.ts"
+    ],
+    "change": "min-width: 0 on the card, so the evidence line truncates with its ellipsis as intended.",
+    "reason": "One declaration; the card design is untouched.",
+    "verified": "Test failed first, then passed. The live elevation service was refusing requests, so this was measured in Chromium on the real dock markup with the baseline stylesheet and the new one: card width 412 px at 320, 390 and 430 wide before; 250, 320 and 360 px after, with the score and both buttons inside the card (screenshots KL-017-before-card-harness-390.jpg, after/KL-017-card-harness-390.jpg). Not yet re-checked after a live scan."
+   }
   },
   {
    "id": "KL-018",
@@ -509,7 +536,17 @@
    "confidence": "High (screenshot)",
    "verification": "Screenshot at 844 x 390 and 667 x 375.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/states.test.ts",
+     "src/ui/layout.ts"
+    ],
+    "change": "At 700 px high or less the rail takes two columns, and at 480 px or less three. The status message moves left to clear the wider rail. The layout model now has six buttons and the same break points.",
+    "reason": "Keeps every button 44 px and in the same order; on the target phone in portrait nothing changes.",
+    "verified": "Tests failed first, then passed. Chromium: 844 x 390 all six on screen, lowest edge 246 px (baseline: two buttons off screen); 375 x 667 and 320 x 568 two columns, lowest edge 298 px; 390 x 844 unchanged, one column. Screenshots after/KL-019-rail-landscape-844x390.jpg, after/KL-019-rail-375x667.jpg. Known limit: at 320 x 568 with a candidate card open, the Scan view button and the Profile button overlap by about 23 px. Not checked on a real iPhone with its side safe areas."
+   }
   },
   {
    "id": "KL-020",
@@ -528,7 +565,16 @@
    "confidence": "High (measured)",
    "verification": "Re-run the responsive matrix.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/states.test.ts"
+    ],
+    "change": "From 768 px wide the sheet is 520 px and centred.",
+    "reason": "Phone layout is untouched; no transform, so the slide-up animation is unchanged.",
+    "verified": "Test failed first, then passed. Chromium: 520 px wide and centred at 768 x 1024, 1280 x 800 and 2560 x 1440 (screenshot after/KL-020-settings-1280x800.jpg)."
+   }
   },
   {
    "id": "KL-021",
@@ -1231,8 +1277,8 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 25,
-  "open": 25,
-  "phase5": "KL-013 and KL-014 done 2026-12-12"
+  "resolved": 30,
+  "open": 20,
+  "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first"
  }
 }

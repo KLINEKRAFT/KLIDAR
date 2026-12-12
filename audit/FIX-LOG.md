@@ -281,6 +281,51 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `index.html`, `src/styles/base.css`, `src/ui/inert.ts`, `src/main.ts`, `tests/ui/inert.test.ts`, `tests/ui/stacking.test.ts`
 - **Verified:** Tests failed first, then passed. Chromium on the production build: from a fresh load the first 12 Tab stops are Search, Menu, the rail and Scan, then the map and its markers (baseline: map and 19 markers first). Search bar and Scan button are still on top of the map at 390 x 844; wheel zoom still reaches the map; all 19 markers were clickable when in view and a click opened the site. With the Sites page open, 0 of 30 Tab stops were outside the page. A first run of this check appeared to fail; it was a stale page load, and the repeat from a fresh load passed. Screenshot after/KL-014-home-390.jpg. Not verified in iOS Safari.
 
+### KL-015 · Buttons, inputs (P2)
+
+- **Problem:** Most controls had no keyboard focus ring, no pressed state and no disabled look; the chamfer clipped the browser ring and the search input removed it.
+- **Root cause:** No :focus-visible, :active or :disabled rules.
+- **Change:** One shared focus ring drawn 2 px inside the control (dark on accent fills), the search box border turns accent while the input has focus, buttons dim to 70% while pressed and to 40% when disabled.
+- **Why this way:** An inset outline survives clip-path, needs no extra markup, and uses only theme colours.
+- **Files:** `src/styles/base.css`, `tests/ui/states.test.ts`
+- **Verified:** Tests failed first, then passed. Chromium at 1280 x 800: focused chip reports a 2 px solid outline at -2 px; the search box border reads #D9E8FF with focus; screenshots after/KL-015-focus-in-sheet-1280.jpg and after/KL-015-focus-search-1280.jpg. Pressed and disabled looks are covered by the rule test only; not checked on a touch screen.
+
+### KL-016 · Map markers (P2)
+
+- **Problem:** Map markers were 24 to 36 px, under the 44 px tap size.
+- **Root cause:** The button is the drawn size.
+- **Change:** Each marker button gets a transparent 44 px tap area centred on the mark. The drawn size is unchanged.
+- **Why this way:** A pseudo-element keeps MapLibre marker anchoring and the look exactly as they were.
+- **Files:** `src/styles/base.css`, `tests/ui/states.test.ts`
+- **Verified:** Tests failed first, then passed. Chromium: all 19 public markers respond 20 px off-centre (baseline: 12 px was the limit of a 24 px mark) and still measure 24 px drawn. Candidate, find and known-site marks share the same rule but were not exercised in the browser (no candidates or account available).
+
+### KL-017 · Candidate card in the dock (P2)
+
+- **Problem:** The expanded candidate card ran off the right edge; score, evidence line and 3D button were clipped.
+- **Root cause:** A flex item will not shrink below its content width by default, and the one-line evidence text set that width (412 px in a 366 px track).
+- **Change:** min-width: 0 on the card, so the evidence line truncates with its ellipsis as intended.
+- **Why this way:** One declaration; the card design is untouched.
+- **Files:** `src/styles/base.css`, `tests/ui/states.test.ts`
+- **Verified:** Test failed first, then passed. The live elevation service was refusing requests, so this was measured in Chromium on the real dock markup with the baseline stylesheet and the new one: card width 412 px at 320, 390 and 430 wide before; 250, 320 and 360 px after, with the score and both buttons inside the card (screenshots KL-017-before-card-harness-390.jpg, after/KL-017-card-harness-390.jpg). Not yet re-checked after a live scan.
+
+### KL-019 · Rail in landscape (P2)
+
+- **Problem:** Sideways on a phone, Sites and 3D view were below the screen; the layout model still assumed three rail buttons.
+- **Root cause:** Six buttons in one fixed column need 454 px.
+- **Change:** At 700 px high or less the rail takes two columns, and at 480 px or less three. The status message moves left to clear the wider rail. The layout model now has six buttons and the same break points.
+- **Why this way:** Keeps every button 44 px and in the same order; on the target phone in portrait nothing changes.
+- **Files:** `src/styles/base.css`, `tests/ui/states.test.ts`, `src/ui/layout.ts`
+- **Verified:** Tests failed first, then passed. Chromium: 844 x 390 all six on screen, lowest edge 246 px (baseline: two buttons off screen); 375 x 667 and 320 x 568 two columns, lowest edge 298 px; 390 x 844 unchanged, one column. Screenshots after/KL-019-rail-landscape-844x390.jpg, after/KL-019-rail-375x667.jpg. Known limit: at 320 x 568 with a candidate card open, the Scan view button and the Profile button overlap by about 23 px. Not checked on a real iPhone with its side safe areas.
+
+### KL-020 · Sheets on tablet and desktop (P2)
+
+- **Problem:** Sheets were as wide as the window (2,560 px at 2560 x 1440).
+- **Root cause:** left: 0; right: 0 at every size.
+- **Change:** From 768 px wide the sheet is 520 px and centred.
+- **Why this way:** Phone layout is untouched; no transform, so the slide-up animation is unchanged.
+- **Files:** `src/styles/base.css`, `tests/ui/states.test.ts`
+- **Verified:** Test failed first, then passed. Chromium: 520 px wide and centred at 768 x 1024, 1280 x 800 and 2560 x 1440 (screenshot after/KL-020-settings-1280x800.jpg).
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.
