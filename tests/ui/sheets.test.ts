@@ -163,3 +163,25 @@ test('Settings explains that scans mark rises at a pond edge as likely pond dams
   expect(s.root.textContent).toMatch(/pond/i);
   expect(s.root.textContent).toMatch(/Only the scanned box is sent/);
 });
+
+test('pinning a detail area uses the map centre and the chosen radius', () => {
+  const s = open('layers');
+  s.store.set({ center: { lng: -94.62, lat: 35.31 } });
+  click(s.root, '1 km');
+  expect(s.store.get().detailRadius).toBe(1000);
+  click(s.root, 'Pin at map centre');
+  expect(s.store.get().detailArea).toEqual({ lng: -94.62, lat: 35.31, radiusM: 1000 });
+  expect(s.root.textContent).toMatch(/Pinned · 1 km/);
+});
+
+test('a pinned area can be moved to the new map centre or cleared', () => {
+  const s = open('layers');
+  s.store.set({ detailArea: { lng: -95, lat: 36, radiusM: 500 }, center: { lng: -94, lat: 35 } });
+  click(s.root, 'Move pin here');
+  expect(s.store.get().detailArea).toEqual({ lng: -94, lat: 35, radiusM: 500 });
+  click(s.root, '250 m');
+  expect(s.store.get().detailArea).toEqual({ lng: -94, lat: 35, radiusM: 250 });
+  click(s.root, 'Clear pin');
+  expect(s.store.get().detailArea).toBeNull();
+  expect(s.root.textContent).not.toMatch(/Pinned ·/);
+});

@@ -1,7 +1,10 @@
 import type { AppState, ContextLayer, ReliefScale, Store, TerrainView, TerritoryState, WellsState } from '../state/store';
 import { CONTEXT_SOURCES, TOPO_YEARS } from '../map/contextLayers';
-import { el } from './dom';
+import { el, tapTarget } from './dom';
 import { mountSheet, segment } from './sheet';
+import { DETAIL_RADII } from '../scan/detailArea';
+
+const radiusLabel = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
 
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const compassPoint = (deg: number) => POINTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -87,16 +90,31 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       store.set({ wells: { ...store.get().wells, on: v === 'show' } });
     });
     const wellsRow = el('div', { className: 'ctx-row' }, el('div', {}, el('div', { text: 'Oil and gas wells' }), el('div', { className: 'mono hint', text: 'Oklahoma Corporation Commission · view' }), wellsSrc), wellsSeg.node);
+    // Detail area: read once around the map centre and kept while the map moves.
+    const radius = segment<number>(DETAIL_RADII.map((m) => ({ label: radiusLabel(m), value: m })), (m) => {
+      const d = store.get().detailArea;
+      store.set({ detailRadius: m, ...(d ? { detailArea: { ...d, radiusM: m } } : {}) });
+    });
+    const pinBtn = tapTarget(el('button', { className: 'outline cap detail-btn', text: 'Pin at map centre' }));
+    pinBtn.addEventListener('click', () => { const s = store.get(); store.set({ detailArea: { lng: s.center.lng, lat: s.center.lat, radiusM: s.detailRadius } }); });
+    const clearBtn = tapTarget(el('button', { className: 'outline cap detail-btn', text: 'Clear pin' }));
+    clearBtn.addEventListener('click', () => store.set({ detailArea: null }));
+    const detailState = el('p', { className: 'mono hint detail-state' });
+    const detail = el('div', { className: 'detail-area' },
+      el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Radius' }), radius.node),
+      el('div', { className: 'detail-actions' }, pinBtn, clearBtn), detailState,
+      el('p', { className: 'hint', text: 'Reads the lidar around the map centre once and draws it at half-metre pixels, so it stays sharp when you zoom in close. It stays put while you pan, and every view but slope is drawn from it. The lidar itself is 1 m, so the finer pixels smooth it and add no new detail.' }));
     const topoYear = slider('Topo year', TOPO_YEARS[0], TOPO_YEARS[1], v => store.set({ topoYear: v }));
 
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Layers' }), el('span', { className: 'cap', text: '3DEP · best available' })),
       el('div', { className: 'cap sec', text: 'Terrain view' }), view.node, view2.node,
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Scale' }), scale.node),
-      el('p', { className: 'hint', text: 'Relief, sky view, openness, contours and a custom sun or exaggeration are computed on the phone from 1 m lidar for the centre 2 km of the map.' }),
+      el('p', { className: 'hint', text: 'Relief, sky view, openness, contours and a custom sun or exaggeration are computed on the phone from 1 m lidar for the centre 2 km of the map, or for a pinned detail area.' }),
       el('p', { className: 'hint', text: 'Openness lights rounded rises and darkens ditches whatever the sun direction. Contours draws a line every 0.25 m, brighter on whole metres: a low mound shows as a small closed ring. Either can also be a natural knoll, spoil or a modern pad, so treat every ring as a possibility only.' }),
       status,
       sun.node, ve.node,
+      el('div', { className: 'cap sec', text: 'Detail area' }), detail,
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Known sites' }), known.node),
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Public sites' }), pub.node),
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Saved finds' }), fnd.node),
@@ -122,6 +140,11 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       topoYear.input.value = String(s.topoYear);
       topoYear.readout.textContent = String(s.topoYear);
       status.textContent = COMPUTE_TEXT[s.computeStatus] ?? (s.computeStatus === 'idle' ? '' : 'Could not compute this view here');
+      const d = s.detailArea;
+      radius.set(d ? d.radiusM : s.detailRadius);
+      pinBtn.textContent = d ? 'Move pin here' : 'Pin at map centre';
+      clearBtn.toggleAttribute('hidden', !d);
+      detailState.textContent = d ? `Pinned · ${radiusLabel(d.radiusM)} each way · ${d.radiusM * 2 <= 1100 ? '0.5 m pixels' : '1 m pixels'}` : '';
       known.set(s.showKnown ? 'show' : 'hide');
       pub.set(s.showPublic ? 'show' : 'hide');
       fnd.set(s.showFinds ? 'show' : 'hide');

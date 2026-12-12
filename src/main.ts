@@ -110,7 +110,7 @@ mountHuntsPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);
 mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);
-mountComputedLayer(map, store, (b, p) => requestRender(b, p));
+mountComputedLayer(map, store, (b, p, o) => requestRender(b, p, undefined, o));
 mountContextLayers(map, store);
 mountWellsLayer(map, store);
 mountTerritoryLayer(map, store);

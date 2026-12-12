@@ -123,7 +123,8 @@ function smooth(g: Grid, r: number): Float32Array {
  */
 export function microContours(g: Grid, interval = CONTOUR_INTERVAL_M): Uint8Array {
   const { w, h } = g;
-  const z = smooth(g, 2);
+  // About 2 m of smoothing either side, whatever the cell size.
+  const z = smooth(g, Math.max(1, Math.round(2 / g.cell)));
   const level = new Int32Array(w * h);
   for (let i = 0; i < z.length; i++) level[i] = Math.floor(z[i] / interval);
   const perMetre = Math.max(1, Math.round(1 / interval));

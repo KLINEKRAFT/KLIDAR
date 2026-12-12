@@ -86,6 +86,10 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .scale-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .scale-row .cap { width: 64px; }
 .scale-row .seg { flex: 1; }
+.detail-actions { display: flex; gap: 8px; margin-top: 10px; }
+.detail-btn { flex: 1; height: 40px; }
+.detail-btn[hidden] { display: none; }
+.detail-state:empty { display: none; }
 .row-ctl { margin-top: 12px; }
 .row-head { display: flex; justify-content: space-between; }
 .readout { font-size: 13px; }

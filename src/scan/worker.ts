@@ -76,7 +76,7 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
   }
   if (msg.type === 'render') {
     try {
-      const r = await renderer.render(msg.bounds, msg.params);
+      const r = await renderer.render(msg.bounds, msg.params, { detail: msg.detail });
       const rgba = toRgba(r.gray);
       post({ type: 'render', reqId: msg.reqId, data: { rgba, w: r.w, h: r.h, corners: r.corners } }, [rgba.buffer]);
     } catch (err) {
