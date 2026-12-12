@@ -1238,7 +1238,8 @@
    "confidence": "High (measured)",
    "verification": "Lighthouse before/after.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "open",
+   "note": "Measured 2026-12-12 from a source-mapped build: of the start-up script, maplibre-gl is about 1,033 kB of source (roughly three quarters), proj4 with wkt-parser and mgrs about 320 kB, fflate 93 kB, and all app code about 470 kB. maplibre and proj4 are needed before the map can draw, so lazy-loading the pages would remove well under a tenth of the download. Not done: the gain is small and it changes how every screen is mounted."
   },
   {
    "id": "KL-045",
@@ -1752,7 +1753,8 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "open",
+   "note": "Not changed on 2026-12-12. The lidar, point-cloud, NRCan and snapshot download hosts come from service answers at run time, so a host list written from the code alone could silently break scans in production, and it cannot be tested from here (the policy only applies on Vercel). Needs a preview deployment with a signed-in session to collect the real host list first."
   },
   {
    "id": "KL-065",
@@ -1945,7 +1947,20 @@
    "confidence": "High",
    "verification": "Vitest, browser where possible.",
    "kind": "polish",
-   "status": "open"
+   "status": "partly resolved",
+   "resolution": {
+    "files": [
+     "src/ui/searchBar.ts",
+     "src/notebook/notebookPage.ts",
+     "src/hunt/huntsPage.ts",
+     "tests/ui/placeSearch.test.ts",
+     "tests/notebook/ui.test.ts",
+     "tests/hunt/page.test.ts"
+    ],
+    "change": "Three of the five items. A recent spot typed as coordinates shows them once. Opening the Notebook or the Hunts page moves focus to its heading (only on arrival, so a later data change does not pull focus from a control in use).",
+    "reason": "Left: Spiro's hero image repeating in its gallery (content choice), closing Laws returning to the map rather than Settings (sheets do not stack today; changing that is a design decision), and the 9 to 11 px labels (part of the type-scale work in KL-043).",
+    "verified": "Three unit tests, seen failing first. Browser: focus lands on the H1 for both pages at all ten audit viewports."
+   }
   },
   {
    "id": "KL-072",
@@ -1987,6 +2002,6 @@
   "phase5b": "KL-031, KL-032 done 2026-12-12",
   "phase5c": "KL-049 done 2026-12-12",
   "phase6": "merged main; fresh audit 2026-12-12: KL-051 to KL-058 fixed, KL-059 to KL-071 logged open",
-  "phase7": "KL-061, KL-062, KL-063, KL-065, KL-066, KL-067, KL-068, KL-070, KL-072 done 2026-12-12; KL-069 partly"
+  "phase7": "KL-061, KL-062, KL-063, KL-065, KL-066, KL-067, KL-068, KL-070, KL-072 done 2026-12-12; KL-069 and KL-071 partly; KL-044 and KL-064 looked at and left, with reasons"
  }
 }

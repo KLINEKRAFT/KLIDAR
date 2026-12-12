@@ -586,6 +586,19 @@ An independent pass that had not seen this folder or the git history tested the 
 - **Files:** `api/hunt-work.ts`, `tests/api/huntWork.test.ts`
 - **Verified:** Two unit tests, seen failing first; the ten existing worker tests still pass. NOT verified on a deployment: the function only runs on Vercel with the hunts migration applied.
 
+### KL-071 · Small items (P4), partly resolved
+
+- **Problem:** Coordinate recents show the same text twice; Spiro's hero image repeats in the gallery; closing Laws returns to the map, not Settings; Notebook and Hunts pages leave focus on the body; some 9 to 11 px labels.
+- **Change:** A recent spot typed as coordinates shows them once. Opening the Notebook or the Hunts page moves focus to its heading, only on arrival.
+- **Why this way:** The other three are left: the repeated image is a content choice, Laws returning to Settings needs sheets to stack (a design decision), and the small labels belong to the type-scale work in KL-043.
+- **Files:** `src/ui/searchBar.ts`, `src/notebook/notebookPage.ts`, `src/hunt/huntsPage.ts`, `tests/ui/placeSearch.test.ts`, `tests/notebook/ui.test.ts`, `tests/hunt/page.test.ts`
+- **Verified:** Three unit tests, seen failing first. Browser: focus lands on the H1 for both pages at all ten audit viewports.
+
+### KL-044 and KL-064, looked at and left open
+
+- **KL-044 (start-up bundle):** a source-mapped build shows maplibre-gl is about three quarters of the start-up script and proj4 most of the rest of the library code; both are needed before the map draws. Lazy-loading the app's own pages would save well under a tenth of the download while changing how every screen is mounted, so it is not done.
+- **KL-064 (content security policy hosts):** the download hosts for lidar tiles, point clouds and snapshots come from service answers at run time. A list written from the code alone could break scans in production and cannot be tested from here, because the policy only applies on Vercel. It needs a preview deployment with a signed-in session to collect the real hosts first.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.
