@@ -24,3 +24,13 @@ test('first launch, the start screen and the lightbox still sit above sheets', (
   expect(z('.boot')).toBeGreaterThan(z('.toast'));
   expect(z('.lightbox')).toBeGreaterThan(z('.toast'));
 });
+
+// KL-014: the controls come before the map in the page, so Tab reaches search and the menu
+// before the 19 site markers. The map then has to be kept underneath by z-index, not by order.
+test('the controls come before the map in the page, and still draw above it', () => {
+  const html = readFileSync('index.html', 'utf8');
+  expect(html.indexOf('id="ui"')).toBeGreaterThan(-1);
+  expect(html.indexOf('id="ui"')).toBeLessThan(html.indexOf('id="map"'));
+  const zOf = (sel: string) => Number(new RegExp(`(^|\\n)${sel} \\{[^}]*z-index:\\s*(\\d+)`).exec(css)?.[2] ?? NaN);
+  expect(zOf('\\.ui')).toBeGreaterThan(zOf('#map'));
+});

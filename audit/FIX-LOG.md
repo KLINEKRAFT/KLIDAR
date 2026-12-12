@@ -251,6 +251,36 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `src/hunt/huntsPage.ts`, `src/notebook/match.ts`, `tests/hunt/page.test.ts`
 - **Verified:** Test failed first, then passed.
 
+## Phase 5: accessibility, in progress (2026-12-12)
+
+| Check | Baseline | Now |
+| --- | --- | --- |
+| Open P2 | 18 | 7 |
+| Issues resolved | 0 | 25 of 50 |
+| Unit tests | 648 passing | 724 passing |
+| Tab stops outside an open sheet (Layers, 1280 x 800) | all | 0 of 41 |
+| Tab stops outside an open page (Sites) | not limited | 0 of 30 |
+| Tab stops before the search box on the map | 20 (map and 19 markers) | 0 |
+| Escape closes a sheet, focus returns to its opener | no | yes |
+
+### KL-013 · All bottom sheets (P2)
+
+- **Problem:** Sheets had no accessible name, did not take focus, let Tab wander through the controls behind, and ignored Escape.
+- **Root cause:** `mountSheet` only set `role=dialog`.
+- **Change:** Each sheet is named by its heading (aria-labelledby), takes focus when it opens, keeps Tab inside it, closes on Escape (unless a photo lightbox is open on top), and returns focus to the control that opened it.
+- **Why this way:** All in the one shared sheet mount, so every sheet gets it and no sheet's own code changed.
+- **Files:** `src/ui/sheet.ts`, `tests/ui/sheetDialog.test.ts`
+- **Verified:** 8 tests failed first, then passed. Chromium at 1280 x 800 on the production build: the Layers sheet reports the name Layers, 0 of 41 Tab stops landed outside the sheet (baseline: every stop was outside), Escape closed it and focus returned to the Layers button. Not verified with VoiceOver on the iPhone.
+
+### KL-014 · Keyboard order on the map (P2)
+
+- **Problem:** The first 20 Tab stops were the map and its 19 site markers, and an open page left everything behind it reachable.
+- **Root cause:** `#map` came before `#ui` in the document, and nothing made covered content inert.
+- **Change:** The controls layer now comes before the map in the document, with explicit z-index so the picture is unchanged (map 0, controls 1). While a page or sheet is open, the map and the map controls are set inert.
+- **Why this way:** Document order is what sets Tab order; changing it is smaller and safer than giving controls tabindex numbers. inert is the platform way to take covered content out of keyboard and screen-reader reach.
+- **Files:** `index.html`, `src/styles/base.css`, `src/ui/inert.ts`, `src/main.ts`, `tests/ui/inert.test.ts`, `tests/ui/stacking.test.ts`
+- **Verified:** Tests failed first, then passed. Chromium on the production build: from a fresh load the first 12 Tab stops are Search, Menu, the rail and Scan, then the map and its markers (baseline: map and 19 markers first). Search bar and Scan button are still on top of the map at 390 x 844; wheel zoom still reaches the map; all 19 markers were clickable when in view and a click opened the site. With the Sites page open, 0 of 30 Tab stops were outside the page. A first run of this check appeared to fail; it was a stale page load, and the repeat from a fresh load passed. Screenshot after/KL-014-home-390.jpg. Not verified in iOS Safari.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

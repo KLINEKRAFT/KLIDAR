@@ -373,7 +373,16 @@
    "confidence": "High (reproduced)",
    "verification": "Repeat the keyboard test; axe shows no aria-dialog-name.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/sheet.ts",
+     "tests/ui/sheetDialog.test.ts"
+    ],
+    "change": "Each sheet is named by its heading (aria-labelledby), takes focus when it opens, keeps Tab inside it, closes on Escape (unless a photo lightbox is open on top), and returns focus to the control that opened it.",
+    "reason": "All in the one shared sheet mount, so every sheet gets it and no sheet's own code changed.",
+    "verified": "8 tests failed first, then passed. Chromium at 1280 x 800 on the production build: the Layers sheet reports the name Layers, 0 of 41 Tab stops landed outside the sheet (baseline: every stop was outside), Escape closed it and focus returned to the Layers button. Not verified with VoiceOver on the iPhone."
+   }
   },
   {
    "id": "KL-014",
@@ -392,7 +401,20 @@
    "confidence": "High (reproduced)",
    "verification": "Repeat tab-order test.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "index.html",
+     "src/styles/base.css",
+     "src/ui/inert.ts",
+     "src/main.ts",
+     "tests/ui/inert.test.ts",
+     "tests/ui/stacking.test.ts"
+    ],
+    "change": "The controls layer now comes before the map in the document, with explicit z-index so the picture is unchanged (map 0, controls 1). While a page or sheet is open, the map and the map controls are set inert.",
+    "reason": "Document order is what sets Tab order; changing it is smaller and safer than giving controls tabindex numbers. inert is the platform way to take covered content out of keyboard and screen-reader reach.",
+    "verified": "Tests failed first, then passed. Chromium on the production build: from a fresh load the first 12 Tab stops are Search, Menu, the rail and Scan, then the map and its markers (baseline: map and 19 markers first). Search bar and Scan button are still on top of the map at 390 x 844; wheel zoom still reaches the map; all 19 markers were clickable when in view and a click opened the site. With the Sites page open, 0 of 30 Tab stops were outside the page. A first run of this check appeared to fail; it was a stale page load, and the repeat from a fresh load passed. Screenshot after/KL-014-home-390.jpg. Not verified in iOS Safari."
+   }
   },
   {
    "id": "KL-015",
@@ -1209,7 +1231,8 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 23,
-  "open": 27
+  "resolved": 25,
+  "open": 25,
+  "phase5": "KL-013 and KL-014 done 2026-12-12"
  }
 }
