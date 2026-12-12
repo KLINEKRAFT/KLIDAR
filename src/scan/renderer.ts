@@ -5,7 +5,12 @@ import { windowForView, type UtmWindow } from '../elevation/window';
 import { coversWindow, cropGrid, upsample2, DETAIL_MAX_CELLS } from './detailArea';
 
 /** A pinned detail area: crop to its window and draw at half-metre pixels when it is small enough. */
-export interface RenderOpts { detail?: boolean; window?: UtmWindow }
+export interface RenderOpts {
+  detail?: boolean;
+  window?: UtmWindow;
+  /** True once a newer render has been asked for: this one then stops before computing. */
+  stale?: () => boolean;
+}
 
 export interface Rendered { gray: Uint8ClampedArray; w: number; h: number; corners: [number, number][] }
 
@@ -64,9 +69,13 @@ export function createRenderer(deps: RendererDeps) {
     if (scanGrid && (win ? coversWindow(scanGrid, win) : inView(scanGrid, bounds))) return scanGrid;
     const key = bounds.join();
     if (loaded && (loadedFor === key || fits(loaded))) return loaded;
-    if (!loading || loading.bounds !== key) loading = { bounds: key, p: deps.load(bounds) };
-    try { loaded = await loading.p; loadedFor = key; } finally { loading = null; }
-    return loaded;
+    const mine = loading && loading.bounds === key ? loading : (loading = { bounds: key, p: deps.load(bounds) });
+    try {
+      const g = await mine.p;
+      // A slow read for a view already left behind must not replace the newer window.
+      if (loading === mine || !loaded) { loaded = g; loadedFor = key; }
+      return g;
+    } finally { if (loading === mine) loading = null; }
   }
 
   return {
@@ -74,6 +83,7 @@ export function createRenderer(deps: RendererDeps) {
     async render(bounds: [number, number, number, number], p: ViewParams, opts: RenderOpts = {}): Promise<Rendered> {
       const win = opts.detail ? opts.window ?? windowForView(bounds) : undefined;
       const src = await gridFor(bounds, win);
+      if (opts.stale?.()) throw Object.assign(new Error('A newer view was asked for'), { code: 'superseded' });
       let g = src;
       let key = `${idOf(src)}|${paramKey(p)}`;
       if (win) {

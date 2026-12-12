@@ -103,7 +103,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
     const detail = el('div', { className: 'detail-area' },
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Radius' }), radius.node),
       el('div', { className: 'detail-actions' }, pinBtn, clearBtn), detailState,
-      el('p', { className: 'hint', text: 'Reads the lidar around the map centre once and draws it at half-metre pixels, so it stays sharp when you zoom in close. It stays put while you pan, and every view but slope is drawn from it. The lidar itself is 1 m, so the finer pixels smooth it and add no new detail.' }));
+      el('p', { className: 'hint', text: 'Quicker: long-press anywhere on the map to pin there. Reads the lidar around the map centre once and draws it at half-metre pixels, so it stays sharp when you zoom in close. It stays put while you pan, and every view but slope is drawn from it. The lidar itself is 1 m, so the finer pixels smooth it and add no new detail.' }));
     const topoYear = slider('Topo year', TOPO_YEARS[0], TOPO_YEARS[1], v => store.set({ topoYear: v }));
 
     body.append(

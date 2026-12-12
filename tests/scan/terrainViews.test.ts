@@ -89,3 +89,27 @@ describe('renderer cache', () => {
     expect(r.cachedBytes()).toBeLessThanOrEqual(50 * 50 * 2);
   });
 });
+
+describe('stale renders', () => {
+  const grid = (): Grid => ({ ...flat(50, 50), x0: 1000, y0: 2000 });
+  it('a render that has been superseded skips the compute and says so', async () => {
+    let computes = 0;
+    const r = createRenderer({ load: async () => grid(), compute: (g, p) => { computes++; return renderGray(g, p); } });
+    await expect(r.render([-95, 36, -94.99, 36.01], { ...P, view: 'sky' }, { stale: () => true })).rejects.toMatchObject({ code: 'superseded' });
+    expect(computes).toBe(0);
+  });
+  it('a slow load for an old view does not replace the newer window', async () => {
+    let release: (g: Grid) => void = () => {};
+    const slow = new Promise<Grid>((res) => { release = res; });
+    const fresh = grid();
+    const load = vi.fn().mockReturnValueOnce(slow).mockResolvedValueOnce(fresh);
+    const r = createRenderer({ load, inView: (g) => g === fresh });
+    const old = r.render([-96, 36, -95.99, 36.01], { ...P, view: 'sky' });
+    const now = await r.render([-95, 36, -94.99, 36.01], { ...P, view: 'sky' });
+    release(grid());
+    await old;
+    await r.render([-95, 36, -94.99, 36.01], { ...P, view: 'relief' });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(now.w).toBe(50);
+  });
+});

@@ -127,3 +127,45 @@ describe('pinned detail area', () => {
     expect(map.layers).toContain('detail-outline');
   });
 });
+
+test('a failed render takes the old computed view off the map, so it is not mistaken for the new one', async () => {
+  const store = createStore<AppState>({ ...initialState(), view: 'sky' });
+  const map = fakeMap();
+  const render = vi.fn().mockResolvedValueOnce({ data: RESULT }).mockResolvedValueOnce({ error: 'read-failed' });
+  mountComputedLayer(map as never, store, render);
+  await vi.waitFor(() => expect(map.layers).toContain('computed'));
+  store.set({ view: 'relief' });
+  await vi.waitFor(() => expect(store.get().computeStatus).toBe('read-failed'));
+  expect(map.layers).not.toContain('computed');
+});
+
+test('a retry computes the same view again', async () => {
+  const store = createStore<AppState>({ ...initialState(), view: 'sky' });
+  const map = fakeMap();
+  const render = vi.fn().mockResolvedValueOnce({ error: 'read-failed' }).mockResolvedValueOnce({ data: RESULT });
+  mountComputedLayer(map as never, store, render);
+  await vi.waitFor(() => expect(store.get().computeStatus).toBe('read-failed'));
+  store.set({ computeRetry: store.get().computeRetry + 1 });
+  await vi.waitFor(() => expect(store.get().computeStatus).toBe('ready'));
+  expect(render).toHaveBeenCalledTimes(2);
+});
+
+test('says when the map shows more than the 2 km the view is computed for', async () => {
+  const store = createStore<AppState>({ ...initialState(), view: 'sky' });
+  const map = fakeMap();
+  map.getBounds = () => ({ getWest: () => -95.1, getSouth: () => 36, getEast: () => -94.9, getNorth: () => 36.1 });
+  mountComputedLayer(map as never, store, vi.fn(async () => ({ data: RESULT })));
+  await vi.waitFor(() => expect(store.get().computeStatus).toBe('ready'));
+  expect(store.get().computeClipped).toBe(true);
+  store.set({ detailArea: { lng: -95, lat: 36.05, radiusM: 500 } });
+  await vi.waitFor(() => expect(store.get().computeClipped).toBe(false));
+});
+
+test('a small view is computed whole', async () => {
+  const store = createStore<AppState>({ ...initialState(), view: 'sky' });
+  const map = fakeMap();
+  map.getBounds = () => ({ getWest: () => -95, getSouth: () => 36, getEast: () => -94.99, getNorth: () => 36.01 });
+  mountComputedLayer(map as never, store, vi.fn(async () => ({ data: RESULT })));
+  await vi.waitFor(() => expect(store.get().computeStatus).toBe('ready'));
+  expect(store.get().computeClipped).toBe(false);
+});
