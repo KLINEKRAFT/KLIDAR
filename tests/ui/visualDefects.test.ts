@@ -54,3 +54,11 @@ test('law cards use the same drawn frame as panels, so the cut corners have a bo
   expect(rule('.law')).toMatch(/--aug-border-bg:\s*var\(--line\)/);
   expect(rule('.law')).not.toMatch(/clip-path/);
 });
+
+// KL-051: the map status line sits below the map credit, which starts at the same height and is 34 px tall with its margin.
+test('the map status line starts below the map credit', () => {
+  const px = (r: string) => Number(/top:\s*calc\(var\(--safe-top\) \+ (\d+)px\)/.exec(r)?.[1]);
+  const credit = px(rule('.maplibregl-map .maplibregl-ctrl-top-left'));
+  const status = px(rule('.status-root'));
+  expect(status).toBeGreaterThanOrEqual(credit + 40);
+});

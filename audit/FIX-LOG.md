@@ -415,6 +415,19 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `src/pointcloud/framing.ts`, `src/pointcloud/scene.ts`, `tests/pointcloud/framing.test.ts`
 - **Verified:** Test failed first, then passed (it checks that emptying a group frees every child's geometry). Not verified in a browser: the 3D view needs the /api/pointclouds function, which the local preview does not serve, so neither the old nor the new build can load points here. GPU memory was not measured.
 
+## Phase 6: after merging main (2026-12-12)
+
+Main gained the long-press menu and the computed-view status line (PR #27) while this work was under way. It was merged in; two files conflicted (`src/scan/worker.ts`, `tests/map/computedLayer.test.ts`) because both sides dropped replaced render requests. Both behaviours were kept. The long-press menu was then checked against the audit fixes at 390, 320 and 1280 wide: it opens, is a labelled dialog, no control is covered, no sideways scroll, axe reports only the two page-level region notices.
+
+### KL-051 · Map status line (P3)
+
+- **Problem:** The map status line was drawn over the map credit (found after merging main).
+- **Root cause:** Both started at safe-top + 190 px; main now shows the status line during every computed view.
+- **Change:** Status line starts at safe-top + 232 px. On screens 480 px tall or less it sits beside the chips (safe-top + 98 px, right-aligned) because the Scan button is directly under the credit there.
+- **Why this way:** A position change only; no new element and the credit keeps its place.
+- **Files:** `src/styles/base.css`, `tests/ui/visualDefects.test.ts`
+- **Verified:** New test failed before the change and passes after. Browser, merged build: status line overlaps nothing at 390 x 844, 320 x 568, 844 x 390 and 1280 x 800 (before: over the credit at 390; first attempt touched the Scan button at 844 x 390, fixed). Screenshots: after/KL-051-*.jpg.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.
