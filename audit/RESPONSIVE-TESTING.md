@@ -31,3 +31,30 @@ KLIDAR is a single-user iPhone home-screen app, so tablet and desktop are second
 ## Not tested
 
 The on-screen keyboard (Chromium emulation does not show one), iOS safe areas on a real device, and Dynamic Type.
+
+## After the fixes (2026-12-12, merged build)
+
+The same script was run again at the same 11 sizes (`screenshots/after/r-<width>x<height>-*.jpg`).
+
+| Viewport | Before | After |
+| --- | --- | --- |
+| 320 x 568 | Usable | Usable. Rail in two columns, lowest button ends at 298 px. Known limit: with a candidate card open, Scan view and Profile overlap by about 23 px. |
+| 375 x 667 | Rail ended close to Scan view | Rail in two columns, lowest button ends at 298 px |
+| 390 x 844 | Candidate card 412 px wide, clipped (KL-017) | Card 250 to 360 px, fully on screen |
+| 430 x 932 | Good | Good |
+| 768 x 1024 | Sheet 768 px wide | Sheet 520 px, centred |
+| 1024 x 768 | Sheet 1,024 px wide | Sheet 520 px, centred |
+| 1280 x 800 | Sheet 1,280 px wide | Sheet 520 px, centred |
+| 1440 x 900 | Sheet 1,440 px wide | Sheet 520 px, centred |
+| 1920 x 1080 | Sheet 1,920 px wide | Sheet 520 px, centred |
+| 2560 x 1440 | Sheet 2,560 px wide | Sheet 520 px, centred |
+| 844 x 390 | 2 of 6 rail buttons below the screen (KL-019) | All 6 on screen in three columns, lowest ends at 246 px |
+
+- Horizontal scroll: none at any size, before or after.
+- Controls off screen: 2 before (landscape rail), 0 after.
+- Map markers: 24 to 36 px touch area before, 44 px after (19 of 19 respond 20 px off-centre).
+- Long-press menu (added on main during this work): checked at 390, 320 and 1280 wide; nothing covered, no sideways scroll.
+- Map status line: overlapped the map credit after the merge (KL-051); now clear of every control at 390 x 844, 320 x 568, 844 x 390 and 1280 x 800.
+- Still flagged, as at baseline: inline source links on site pages (19 to 41 px tall), which WCAG 2.5.8 exempts.
+
+Still not tested: the on-screen keyboard, iOS safe areas on a real device, Dynamic Type.

@@ -40,3 +40,39 @@ Lighthouse accessibility: 100, with one failed audit (`label-content-name-mismat
 ## Not tested
 
 VoiceOver on iOS, text scaling to 200%, and the on-screen keyboard.
+
+## After the fixes (2026-12-12, merged build)
+
+axe-core, same rules:
+
+| Screen | Before | After |
+| --- | --- | --- |
+| Home | `region` x3 | `region` (moderate) only |
+| Settings sheet | `aria-dialog-name` (serious), `region` | `region` only |
+| Layers sheet | `aria-dialog-name` (serious), `region` | `region` only |
+| Sites list | `aria-allowed-role` x19, nested landmarks, `region` | No violations |
+| Site detail | nested landmarks, `region` | No violations |
+| Long-press menu (new on main) | not present | `region` x2 only |
+
+Serious violations: 2 before, 0 after. Lighthouse `label-content-name-mismatch`: 2 elements before, 0 after.
+
+Manual keyboard test, repeated:
+
+- **Tab order from a fresh load:** Search, Menu, chips, rail, Scan view, then the map and its markers. Before: map and 19 markers first.
+- **Focus visible:** a 2 px accent outline drawn inside the chamfer on every control; the search field's border turns accent.
+- **Sheets:** focus moves in, Tab stays inside, Escape closes, focus returns to the opener, the map behind is inert.
+- **Search results:** a recent spot can be picked with the keyboard.
+- **Reduced motion:** dock scrolling and the direction arrow now follow the setting. The audit's claim that map fly-to ignores it was wrong: MapLibre already honours it.
+
+| Criterion | Before | After |
+| --- | --- | --- |
+| 2.1.1 Keyboard | Partial | Pass in Chromium |
+| 2.1.2 / 2.4.3 Focus order | Fail | Pass |
+| 2.4.7 Focus visible | Fail | Pass |
+| 2.4.11 Focus not obscured | Fail | Pass |
+| 2.5.8 Target size | 24 to 36 px markers | 44 px |
+| 4.1.2 Name, role, value | Fail | Pass (axe) |
+| 4.1.3 Status messages | Partial | Scramble effect now announces the final text only |
+| 1.4.3 Contrast over the map | Not measured | Still not measured |
+
+Still not tested: VoiceOver on iOS, text scaling to 200%, the on-screen keyboard.
