@@ -19,7 +19,16 @@
    "confidence": "High (reproduced in Chromium with a mocked account)",
    "verification": "Playwright: open notebook, tap row, assert the sheet contains elementFromPoint at its centre.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/styles/base.css",
+     "tests/ui/stacking.test.ts"
+    ],
+    "change": "z-index: backdrop 16, sheet 17, toast 19 (pages 15, first launch 18, start screen 20, lightbox 30).",
+    "reason": "Smallest change: the sheets were already in the page, only drawn underneath.",
+    "verified": "Test failed first, then passed. Browser (mocked account): find sheet and export sheet opened from the Notebook are on top (elementFromPoint), the toast shows over a page, Layers on the map unchanged. Before: screenshots/33-find-sheet-from-notebook-390.jpg. After: screenshots/after/KL-001-*.jpg."
+   }
   },
   {
    "id": "KL-002",
@@ -38,7 +47,24 @@
    "confidence": "Medium (code confirmed; S3 path-style reachability not tested)",
    "verification": "Unit test for the handler rejecting other buckets and HTML types, or confirm the route returns 404 after removal.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "api/proxy.ts (deleted)",
+     "tests/api/proxy.test.ts (deleted)",
+     "src/map/terrain.ts",
+     "src/map/map.ts",
+     "src/offline/areas.ts",
+     "tests/map/terrain.test.ts",
+     "tests/deploy/headers.test.ts",
+     "CLAUDE.md",
+     "README.md",
+     "docs/ROADMAP.md"
+    ],
+    "change": "Removed the unused proxy function and the dead viaProxy option.",
+    "reason": "The proxy had no caller (VIA_PROXY was false), so deleting it removes the risk with no feature lost. Hardening it would have kept an attack surface nobody uses.",
+    "verified": "Tests assert the file is gone and tile URLs go straight to the USGS service. Scan, map tiles and offline tile maths still pass (647 tests) and a full browser scan ran. Not verified: that the deployed route now returns 404 (preview is behind deployment protection)."
+   }
   },
   {
    "id": "KL-003",
@@ -209,7 +235,17 @@
    "confidence": "High (code)",
    "verification": "Apply all three files twice on a Supabase branch and diff pg_get_functiondef.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "supabase/migrations/20261211_notebook.sql",
+     "supabase/migrations/20261211_known_sites.sql",
+     "tests/supabase/migrations.test.ts"
+    ],
+    "change": "The older files now define the touch functions exactly as 20261212 does, and create next_find_seq only when it is missing.",
+    "reason": "Editing the older files is the only way to make them safe to re-run; no database change is needed because the live functions are already the fixed versions.",
+    "verified": "On a throwaway local PostgreSQL 16 with stubbed auth and storage: with the original file, a re-run reset the next find number from 3 to 1 and dropped search_path (defect reproduced). With the fixed files, function definitions were byte-identical after two rounds of re-runs and the next number was 3. Not applied to the live database (not needed). 20261213_hunts.sql could not run on the stub (needs Supabase's extensions schema); it is unchanged."
+   }
   },
   {
    "id": "KL-012",
@@ -228,7 +264,16 @@
    "confidence": "High (repo); live site unverified",
    "verification": "curl -I on a preview; browser console free of CSP violations across the walkthrough.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "vercel.json",
+     "tests/deploy/headers.test.ts"
+    ],
+    "change": "Headers on every response: Content-Security-Policy, X-Content-Type-Options nosniff, Referrer-Policy no-referrer, X-Frame-Options DENY, Permissions-Policy.",
+    "reason": "script-src is limited to the app's own files (plus WebAssembly for the 3D reader), which is what stops an injected script. connect-src and img-src allow any https host on purpose: lidar tile addresses come back from USGS and NRCan at run time from hosts that change, and a tight list would break scans. Inline styles stay allowed because the app and MapLibre set style attributes.",
+    "verified": "Chromium with the exact headers applied to every response: boot, fonts, map, search, a full scan with candidate detail, sky view, water and topo layers, and a site page with photos produced 0 policy violations; an injected inline script and an injected event handler were both blocked. Not verified: the headers on the live deployment, 3D (WebAssembly) and Supabase calls under the policy, and iOS Safari. Check the preview before merging."
+   }
   },
   {
    "id": "KL-013",
@@ -627,7 +672,18 @@
    "confidence": "High (code); exploitability browser-dependent",
    "verification": "Vitest on importSites.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/data/importSites.ts",
+     "src/ui/siteSheet.ts",
+     "tests/data/importSites.test.ts",
+     "tests/ui/sites.test.ts"
+    ],
+    "change": "Source links are kept only when they start with http:// or https://, at import and again when the sheet draws them.",
+    "reason": "Checking in both places covers sites imported before this fix.",
+    "verified": "Two tests failed first, then passed: javascript: and data: links are dropped at import and are not rendered for an existing site."
+   }
   },
   {
    "id": "KL-034",
@@ -952,5 +1008,10 @@
    "kind": "suspected defect",
    "status": "open"
   }
- ]
+ ],
+ "progress": {
+  "phase1": "complete 2026-12-12",
+  "resolved": 5,
+  "open": 45
+ }
 }
