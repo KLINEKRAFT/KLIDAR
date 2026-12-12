@@ -27,7 +27,7 @@ test('routes parse and round-trip', () => {
   expect(routeHash({ name: 'map' })).toBe('');
 });
 
-test('the router keeps the hash and the page in step', () => {
+test('the router keeps the hash and the page in step', async () => {
   const store = createStore({ ...initialState() });
   location.hash = '#/sites/spiro-mounds';
   mountRouter(store);
@@ -35,7 +35,26 @@ test('the router keeps the hash and the page in step', () => {
   store.set({ page: { name: 'sites' } });
   expect(location.hash).toBe('#/sites');
   store.set({ page: { name: 'map' } });
-  expect(location.hash).toBe('');
+  await vi.waitFor(() => expect(location.hash).toBe(''));
+});
+
+test('going back to the page you came from steps back in history instead of adding an entry', async () => {
+  const store = createStore({ ...initialState() });
+  location.hash = '';
+  await new Promise((r) => setTimeout(r, 0));
+  mountRouter(store);
+  const start = history.length;
+  store.set({ page: { name: 'sites' } });
+  expect(history.length).toBe(start + 1);
+  store.set({ page: { name: 'site', slug: 'spiro-mounds' } });
+  expect(history.length).toBe(start + 2);
+  // The in-app Back from a site to the list, then from the list to the map.
+  store.set({ page: { name: 'sites' } });
+  await vi.waitFor(() => expect(location.hash).toBe('#/sites'));
+  store.set({ page: { name: 'map' } });
+  await vi.waitFor(() => expect(location.hash).toBe(''));
+  expect(history.length).toBe(start + 2);
+  expect(store.get().page).toEqual({ name: 'map' });
 });
 
 test('the 3D page uses a bare #/3d with no coordinates, and a reload of it lands on the map', async () => {

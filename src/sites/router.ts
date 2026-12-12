@@ -33,8 +33,14 @@ export function mountRouter(store: Store<AppState>): void {
   fromHash();
   store.subscribe((s) => {
     const want = routeHash(s.page);
-    if (want === location.hash || (!want && !location.hash)) return;
+    const here = location.hash;
+    if (want === here || (!want && !here)) return;
+    // Going back to the page this one was opened from (the in-app Back button): step back in
+    // history rather than add an entry, so a swipe-back afterwards does not reopen the page just closed.
+    const from = (history.state as { klidarFrom?: string } | null)?.klidarFrom;
+    if (from === want) { history.back(); return; }
     if (want) location.hash = want;
     else history.pushState(null, '', location.pathname + location.search);
+    history.replaceState({ klidarFrom: here }, '');
   });
 }
