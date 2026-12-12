@@ -406,6 +406,15 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `src/scan/ponds.ts`, `tests/scan/ponds.test.ts`
 - **Verified:** Measured in Node on a 2048 x 2048 grid with ponds and no-data holes: peak process memory 356 MB before, 269 MB after (about 87 MB less), run time 613 ms before, 505 ms after. The mask is identical: same cell count and checksum at 300, 700 and 2048 cells square, and a test now pins the count and checksum taken from the old code. Not measured on an iPhone, which is where the limit matters.
 
+### KL-030 · 3D view (P3), partly resolved
+
+- **Problem:** Line geometry was re-created without being freed, and closing the view missed some of it.
+- **Root cause:** `Group.clear()` removes children but does not free their GPU buffers.
+- **Change:** The frame and marker lines free their geometry before they are rebuilt and when the view closes; the marker material is freed on close.
+- **Why this way:** This is the leak that grows with use (a rebuild on every frame while the layers spread). The other parts of the finding are left open: the load cannot be cancelled, a start-up failure is swallowed, and the point cap can be exceeded.
+- **Files:** `src/pointcloud/framing.ts`, `src/pointcloud/scene.ts`, `tests/pointcloud/framing.test.ts`
+- **Verified:** Test failed first, then passed (it checks that emptying a group frees every child's geometry). Not verified in a browser: the 3D view needs the /api/pointclouds function, which the local preview does not serve, so neither the old nor the new build can load points here. GPU memory was not measured.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

@@ -869,7 +869,17 @@
    "confidence": "Medium",
    "verification": "renderer.info.memory before and after ten open/close cycles.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "partly resolved",
+   "resolution": {
+    "files": [
+     "src/pointcloud/framing.ts",
+     "src/pointcloud/scene.ts",
+     "tests/pointcloud/framing.test.ts"
+    ],
+    "change": "The frame and marker lines free their geometry before they are rebuilt and when the view closes; the marker material is freed on close.",
+    "reason": "This is the leak that grows with use (a rebuild on every frame while the layers spread). The other parts of the finding are left open: the load cannot be cancelled, a start-up failure is swallowed, and the point cap can be exceeded.",
+    "verified": "Test failed first, then passed (it checks that emptying a group frees every child's geometry). Not verified in a browser: the 3D view needs the /api/pointclouds function, which the local preview does not serve, so neither the old nor the new build can load points here. GPU memory was not measured."
+   }
   },
   {
    "id": "KL-031",

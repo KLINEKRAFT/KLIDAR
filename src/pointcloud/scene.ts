@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { classGroup, LAYER_ORDER } from './colors';
 import type { SceneApi, Slice } from './page';
 import type { PointSet } from './types';
-import { fitDistance, viewOffset } from './framing';
+import { emptyGroup, fitDistance, viewOffset } from './framing';
 
 const VERT = /* glsl */ `
 attribute vec3 color;
@@ -70,7 +70,7 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
   let sliceAt = 0;
 
   const placeFrames = () => {
-    frames.clear();
+    emptyGroup(frames);
     const show = uniforms.uExplode.value > 0.01 ? layerFloor.map((f, i) => [f, i] as const).filter(([f]) => Number.isFinite(f)) : [[layerFloor[0] ?? 0, 0] as const];
     for (const [floor, i] of show) {
       const y = floor * uniforms.uExag.value + i * gapFor() * uniforms.uExplode.value;
@@ -176,7 +176,9 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
       controls.dispose();
       geometry.dispose();
       material.dispose();
+      emptyGroup(frames);
       lineMat.dispose();
+      markMat.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },
