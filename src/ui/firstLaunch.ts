@@ -1,6 +1,6 @@
 import type { AppState, Store } from '../state/store';
 import { loadPrefs, savePrefs } from '../state/prefs';
-import { el, tapTarget } from './dom';
+import { el, keepTabInside, tapTarget } from './dom';
 import { legalRules } from './legal';
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
@@ -21,8 +21,11 @@ export function mountFirstLaunch(root: HTMLElement, _store: Store<AppState>, sto
       ok));
   ok.addEventListener('click', () => {
     savePrefs({ ...loadPrefs(storage), ack: true }, storage);
+    release();
     scr.remove();
   });
   root.append(scr);
+  // The notice has to be acknowledged: Tab may not walk past it into the app behind.
+  const release = keepTabInside(scr);
   queueMicrotask(() => scr.focus?.());
 }

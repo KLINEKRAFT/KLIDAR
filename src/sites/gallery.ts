@@ -1,5 +1,5 @@
 import type { SiteMedia } from './types';
-import { el, tapTarget } from '../ui/dom';
+import { el, keepTabInside, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 
 const BASE = '/';
@@ -42,16 +42,19 @@ export function openLightbox(items: SiteMedia[], start: number, returnTo?: HTMLE
     next.toggleAttribute('disabled', items.length < 2);
   };
   const go = (d: number) => { i = (i + d + items.length) % items.length; show(); };
-  const shut = () => { box.remove(); returnTo?.focus(); };
+  const shut = () => { release(); document.removeEventListener('keydown', onKey, true); box.remove(); returnTo?.focus(); };
   prev.addEventListener('click', () => go(-1));
   next.addEventListener('click', () => go(1));
   close.addEventListener('click', shut);
-  box.addEventListener('keydown', (e) => {
+  // On the document, so the keys work wherever focus is while the viewer is open.
+  const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowRight') go(1);
     else if (e.key === 'ArrowLeft') go(-1);
-    else if (e.key === 'Escape') shut();
-  });
+    else if (e.key === 'Escape') { e.stopPropagation(); shut(); }
+  };
+  document.addEventListener('keydown', onKey, true);
   show();
   document.body.append(box);
+  const release = keepTabInside(box);
   box.focus();
 }
