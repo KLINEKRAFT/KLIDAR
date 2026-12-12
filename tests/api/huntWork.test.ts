@@ -94,3 +94,13 @@ test('the daily job is scheduled once a day (the Hobby plan limit) and the funct
   const { config } = await import('../../api/hunt-work');
   expect(config.maxDuration).toBe(300);
 });
+
+// KL-053: Vercel hands a web Request only to named method exports. With a default export alone the
+// function received a Node request and crashed on req.headers.get (seen in the production log).
+test('the function exports web handlers for the cron GET and the phone POST', async () => {
+  const mod = await import('../../api/hunt-work');
+  expect(typeof (mod as Record<string, unknown>).GET).toBe('function');
+  expect(typeof (mod as Record<string, unknown>).POST).toBe('function');
+  const res = await (mod as unknown as { POST: (r: Request) => Promise<Response> }).POST(new Request('https://x.test/api/hunt-work', { method: 'POST' }));
+  expect(res.status).toBe(401);
+});

@@ -102,3 +102,6 @@ const handle = makeHandler(env, {
 });
 
 export default function handler(req: Request): Promise<Response> { return handle(req); }
+// Vercel passes a web Request only to named method exports; the cron calls with GET, the phone with POST.
+export const GET = handler;
+export const POST = handler;
