@@ -86,7 +86,8 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       const input = el('input', { attrs: { type: 'color', value: palette[k], 'aria-label': `${text} colour` } });
       input.addEventListener('input', () => {
         palette = { ...palette, [k]: input.value };
-        localStorage.setItem(PALETTE_KEY, JSON.stringify(palette));
+        // Storage can be full or blocked; the colour still applies for this visit.
+        try { localStorage.setItem(PALETTE_KEY, JSON.stringify(palette)); } catch { /* not kept */ }
         recolor();
       });
       return el('label', { className: 'pc-pick' }, input, el('span', { className: 'cap', text }));

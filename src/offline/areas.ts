@@ -3,6 +3,7 @@
 import type { Result } from '../data/knownSites';
 import { canadaTileUrl, exportImageTileUrl } from '../map/terrain';
 import { planZooms, tilesIn, tileUrl } from './tiles';
+import { safeLocal } from '../state/storage';
 
 export interface OfflineArea {
   id: string;
@@ -32,13 +33,20 @@ export function templatesFor(b: [number, number, number, number]): string[] {
   return t;
 }
 
-export function listAreas(storage: Storage = localStorage): OfflineArea[] {
+export function listAreas(storage: Storage = safeLocal()): OfflineArea[] {
   try {
     const v = JSON.parse(storage.getItem(AREAS_KEY) ?? '[]');
     return Array.isArray(v) ? v : [];
   } catch { return []; }
 }
-const writeAreas = (storage: Storage, a: OfflineArea[]) => storage.setItem(AREAS_KEY, JSON.stringify(a));
+/** Write the list. False when the phone refused it (storage full or blocked), checked by reading it back. */
+function writeAreas(storage: Storage, a: OfflineArea[]): boolean {
+  try {
+    const text = JSON.stringify(a);
+    storage.setItem(AREAS_KEY, text);
+    return storage.getItem(AREAS_KEY) === text;
+  } catch { return false; }
+}
 
 export interface SaveDeps {
   caches: CacheStorage;
@@ -60,7 +68,8 @@ export async function saveArea(req: { name: string; bounds: [number, number, num
   }
   const id = deps.id ?? Math.random().toString(36).slice(2, 10);
   const name = cacheName(id);
-  const cache = await deps.caches.open(name);
+  let cache: Cache;
+  try { cache = await deps.caches.open(name); } catch { return { error: 'storage' }; }
   let done = 0, failed = 0, bytes = 0, next = 0, storageFull = false;
   const lane = async () => {
     while (next < urls.length && !deps.signal?.aborted && !storageFull) {
@@ -87,11 +96,15 @@ export async function saveArea(req: { name: string; bounds: [number, number, num
     id, name: req.name.trim().slice(0, 60) || 'Offline area', bounds: req.bounds, zMin: plan.zMin, zMax: plan.zMax,
     tiles: urls.length - failed, failed, bytes, savedAt: deps.now?.() ?? new Date().toISOString(),
   };
-  writeAreas(deps.storage, [...listAreas(deps.storage).filter((a) => a.id !== id), area]);
+  // An area that cannot be listed could never be found or deleted again, so its tiles are not kept.
+  if (!writeAreas(deps.storage, [...listAreas(deps.storage).filter((a) => a.id !== id), area])) {
+    await deps.caches.delete(name).catch(() => false);
+    return { error: 'storage' };
+  }
   return { data: area };
 }
 
 export async function deleteArea(id: string, deps: { caches: CacheStorage; storage: Storage }): Promise<void> {
-  await deps.caches.delete(cacheName(id));
+  await deps.caches.delete(cacheName(id)).catch(() => false);
   writeAreas(deps.storage, listAreas(deps.storage).filter((a) => a.id !== id));
 }

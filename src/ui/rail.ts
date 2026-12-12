@@ -4,6 +4,7 @@ import { icon } from './icons';
 import { frame } from './aug';
 import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
 import { FIELD_NOTICE_KEY, startGps, stopGps } from '../field/gps';
+import { safeLocal } from '../state/storage';
 import { showToast } from './toast';
 
 function viewLabel(s: AppState): string {
@@ -42,7 +43,7 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   // My location: the field notice first, then a plain on/off toggle.
   const locate = btn('My location', 'locate', () => {
     if (store.get().gps.on) { stopGps(store); return; }
-    if (!localStorage.getItem(FIELD_NOTICE_KEY)) { store.set({ sheet: 'field' }); return; }
+    if (!safeLocal().getItem(FIELD_NOTICE_KEY)) { store.set({ sheet: 'field' }); return; }
     void startGps(store);
   });
   locate.setAttribute('aria-pressed', 'false');

@@ -3,13 +3,14 @@ import { el, tapTarget } from '../ui/dom';
 import { OAS_PHONE, OAS_TEL } from '../ui/legal';
 import { mountSheet } from '../ui/sheet';
 import { FIELD_NOTICE_KEY, startGps } from './gps';
+import { safeLocal } from '../state/storage';
 
 /** Shown the first time My location is tapped: the ground rules for using the app outdoors. */
 export function mountFieldSheet(root: HTMLElement, store: Store<AppState>): void {
   mountSheet(root, store, 'field', (body) => {
     const on = tapTarget(el('button', { className: 'accent cap', text: 'Turn on location' }));
     on.addEventListener('click', () => {
-      localStorage.setItem(FIELD_NOTICE_KEY, '1');
+      safeLocal().setItem(FIELD_NOTICE_KEY, '1');
       void startGps(store);
       store.set({ sheet: 'none' });
     });
