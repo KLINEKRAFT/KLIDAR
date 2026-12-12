@@ -67,24 +67,50 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
       return () => {};
     }
     const num = findNumber(f);
-    const patch = async (p: Partial<Find>) => {
+    // Edits show at once; one that the server refuses is put back, so the sheet never shows a value that was not saved.
+    const patch = async (p: Partial<Find>): Promise<boolean> => {
+      const before = store.get().finds.find((x) => x.id === f.id);
+      const prev = Object.fromEntries(Object.keys(p).map((k) => [k, before?.[k as keyof Find]])) as Partial<Find>;
       store.set({ finds: store.get().finds.map((x) => (x.id === f.id ? { ...x, ...p } : x)) });
       const r = await svc.update(f.id, p);
-      if (!('data' in r)) showToast(notebookError(r.error, 'Could not save. Try again.'));
+      if ('data' in r) return true;
+      store.set({ finds: store.get().finds.map((x) => (x.id === f.id ? { ...x, ...prev } : x)) });
+      showToast(notebookError(r.error, 'Could not save. Try again.'));
+      return false;
     };
+    const shown = { status: f.status, confidence: f.confidence, notes: f.notes ?? '' };
 
     const history = el('p', { className: 'mono hint', text: `First seen ${day(f.first_seen)} · last seen ${day(f.last_seen)}` });
     void svc.sightings(f.id).then((r) => {
       if ('data' in r && r.data.length) history.textContent = `Scores ${r.data.slice(-6).map((s) => s.score).join(' → ')} · ${r.data.length} scan${r.data.length === 1 ? '' : 's'} · last seen ${day(f.last_seen)}`;
     });
 
-    const status = segment<FindStatus>(FIND_STATUSES.map((s) => ({ label: STATUS_LABEL[s], value: s })), (v) => { void patch({ status: v }); status.set(v); });
+    const status = segment<FindStatus>(FIND_STATUSES.map((s) => ({ label: STATUS_LABEL[s], value: s })), (v) => {
+      const was = shown.status;
+      shown.status = v; status.set(v);
+      void patch({ status: v }).then((ok) => { if (!ok && shown.status === v) { shown.status = was; status.set(was); } });
+    });
     status.set(f.status);
-    const conf = segment<number>([1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: n })), (v) => { void patch({ confidence: v }); conf.set(v); });
+    const conf = segment<number>([1, 2, 3, 4, 5].map((n) => ({ label: String(n), value: n })), (v) => {
+      const was = shown.confidence;
+      shown.confidence = v; conf.set(v);
+      // With no earlier value, -1 matches no button, which clears the row.
+      void patch({ confidence: v }).then((ok) => { if (!ok && shown.confidence === v) { shown.confidence = was; conf.set(was ?? -1); } });
+    });
     if (f.confidence) conf.set(f.confidence);
     const notes = el('textarea', { className: 'field', attrs: { rows: '3', placeholder: 'Notes', 'aria-label': 'Notes' } });
     notes.value = f.notes ?? '';
-    notes.addEventListener('blur', () => { if (notes.value !== (f.notes ?? '')) { f.notes = notes.value; void patch({ notes: notes.value }); } });
+    // Saved on blur, and again when the sheet closes: closing it does not always blur the field first.
+    const saveNotes = () => {
+      const text = notes.value;
+      if (text === shown.notes) return;
+      const was = shown.notes;
+      shown.notes = text;
+      // The typed text stays in the field after a failure; only the saved marker goes back, so the next blur tries again.
+      void patch({ notes: text }).then((ok) => { if (!ok && shown.notes === text) shown.notes = was; });
+    };
+    notes.addEventListener('blur', saveNotes);
+    onClose(saveNotes);
 
     const strip = el('div', { className: 'snap-strip' });
     const loadSnaps = () => void svc.snapshots(f.id).then((r) => {
@@ -135,12 +161,14 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
     const confirmRow = el('div', { className: 'acct-row' });
     const del = tapTarget(el('button', { className: 'outline cap', text: 'Delete' }));
     del.addEventListener('click', () => {
-      const yes = tapTarget(el('button', { className: 'accent cap', text: 'Delete find and snapshots' }));
+      const yes = tapTarget(el('button', { className: 'accent cap', text: 'Delete find and snapshots' })) as HTMLButtonElement;
       const no = tapTarget(el('button', { className: 'outline cap', text: 'Keep' }));
       no.addEventListener('click', () => confirmRow.replaceChildren());
       yes.addEventListener('click', async () => {
+        if (yes.disabled) return;
+        yes.disabled = true;
         const r = await svc.remove(f.id);
-        if (!('data' in r)) { showToast(notebookError(r.error, 'Could not delete. Try again.')); return; }
+        if (!('data' in r)) { yes.disabled = false; showToast(notebookError(r.error, 'Could not delete. Try again.')); return; }
         store.set({ sheet: 'none', findId: null, candidates: store.get().candidates.map((c) => (c.findId === f.id ? { ...c, findId: undefined, findNumber: undefined } : c)) });
         await refreshFinds(store, svc);
       });
