@@ -77,6 +77,19 @@ test.each([
   expect(root.querySelector('.scan-panel')).toBeNull();
 });
 
+test('a scan ended by a newer scan closes its panel without an error message', async () => {
+  const s = createStore({ ...initialState(), terrainStatus: 'ok' as const });
+  const root = document.createElement('div');
+  const seen = toasts();
+  const f = fakeScan();
+  const run = runScan(root, s, view, { scan: f.scan });
+  f.reject(Object.assign(new Error('Scan cancelled'), { name: 'AbortError', code: 'aborted' }));
+  await vi.advanceTimersByTimeAsync(100);
+  await run;
+  expect(seen).toEqual([]);
+  expect(root.querySelector('.scan-panel')).toBeNull();
+});
+
 test('zero results says so', async () => {
   const s = createStore({ ...initialState(), terrainStatus: 'ok' as const });
   const root = document.createElement('div');

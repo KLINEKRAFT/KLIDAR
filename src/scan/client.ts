@@ -25,17 +25,17 @@ export interface ScanJob {
 }
 
 export type WorkerIn =
-  | { type: 'scan'; bounds: [number, number, number, number]; known: KnownLatLng[]; minScore?: number }
+  | { type: 'scan'; scanId: number; bounds: [number, number, number, number]; known: KnownLatLng[]; minScore?: number }
   | { type: 'detail'; reqId: number; lat: number; lng: number; outline: [number, number][]; diameterM: number }
   | { type: 'render'; reqId: number; bounds: [number, number, number, number]; params: ViewParams; detail?: boolean }
   | { type: 'profile'; reqId: number; a: [number, number]; b: [number, number] };
 export type WorkerOut =
-  | { type: 'step'; step: ScanStep; pct: number }
+  | { type: 'step'; scanId: number; step: ScanStep; pct: number }
   | { type: 'detail'; reqId: number; detail: Detail | null }
   | { type: 'render'; reqId: number; data?: RenderedView; error?: string }
   | { type: 'profile'; reqId: number; section?: Section; error?: string }
-  | { type: 'done'; candidates: ScanCandidate[]; zone: number; sources?: string[] }
-  | { type: 'error'; code: string; message: string };
+  | { type: 'done'; scanId: number; candidates: ScanCandidate[]; zone: number; sources?: string[] }
+  | { type: 'error'; scanId: number; code: string; message: string };
 
 const makeWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 
@@ -43,6 +43,9 @@ const makeWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { t
 /** The worker of the last finished scan; it keeps that scan's grid for candidate detail. */
 let live: Worker | null = null;
 let nextReq = 1;
+let nextScan = 1;
+/** The scan in flight. A worker runs one scan at a time, so starting another ends this one. */
+let running: { end(): void } | null = null;
 const pending = new Map<number, (d: Detail | null) => void>();
 const renders = new Map<number, (r: RenderResult) => void>();
 const profiles = new Map<number, (r: ProfileResult) => void>();
@@ -109,6 +112,8 @@ export function requestProfile(a: [number, number], b: [number, number], create:
 export const releaseScanGrid = (): void => dropLive();
 
 function dropLive(): void {
+  running?.end();
+  running = null;
   live?.terminate();
   live = null;
   pending.forEach((resolve) => resolve(null));
@@ -145,6 +150,9 @@ function failWaiting(code: string): void {
  * view, so lidar it has read for this spot is not downloaded again.
  */
 export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () => Worker = makeWorker): ScanJob {
+  // Only one scan at a time: the one before this stops, and its late answers are told apart by id.
+  running?.end();
+  const scanId = nextScan++;
   const w = live ?? viewWorker ?? create();
   // While it scans, the worker still answers view and profile requests; its old scan grid is gone.
   live = null;
@@ -155,6 +163,16 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
   let settled = false;
   let used: string[] = [];
   let rejectFn: (e: unknown) => void = () => {};
+  const aborted = () => Object.assign(new Error('Scan cancelled'), { name: 'AbortError', code: 'aborted' });
+  const me = {
+    end() {
+      if (settled) return;
+      settled = true;
+      rejectFn(aborted());
+    },
+  };
+  running = me;
+  const finish = () => { settled = true; if (running === me) running = null; };
   const lose = (code: string) => {
     w.terminate();
     if (viewWorker === w) viewWorker = null;
@@ -165,28 +183,28 @@ export function startScan(view: ScanView, known: KnownLatLng[] = [], create: () 
     rejectFn = reject;
     w.onmessage = (e: MessageEvent<WorkerOut>) => {
       const m = e.data;
-      if (m.type === 'step') { if (!settled) stepCb(m.step, m.pct); }
-      else if (m.type === 'detail' || m.type === 'render' || m.type === 'profile') reply(m);
-      else if (settled) return;
-      else if (m.type === 'done') { settled = true; live = w; viewWorker = null; used = m.sources ?? []; resolve(toCandidates(m.candidates, m.zone)); }
+      if (m.type === 'detail' || m.type === 'render' || m.type === 'profile') { reply(m); return; }
+      if (settled || m.scanId !== scanId) return;
+      if (m.type === 'step') stepCb(m.step, m.pct);
+      else if (m.type === 'done') { finish(); live = w; viewWorker = null; used = m.sources ?? []; resolve(toCandidates(m.candidates, m.zone)); }
       // A failed scan leaves the worker usable for views; only the scan is over.
-      else { settled = true; reject(Object.assign(new Error(m.message), { code: m.code })); }
+      else { finish(); reject(Object.assign(new Error(m.message), { code: m.code })); }
     };
     w.onerror = () => {
       const was = settled;
-      settled = true;
+      finish();
       lose('read-failed');
       if (!was) reject(Object.assign(new Error('Scan failed'), { code: 'read-failed' }));
     };
   });
-  w.postMessage({ type: 'scan', bounds: view.bounds, known, minScore: view.minScore } satisfies WorkerIn);
+  w.postMessage({ type: 'scan', scanId, bounds: view.bounds, known, minScore: view.minScore } satisfies WorkerIn);
   return {
     done,
     cancel() {
       if (settled) return;
-      settled = true;
+      finish();
       lose('cancelled');
-      rejectFn(Object.assign(new Error('Scan cancelled'), { name: 'AbortError', code: 'aborted' }));
+      rejectFn(aborted());
     },
     onStep(cb) { stepCb = cb; },
     sources: () => used,

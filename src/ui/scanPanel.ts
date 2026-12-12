@@ -74,6 +74,8 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
     finish();
     if (cancelled) return;
     const code = (e as { code?: string }).code ?? 'read-failed';
+    // Another scan took over the worker (Scan accuracy, for one); nothing went wrong.
+    if (code === 'aborted') return;
     if (code === 'no-tiles') {
       const [w, s, ea, n] = view.bounds;
       store.set({ noCoverage: { lat: (s + n) / 2, lng: (w + ea) / 2 } });

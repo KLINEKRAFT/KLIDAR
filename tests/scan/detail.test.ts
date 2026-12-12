@@ -94,7 +94,7 @@ describe('score components and the worker detail request', () => {
     let terminated = 0;
     const w = { postMessage: (m: unknown) => sent.push(m), terminate: () => { terminated++; }, onmessage: null as null | ((e: { data: unknown }) => void), onerror: null };
     const job = startScan({ bounds: [0, 0, 1, 1] }, [], () => w as never);
-    w.onmessage!({ data: { type: 'done', candidates: [], zone: 15 } });
+    w.onmessage!({ data: { type: 'done', scanId: (sent.at(-1) as { scanId: number }).scanId, candidates: [], zone: 15 } });
     await job.done;
     expect(terminated).toBe(0);
     const p = requestDetail({ id: 'C-01', lat: 35, lng: -95, outline: [], diameterM: 20 } as never);
