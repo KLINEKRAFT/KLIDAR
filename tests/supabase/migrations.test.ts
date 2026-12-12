@@ -22,3 +22,18 @@ test('the touch functions are the same in every file that defines them', () => {
   expect(body(sql('20261211_notebook.sql'), 'finds_touch')).toBe(body(sql('20261212_find_counter_and_search_path.sql'), 'finds_touch'));
   expect(body(sql('20261211_known_sites.sql'), 'known_sites_touch')).toBe(body(sql('20261212_find_counter_and_search_path.sql'), 'known_sites_touch'));
 });
+
+// KL-034. The behaviour itself was run against a local PostgreSQL (see audit/FIX-LOG.md);
+// these keep the guards from being dropped from the file.
+test('a hunt tile whose worker keeps dying is failed after 3 tries instead of re-queued for ever', () => {
+  const claim = /create or replace function public\.hunt_claim[\s\S]*?end \$\$;/.exec(sql('20261213_hunts.sql'))![0];
+  expect(claim).toMatch(/set status = 'failed'[\s\S]*t\.attempts >= 3/);
+  expect(claim).toMatch(/set status = 'queued'[\s\S]*t\.attempts < 3/);
+  expect(claim).toMatch(/tiles_failed = h\.tiles_failed \+ lost\.n/);
+});
+
+test('hunt_create limits the number of tiles and checks every tile box on the server', () => {
+  const create = /create or replace function public\.hunt_create[\s\S]*?end \$\$;/.exec(sql('20261213_hunts.sql'))![0];
+  expect(create).toMatch(/jsonb_array_length\(p_tiles\) > 2000/);
+  expect(create).toMatch(/not a valid map box/);
+});
