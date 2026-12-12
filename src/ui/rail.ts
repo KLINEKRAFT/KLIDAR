@@ -70,6 +70,9 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
       lastStatus = s.gps.status;
     }
     active.textContent = viewLabel(s);
+    // The spoken name starts with the words on the chip (WCAG 2.5.3 Label in Name).
+    activeBtn.setAttribute('aria-label', `${viewLabel(s)}, terrain view`);
+    topo.b.setAttribute('aria-label', `Topo ${s.topoYear}, historic topo`);
     water.chip.textContent = 'Water';
     topo.chip.textContent = `Topo ${s.topoYear}`;
     for (const [k, t] of [['water', water], ['topo', topo]] as const) {

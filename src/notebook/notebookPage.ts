@@ -1,5 +1,5 @@
 import type { AppState, Store } from '../state/store';
-import { el, tapTarget } from '../ui/dom';
+import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 import { segment } from '../ui/sheet';
@@ -51,7 +51,7 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
       list.replaceChildren(...(finds.length ? finds.map(row) : [el('p', { className: 'empty', text: s.finds.length ? 'No finds with this status.' : 'No saved finds yet. Scan, then tap Save on a candidate.' })]));
     };
     const row = (f: Find) => {
-      const r = frame(el('button', { className: 'panel find-row', attrs: { role: 'listitem' } },
+      const r = frame(el('button', { className: 'panel find-row' },
         el('span', { className: 'mono find-num', text: findNumber(f) }),
         el('span', { className: 'find-mid' },
           el('span', { className: 'cap', text: STATUS_LABEL[f.status] }),
@@ -59,16 +59,16 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
           f.last_scan_missing ? el('span', { className: 'cap find-missing', text: 'Not found in latest scan' }) : ''),
         el('span', { className: 'mono cand-score', text: String(f.score) })));
       r.addEventListener('click', () => store.set({ findId: f.id, sheet: 'find' }));
-      return r;
+      return listItem(r);
     };
     paint();
 
     const body = !s.account
       ? [el('p', { className: 'lede', text: 'Sign in from Settings to keep a notebook of finds.' })]
       : [el('div', { className: 'filters' }, sortSeg.node, filter), el('div', { className: 'acct-row' }, count, exportBtn), list];
-    return el('div', { className: 'page', attrs: { role: 'region', 'aria-label': 'Notebook' } },
+    return el('div', { className: 'page' },
       el('header', { className: 'page-head' }, back, el('span', { className: 'cap page-kicker', text: 'Private to you' })),
-      el('main', { className: 'page-body' }, el('h1', { text: 'Notebook', attrs: { tabindex: '-1' } }), ...body));
+      el('main', { className: 'page-body', attrs: { 'aria-label': 'Notebook' } }, el('h1', { text: 'Notebook', attrs: { tabindex: '-1' } }), ...body));
   };
   store.subscribe(render);
   render(store.get());

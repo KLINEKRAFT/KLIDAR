@@ -141,9 +141,9 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       syncInset();
     });
 
-    root.append(el('div', { className: 'page pc-page', attrs: { role: 'region', 'aria-label': '3D view' } },
+    root.append(el('div', { className: 'page pc-page', attrs: { role: 'main', 'aria-label': '3D view' } },
       canvasHost,
-      el('header', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, el('span', { className: 'cap page-kicker', text: '3D · USGS 3DEP' }), el('span', { className: 'pc-label', text: label }))),
+      el('div', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, el('span', { className: 'cap page-kicker', text: '3D · USGS 3DEP' }), el('span', { className: 'pc-label', text: label }))),
       status,
       bottom));
 

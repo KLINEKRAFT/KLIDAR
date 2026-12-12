@@ -1,5 +1,5 @@
 import type { AppState, Store } from '../state/store';
-import { el, tapTarget } from '../ui/dom';
+import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 import { showToast as toast } from '../ui/toast';
@@ -105,13 +105,13 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     const add = tapTarget(el('button', { className: 'accent cap', text: 'New hunt' }));
     add.addEventListener('click', () => store.set({ page: { name: 'map' }, huntDraw: { points: [] }, sheet: 'none' }));
     const rows = (hunts ?? []).map((h) => {
-      const r = frame(el('button', { className: 'panel hunt-row', attrs: { role: 'listitem' } },
+      const r = frame(el('button', { className: 'panel hunt-row' },
         el('span', { className: 'hunt-mid' },
           el('span', { className: 'hunt-name', text: h.name }),
           el('span', { className: 'mono hint', text: `${STATUS[h.status]} · ${tilesLine(h)} · ${Math.round(h.area_km2)} km2` }),
           progress(h))));
       r.addEventListener('click', () => store.set({ huntId: h.id }));
-      return r;
+      return listItem(r);
     });
     return [
       el('p', { className: 'lede', text: 'Scan a whole area, tile by tile, with the same scan as the map. Results wait here as a ranked queue of possible mounds.' }),
@@ -156,7 +156,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
       ...(!rows ? [el('p', { className: 'mono hint', text: 'Loading the queue...' })]
         : !rows.length ? [el('p', { className: 'empty', text: h.tiles_done ? 'Nothing scored high enough yet.' : 'No tiles scanned yet.' })]
         : cands.map((c, i) => {
-          const r = frame(el('button', { className: 'panel queue-row', attrs: { role: 'listitem' } },
+          const r = frame(el('button', { className: 'panel queue-row' },
             el('span', { className: 'mono find-num', text: c.id }),
             el('span', { className: 'find-mid' },
               el('span', { className: 'cap', text: c.recorded ? 'Recorded site nearby' : c.alt === 'Unknown' ? 'Possible mound' : `Possible mound · or ${c.alt.toLowerCase()}` }),
@@ -164,7 +164,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
             rows[i].seen ? '' : el('i', { className: 'unseen', attrs: { 'aria-label': 'Not reviewed' } }),
             el('span', { className: 'mono cand-score', text: String(c.score) })));
           r.addEventListener('click', () => openCandidate(h, rows, i));
-          return r;
+          return listItem(r);
         })));
     const extra = [h.tiles_no_lidar ? `${h.tiles_no_lidar} without 1 m lidar` : '', h.tiles_failed ? `${h.tiles_failed} could not be read` : ''].filter(Boolean).join(' · ');
     return [
@@ -186,9 +186,9 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     const h = s.huntId ? hunts?.find((x) => x.id === s.huntId) : undefined;
     const body = !s.account ? [el('p', { className: 'lede', text: 'Sign in from Settings to run hunts.' })]
       : h ? detailView(s, h) : listView(s);
-    return el('div', { className: 'page', attrs: { role: 'region', 'aria-label': 'Hunts' } },
+    return el('div', { className: 'page' },
       el('header', { className: 'page-head' }, back, el('span', { className: 'cap page-kicker', text: 'Private to you' })),
-      el('main', { className: 'page-body' }, el('h1', { text: h ? h.name : 'Hunts', attrs: { tabindex: '-1' } }), ...body));
+      el('main', { className: 'page-body', attrs: { 'aria-label': 'Hunts' } }, el('h1', { text: h ? h.name : 'Hunts', attrs: { tabindex: '-1' } }), ...body));
   };
 
   store.subscribe(render);

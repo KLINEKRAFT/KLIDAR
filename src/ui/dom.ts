@@ -12,6 +12,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** Put a control inside a list item. The control keeps its own role (a button stays a button). */
+export function listItem<T extends HTMLElement>(child: T): HTMLElement {
+  const li = document.createElement('div');
+  li.setAttribute('role', 'listitem');
+  li.append(child);
+  return li;
+}
+
 export function tapTarget(b: HTMLElement): HTMLElement {
   b.style.minWidth = '44px';
   b.style.minHeight = '44px';

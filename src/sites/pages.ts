@@ -3,7 +3,7 @@ import type { Registry } from './registry';
 import type { SiteProfile } from './types';
 import { facets, filterSites, type SiteQuery } from './filters';
 import { credit, mediaSrc, openLightbox } from './gallery';
-import { el, tapTarget } from '../ui/dom';
+import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 
@@ -53,9 +53,9 @@ function shell(title: string, back: { label: string; go: () => void }, body: HTM
   const backBtn = tapTarget(frame(el('button', { className: 'panel btn', attrs: { 'aria-label': back.label } }, icon('chevronLeft'))));
   backBtn.addEventListener('click', back.go);
   const h1 = el('h1', { text: title, attrs: { tabindex: '-1' } });
-  return el('div', { className: 'page', attrs: { role: 'region', 'aria-label': title } },
+  return el('div', { className: 'page' },
     el('header', { className: 'page-head' }, backBtn, el('span', { className: 'cap page-kicker', text: 'Earthworks reference' })),
-    el('main', { className: 'page-body' }, h1, ...body));
+    el('main', { className: 'page-body', attrs: { 'aria-label': title } }, h1, ...body));
 }
 
 // ---------- Directory ----------
@@ -95,14 +95,14 @@ function card(s: SiteProfile, store: Store<AppState>): HTMLElement {
   const thumb = hero
     ? el('img', { attrs: { src: mediaSrc(hero), alt: '', loading: 'lazy', decoding: 'async' } })
     : el('span', { className: 'cap no-photo', text: 'No photo yet' });
-  const c = frame(el('button', { className: 'panel site-card', attrs: { role: 'listitem' } },
+  const c = frame(el('button', { className: 'panel site-card' },
     el('span', { className: 'site-thumb' }, thumb),
     el('span', { className: 'site-card-text' },
       el('span', { className: 'mono cap', text: `${s.id} · ${s.locality}, ${s.state}` }),
       el('span', { className: 'site-card-name', text: s.name }),
       el('span', { className: 'hint', text: s.classification }))));
   c.addEventListener('click', () => store.set({ page: { name: 'site', slug: s.slug } }));
-  return c;
+  return listItem(c);
 }
 
 function library(reg: Registry): HTMLElement {

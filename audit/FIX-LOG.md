@@ -388,6 +388,15 @@ Two Phase 3 items are not done because they are Colin's decisions, not defects: 
 - **Files:** `supabase/migrations/20261214_snapshot_bucket_limits.sql`, `src/notebook/export.ts`, `src/ui/cache.ts`, `src/ui/settings.ts`, `tests/supabase/migrations.test.ts`, `tests/notebook/export.test.ts`, `tests/ui/sites.test.ts`
 - **Verified:** 3 tests failed first, then passed. The migration was run twice on a local PostgreSQL 16 with a stand-in storage.buckets table: both runs succeeded and the bucket read private, 8388608 bytes, {image/jpeg}. It has NOT been applied to the live Supabase project. Sign-out was checked with a stand-in Cache Storage only, not in Safari.
 
+### KL-049 · Smaller accessibility items (P4)
+
+- **Problem:** Buttons carried role=listitem and so lost their button role; search results could not be chosen from the keyboard; the decode effect fed random glyphs to screen readers; some motion ignored the reduced-motion setting; page landmarks were nested; pages ignored the side safe areas.
+- **Root cause:** Roles put on the control instead of a wrapper; results listened for mousedown only; the effect wrote noise into the live text; a region role around each page.
+- **Change:** Each list row is a list item that contains the button. Search results also answer Enter and Space. While text decodes, the flicker is hidden from assistive technology and the final words are given once. The dock scroll and the direction arrow honour reduced motion. Pages are no longer wrapped in a region, and main carries the page name. Pages pad for the left and right safe areas. Found by the re-run of axe and fixed here: the two map chips are now named by the words on them.
+- **Why this way:** A wrapper keeps the list semantics and the button role, and the row looks the same (the button fills its item). One part of the finding was wrong: MapLibre already skips flyTo and easeTo animation when reduced motion is set, so nothing was changed there.
+- **Files:** `src/ui/dom.ts`, `src/ui/searchBar.ts`, `src/ui/scramble.ts`, `src/ui/rail.ts`, `src/ui/dock.ts`, `src/hunt/huntsPage.ts`, `src/sites/pages.ts`, `src/notebook/notebookPage.ts`, `src/pointcloud/page.ts`, `src/styles/base.css`, `tests/ui/a11ySmall.test.ts`
+- **Verified:** 8 tests failed first, then passed. axe-core 4 in Chromium on the production build: home, Sites, a site page, Settings, Layers and the recent list report no serious or critical violations (baseline: aria-dialog-name serious on every sheet, aria-allowed-role on 19 site cards, plus label-content-name-mismatch on two chips). What remains is the moderate "region" notice for the controls floating over the map. Site cards measure the same as their list item at 390 and 1280 wide; a recent spot was chosen with Tab and Enter. Not tested with VoiceOver; the decode change in particular is verified by unit test only.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

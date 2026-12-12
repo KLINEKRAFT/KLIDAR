@@ -2,6 +2,7 @@ import type { AppState, Candidate, Store } from '../state/store';
 import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { showToast } from './toast';
+import { prefersReducedMotion } from './scramble';
 import { frame, drawOnce } from './aug';
 import type { FindsService } from '../notebook/service';
 import { createFindsService } from '../notebook/service';
@@ -111,7 +112,7 @@ export function mountDock(root: HTMLElement, store: Store<AppState>, svc: FindsS
       b.addEventListener('click', () => {
         store.set({ dock: { expanded: true, index: i } });
         const target = track.children[i] as HTMLElement | undefined;
-        target?.scrollIntoView?.({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+        target?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', inline: 'start', block: 'nearest' });
       });
       return b;
     });

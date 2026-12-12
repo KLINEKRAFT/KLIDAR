@@ -161,7 +161,7 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 
 @media (prefers-reduced-motion: reduce) {
   .tracing, .draw, .sheet { animation: none; }
-  .boot, .boot-bar i, .scan-btn { transition: none; }
+  .boot, .boot-bar i, .scan-btn, .dir-arrow { transition: none; }
 }
 
 /* Real scan panel */
@@ -213,9 +213,11 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 
 /* ---------- Site pages (directory and profile) ---------- */
 .page { position: fixed; inset: 0; z-index: 15; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg); color: var(--text); }
-.page-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-top) + 10px) 14px 10px; background: linear-gradient(var(--bg) 70%, transparent); }
+.page-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 14px) 10px calc(var(--safe-left) + 14px); background: linear-gradient(var(--bg) 70%, transparent); }
 .page-kicker { color: var(--dim); }
-.page-body { max-width: 720px; margin: 0 auto; padding: 4px 18px calc(var(--safe-bottom) + 48px); }
+.page-body { max-width: 720px; margin: 0 auto; padding: 4px calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 48px) calc(var(--safe-left) + 18px); }
+/* A list item around a button: the button fills it, as it did when it was the item itself. */
+[role='listitem'] { display: grid; }
 .page-body h1 { font: 700 clamp(32px, 9vw, 56px)/1.02 var(--font); letter-spacing: -0.03em; margin: 6px 0 8px; outline: none; }
 .page-body h2 { font: 700 clamp(20px, 5vw, 26px)/1.15 var(--font); letter-spacing: -0.015em; margin-bottom: 10px; }
 .page-body h3 { font: 600 12px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin: 16px 0 8px; }

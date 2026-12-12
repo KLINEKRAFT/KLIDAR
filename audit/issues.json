@@ -1328,7 +1328,25 @@
    "confidence": "High (axe)",
    "verification": "axe-core clean on all six screens.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/dom.ts",
+     "src/ui/searchBar.ts",
+     "src/ui/scramble.ts",
+     "src/ui/rail.ts",
+     "src/ui/dock.ts",
+     "src/hunt/huntsPage.ts",
+     "src/sites/pages.ts",
+     "src/notebook/notebookPage.ts",
+     "src/pointcloud/page.ts",
+     "src/styles/base.css",
+     "tests/ui/a11ySmall.test.ts"
+    ],
+    "change": "Each list row is a list item that contains the button. Search results also answer Enter and Space. While text decodes, the flicker is hidden from assistive technology and the final words are given once. The dock scroll and the direction arrow honour reduced motion. Pages are no longer wrapped in a region, and main carries the page name. Pages pad for the left and right safe areas. Found by the re-run of axe and fixed here: the two map chips are now named by the words on them.",
+    "reason": "A wrapper keeps the list semantics and the button role, and the row looks the same (the button fills its item). One part of the finding was wrong: MapLibre already skips flyTo and easeTo animation when reduced motion is set, so nothing was changed there.",
+    "verified": "8 tests failed first, then passed. axe-core 4 in Chromium on the production build: home, Sites, a site page, Settings, Layers and the recent list report no serious or critical violations (baseline: aria-dialog-name serious on every sheet, aria-allowed-role on 19 site cards, plus label-content-name-mismatch on two chips). What remains is the moderate \"region\" notice for the controls floating over the map. Site cards measure the same as their list item at 390 and 1280 wide; a recent spot was chosen with Tab and Enter. Not tested with VoiceOver; the decode change in particular is verified by unit test only."
+   }
   },
   {
    "id": "KL-050",
@@ -1354,10 +1372,11 @@
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 36,
-  "open": 14,
+  "resolved": 37,
+  "open": 13,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
   "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
-  "phase5b": "KL-031, KL-032 done 2026-12-12"
+  "phase5b": "KL-031, KL-032 done 2026-12-12",
+  "phase5c": "KL-049 done 2026-12-12"
  }
 }
