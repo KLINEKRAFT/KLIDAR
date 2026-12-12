@@ -183,6 +183,74 @@ Not checked in this phase: iOS Safari, a real signed-in session, the live databa
 - The USGS tile lookup can take 24 s and fails with a 504 at about 30 s. One automatic retry of the lookup would turn many "not responding" messages into a slower success. Not done: it is a behaviour change outside the approved list. Suggested as a new P3.
 - Resampled tiles (Canada, and now neighbouring UTM zones) were placed a few metres off in the last partial lattice step of windows whose size is not a multiple of 16. Fixed with KL-007.
 
+## Phase 3: workflow and wording (2026-12-12)
+
+| Check | Baseline | After Phase 2 | After Phase 3 |
+| --- | --- | --- | --- |
+| Open P2 | 18 | 9 | 9 |
+| Open P3 | 25 | 19 | 13 |
+| Issues resolved | 0 | 17 | 23 of 50 |
+| Unit tests | 648 passing | 699 passing | 713 passing |
+| Build and type check | clean | clean | clean |
+| History entries after map, Sites, a site, Back, Back (Chromium) | 6 | 6 | 4 |
+| Out-of-range coordinates sent to the outside place search | yes | yes | no |
+
+Two Phase 3 items are not done because they are Colin's decisions, not defects: KL-041 (the Maps button: add a notice or remove it) and KL-047 (the Units setting: finish it or remove it).
+
+### KL-021 · Sign-in (P3)
+
+- **Problem:** Pressing Enter (the keyboard Go key) in the password field does not sign in, and repeat taps on Sign in fire parallel requests.
+- **Root cause:** Inputs are not in a form; no in-flight guard.
+- **Change:** Enter in the email or password field signs in; the Sign in button is disabled while a request is pending.
+- **Why this way:** A key handler rather than a form element: it keeps the markup as it is and behaves the same on the phone keyboard.
+- **Files:** `src/ui/settings.ts`, `tests/ui/sites.test.ts`
+- **Verified:** 2 tests failed first, then passed. Not verified with a real account or on the iPhone keyboard.
+
+### KL-022 · Search (P3)
+
+- **Problem:** Out-of-range coordinates such as "999,999" give no feedback at all.
+- **Root cause:** No message for a parsed-but-invalid input.
+- **Change:** A coordinate pair that is not a usable position shows "Those coordinates are outside North America. Use latitude, longitude, such as 35.31, -94.57." and is not sent to the place search.
+- **Why this way:** The test showed these inputs were being passed to the outside place search as if they were place names; stopping that is also the more private behaviour.
+- **Files:** `src/geo/coords.ts`, `src/ui/searchBar.ts`, `tests/ui/placeSearch.test.ts`
+- **Verified:** 5 tests (999,999; 120, 500; a longitude without its minus sign; 0 0) failed first, then passed; a ZIP code and ZIP+4 still go to the place search.
+
+### KL-040 · First-launch and Laws copy (P3)
+
+- **Problem:** The copy says "nothing leaves this phone unless you export it yourself", but saved finds, notes and snapshots are stored in Supabase, and scans send the scanned box to USGS and other public services.
+- **Root cause:** Copy predates the notebook.
+- **Change:** "Keep locations private. KLIDAR never shares them: saved finds stay in your private account, scans only read public elevation data, and nothing goes to anyone else unless you export it yourself."
+- **Why this way:** The old line said nothing leaves the phone, which is not true of saved finds or of scans. Colin should read the new line and change it if he wants different words.
+- **Files:** `src/ui/legal.ts`, `tests/ui/legal.test.ts`
+- **Verified:** Test failed first, then passed; a second test confirms the three laws, the no-digging rule and the reporting number are unchanged. Browser at 320, 375, 390 and 430 wide: the line is one line longer than before at 390 (4 lines); the first-launch screen already scrolled at 390 x 844 and now scrolls 43 px instead of about 23 px, with the I understand button still showing at the bottom edge (screenshots/after/KL-040-first-launch-390.jpg).
+
+### KL-028 · Router (P3)
+
+- **Problem:** The in-app Back button pushes a new history entry instead of going back, so an iOS swipe-back reopens the page just closed. Sheets and hunt detail are not in history.
+- **Root cause:** Back sets page state, which pushes.
+- **Change:** When the page being opened is the one the current page was opened from, the router steps back in history instead of adding an entry.
+- **Why this way:** Each entry remembers where it was opened from, so only a true return is treated as Back; ordinary navigation still adds entries. Sheets and hunt detail are still not in history (left as is: adding them changes how Back behaves everywhere).
+- **Files:** `src/sites/router.ts`, `tests/sites/pages.test.ts`
+- **Verified:** Test failed first, then passed. Chromium: map to Sites to a site and back twice left history at 4 entries (it grew to 6 before), and the browser Back afterwards did not reopen the closed page. Not verified: the iOS swipe-back gesture itself.
+
+### KL-026 · Hunts page (P3)
+
+- **Problem:** "Scan now" can run two loops after Stop then Scan now; the delete button stays armed ("Tap again to delete") across repaints.
+- **Root cause:** Loop keyed on a shared boolean; no disarm timer.
+- **Change:** Each scan loop carries a run number and ends when it is no longer the current one. An armed Delete goes back to Delete after 4 seconds.
+- **Why this way:** A run number is the smallest way to end a loop that is waiting on a request.
+- **Files:** `src/hunt/huntsPage.ts`, `tests/hunt/page.test.ts`
+- **Verified:** 2 tests failed first, then passed.
+
+### KL-025 · Hunt queue (P3)
+
+- **Problem:** Hunt-queue candidates are not matched to saved finds, so Save on an already-saved spot creates a duplicate find.
+- **Root cause:** Queue load skips matchScan.
+- **Change:** Queue results are matched to saved finds with the same pairing the map scan uses, so a result on a saved spot opens as that find.
+- **Why this way:** The pairing was split out of matchScan and reused; nothing about map-scan matching changed (its tests pass untouched).
+- **Files:** `src/hunt/huntsPage.ts`, `src/notebook/match.ts`, `tests/hunt/page.test.ts`
+- **Verified:** Test failed first, then passed.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.

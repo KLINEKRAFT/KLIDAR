@@ -525,7 +525,16 @@
    "confidence": "High (reproduced)",
    "verification": "Repeat t6.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/settings.ts",
+     "tests/ui/sites.test.ts"
+    ],
+    "change": "Enter in the email or password field signs in; the Sign in button is disabled while a request is pending.",
+    "reason": "A key handler rather than a form element: it keeps the markup as it is and behaves the same on the phone keyboard.",
+    "verified": "2 tests failed first, then passed. Not verified with a real account or on the iPhone keyboard."
+   }
   },
   {
    "id": "KL-022",
@@ -544,7 +553,17 @@
    "confidence": "High (reproduced)",
    "verification": "Repeat.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/geo/coords.ts",
+     "src/ui/searchBar.ts",
+     "tests/ui/placeSearch.test.ts"
+    ],
+    "change": "A coordinate pair that is not a usable position shows \"Those coordinates are outside North America. Use latitude, longitude, such as 35.31, -94.57.\" and is not sent to the place search.",
+    "reason": "The test showed these inputs were being passed to the outside place search as if they were place names; stopping that is also the more private behaviour.",
+    "verified": "5 tests (999,999; 120, 500; a longitude without its minus sign; 0 0) failed first, then passed; a ZIP code and ZIP+4 still go to the place search."
+   }
   },
   {
    "id": "KL-023",
@@ -622,7 +641,17 @@
    "confidence": "Medium",
    "verification": "Vitest.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/hunt/huntsPage.ts",
+     "src/notebook/match.ts",
+     "tests/hunt/page.test.ts"
+    ],
+    "change": "Queue results are matched to saved finds with the same pairing the map scan uses, so a result on a saved spot opens as that find.",
+    "reason": "The pairing was split out of matchScan and reused; nothing about map-scan matching changed (its tests pass untouched).",
+    "verified": "Test failed first, then passed."
+   }
   },
   {
    "id": "KL-026",
@@ -641,7 +670,16 @@
    "confidence": "Medium",
    "verification": "Vitest.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/hunt/huntsPage.ts",
+     "tests/hunt/page.test.ts"
+    ],
+    "change": "Each scan loop carries a run number and ends when it is no longer the current one. An armed Delete goes back to Delete after 4 seconds.",
+    "reason": "A run number is the smallest way to end a loop that is waiting on a request.",
+    "verified": "2 tests failed first, then passed."
+   }
   },
   {
    "id": "KL-027",
@@ -690,7 +728,16 @@
    "confidence": "Medium",
    "verification": "Playwright history test.",
    "kind": "suspected defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/sites/router.ts",
+     "tests/sites/pages.test.ts"
+    ],
+    "change": "When the page being opened is the one the current page was opened from, the router steps back in history instead of adding an entry.",
+    "reason": "Each entry remembers where it was opened from, so only a true return is treated as Back; ordinary navigation still adds entries. Sheets and hunt detail are still not in history (left as is: adding them changes how Back behaves everywhere).",
+    "verified": "Test failed first, then passed. Chromium: map to Sites to a site and back twice left history at 4 entries (it grew to 6 before), and the browser Back afterwards did not reopen the closed page. Not verified: the iOS swipe-back gesture itself."
+   }
   },
   {
    "id": "KL-029",
@@ -956,7 +1003,16 @@
    "confidence": "High",
    "verification": "Read the screen.",
    "kind": "confirmed defect",
-   "status": "open"
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "src/ui/legal.ts",
+     "tests/ui/legal.test.ts"
+    ],
+    "change": "\"Keep locations private. KLIDAR never shares them: saved finds stay in your private account, scans only read public elevation data, and nothing goes to anyone else unless you export it yourself.\"",
+    "reason": "The old line said nothing leaves the phone, which is not true of saved finds or of scans. Colin should read the new line and change it if he wants different words.",
+    "verified": "Test failed first, then passed; a second test confirms the three laws, the no-digging rule and the reporting number are unchanged. Browser at 320, 375, 390 and 430 wide: the line is one line longer than before at 390 (4 lines); the first-launch screen already scrolled at 390 x 844 and now scrolls 43 px instead of about 23 px, with the I understand button still showing at the bottom edge (screenshots/after/KL-040-first-launch-390.jpg)."
+   }
   },
   {
    "id": "KL-041",
@@ -1152,7 +1208,8 @@
  "progress": {
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
-  "resolved": 17,
-  "open": 33
+  "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
+  "resolved": 23,
+  "open": 27
  }
 }
