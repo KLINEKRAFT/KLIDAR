@@ -40,6 +40,10 @@ export interface AppState {
   exaggeration: number;
   /** Computed terrain view over the 1 m window: 'idle', 'loading', 'ready' or an error code. */
   computeStatus: string;
+  /** Pinned detail area: read once at 1 m around a point and kept while the map moves. */
+  detailArea: { lng: number; lat: number; radiusM: number } | null;
+  /** Radius the next pin uses, metres. */
+  detailRadius: number;
   sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'field' | 'offline' | 'profile';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
@@ -153,6 +157,8 @@ export function initialState(): AppState {
     sunAzimuth: 315,
     exaggeration: 3,
     computeStatus: 'idle',
+    detailArea: null,
+    detailRadius: 500,
     context: { water: false, topo: false, aerial: false, soils: false },
     topoYear: 1940,
     aerialYear: null,

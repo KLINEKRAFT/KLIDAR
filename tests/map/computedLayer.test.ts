@@ -29,7 +29,7 @@ test('sky view requests a computed raster and draws it over the map', async () =
   const render = vi.fn(async () => ({ data: RESULT }));
   mountComputedLayer(map as never, store, render);
   await vi.waitFor(() => expect(map.layers).toContain('computed'));
-  expect(render).toHaveBeenCalledWith([-95, 36, -94.98, 36.02], expect.objectContaining({ view: 'sky' }));
+  expect(render).toHaveBeenCalledWith([-95, 36, -94.98, 36.02], expect.objectContaining({ view: 'sky' }), { detail: false });
   expect((map.sources.computed as { coordinates: unknown }).coordinates).toEqual(RESULT.corners);
   expect(store.get().computeStatus).toBe('ready');
 });
@@ -63,6 +63,67 @@ test('moving the sun re-renders after the slider settles', async () => {
   expect(store.get().computeStatus).toBe('loading');
   await vi.advanceTimersByTimeAsync(400);
   expect(render).toHaveBeenCalledTimes(1);
-  expect(render).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ sunAzimuth: 120 }));
+  expect(render).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ sunAzimuth: 120 }), { detail: false });
   vi.useRealTimers();
+});
+
+describe('pinned detail area', () => {
+  const PIN = { lng: -95.99, lat: 36.15, radiusM: 500 };
+
+  test('pinning renders the box around the pin in detail, whatever the map shows', async () => {
+    const store = createStore<AppState>({ ...initialState(), view: 'hillshade' });
+    const map = fakeMap();
+    const render = vi.fn(async () => ({ data: RESULT }));
+    mountComputedLayer(map as never, store, render);
+    expect(render).not.toHaveBeenCalled();
+    store.set({ detailArea: PIN });
+    await vi.waitFor(() => expect(render).toHaveBeenCalled());
+    const [bounds, params, opts] = render.mock.calls[0] as unknown as [number[], { view: string }, { detail: boolean }];
+    expect(bounds[0]).toBeCloseTo(-95.99 - 500 / (111320 * Math.cos((36.15 * Math.PI) / 180)), 6);
+    expect(bounds[3]).toBeCloseTo(36.15 + 500 / 111320, 6);
+    expect(params.view).toBe('hillshade');
+    expect(opts).toEqual({ detail: true });
+    await vi.waitFor(() => expect(map.layers).toContain('computed'));
+    expect(map.layers).toContain('detail-outline');
+  });
+
+  test('panning does not recompute a pinned area, and changing the view reuses the pin', async () => {
+    vi.useFakeTimers();
+    const store = createStore<AppState>({ ...initialState(), view: 'relief', detailArea: PIN });
+    const map = fakeMap();
+    const render = vi.fn(async () => ({ data: RESULT }));
+    mountComputedLayer(map as never, store, render);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(render).toHaveBeenCalledTimes(1);
+    map.fire('moveend');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(render).toHaveBeenCalledTimes(1);
+    store.set({ view: 'open' });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(render).toHaveBeenCalledTimes(2);
+    const calls = render.mock.calls as unknown as unknown[][];
+    expect(calls[1][0]).toEqual(calls[0][0]);
+    vi.useRealTimers();
+  });
+
+  test('clearing the pin goes back to following the map, and removes the outline', async () => {
+    const store = createStore<AppState>({ ...initialState(), view: 'sky', detailArea: PIN });
+    const map = fakeMap();
+    const render = vi.fn(async () => ({ data: RESULT }));
+    mountComputedLayer(map as never, store, render);
+    await vi.waitFor(() => expect(map.layers).toContain('detail-outline'));
+    store.set({ detailArea: null });
+    await vi.waitFor(() => expect(render).toHaveBeenLastCalledWith([-95, 36, -94.98, 36.02], expect.anything(), { detail: false }));
+    expect(map.layers).not.toContain('detail-outline');
+  });
+
+  test('slope keeps the plain map even when pinned', async () => {
+    const store = createStore<AppState>({ ...initialState(), view: 'slope', detailArea: PIN });
+    const map = fakeMap();
+    const render = vi.fn(async () => ({ data: RESULT }));
+    mountComputedLayer(map as never, store, render);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(render).not.toHaveBeenCalled();
+    expect(map.layers).toContain('detail-outline');
+  });
 });

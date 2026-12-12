@@ -1,6 +1,11 @@
 import type { Grid } from './grid';
 import { fromUtm, toUtm } from '../geo/utm';
 import { paramKey, renderGray, type ViewParams } from './terrainViews';
+import { windowForView, type UtmWindow } from '../elevation/window';
+import { coversWindow, cropGrid, upsample2, DETAIL_MAX_CELLS } from './detailArea';
+
+/** A pinned detail area: crop to its window and draw at half-metre pixels when it is small enough. */
+export interface RenderOpts { detail?: boolean; window?: UtmWindow }
 
 export interface Rendered { gray: Uint8ClampedArray; w: number; h: number; corners: [number, number][] }
 
@@ -40,6 +45,8 @@ export function createRenderer(deps: RendererDeps) {
   let loaded: Grid | null = null;
   let loadedFor = '';
   let loading: { bounds: string; p: Promise<Grid> } | null = null;
+  let detailGrid: Grid | null = null;
+  let detailKey = '';
   const cache = new Map<string, Uint8ClampedArray>();
   let bytes = 0;
 
@@ -51,10 +58,12 @@ export function createRenderer(deps: RendererDeps) {
     }
   };
 
-  async function gridFor(bounds: [number, number, number, number]): Promise<Grid> {
-    if (scanGrid && inView(scanGrid, bounds)) return scanGrid;
+  async function gridFor(bounds: [number, number, number, number], win?: UtmWindow): Promise<Grid> {
+    // A detail area needs every cell of its window; a view only needs its centre covered.
+    const fits = (g: Grid) => (win ? coversWindow(g, win) || inView(g, bounds) : inView(g, bounds));
+    if (scanGrid && (win ? coversWindow(scanGrid, win) : inView(scanGrid, bounds))) return scanGrid;
     const key = bounds.join();
-    if (loaded && (loadedFor === key || inView(loaded, bounds))) return loaded;
+    if (loaded && (loadedFor === key || fits(loaded))) return loaded;
     if (!loading || loading.bounds !== key) loading = { bounds: key, p: deps.load(bounds) };
     try { loaded = await loading.p; loadedFor = key; } finally { loading = null; }
     return loaded;
@@ -62,15 +71,27 @@ export function createRenderer(deps: RendererDeps) {
 
   return {
     setScanGrid(g: Grid | null) { scanGrid = g; },
-    async render(bounds: [number, number, number, number], p: ViewParams): Promise<Rendered> {
-      const g = await gridFor(bounds);
-      const key = `${idOf(g)}|${paramKey(p)}`;
+    async render(bounds: [number, number, number, number], p: ViewParams, opts: RenderOpts = {}): Promise<Rendered> {
+      const win = opts.detail ? opts.window ?? windowForView(bounds) : undefined;
+      const src = await gridFor(bounds, win);
+      let g = src;
+      let key = `${idOf(src)}|${paramKey(p)}`;
+      if (win) {
+        const dk = `${idOf(src)}|${win.x0},${win.y0},${win.w},${win.h}`;
+        if (detailKey !== dk || !detailGrid) {
+          const crop = cropGrid(src, win);
+          detailGrid = crop.w * crop.h <= DETAIL_MAX_CELLS ? upsample2(crop) : crop;
+          detailKey = dk;
+        }
+        g = detailGrid;
+        key = `d|${dk}|${paramKey(p)}`;
+      }
       let gray = cache.get(key);
       if (gray) { cache.delete(key); cache.set(key, gray); } // most recently used last
       else { gray = compute(g, p); put(key, gray); }
       return { gray, w: g.w, h: g.h, corners: gridCorners(g) };
     },
     cachedBytes: () => bytes,
-    clear() { cache.clear(); bytes = 0; loaded = null; loadedFor = ''; },
+    clear() { cache.clear(); bytes = 0; loaded = null; loadedFor = ''; detailGrid = null; detailKey = ''; },
   };
 }

@@ -3,10 +3,17 @@ import type { AppState, Store } from '../state/store';
 import { needsWindow, paramKey, type ViewParams } from '../scan/terrainViews';
 import type { RenderResult } from '../scan/client';
 import { whenStyleReady } from './ready';
+import { detailBounds } from '../scan/detailArea';
 
-export type RenderFn = (bounds: [number, number, number, number], params: ViewParams) => Promise<RenderResult>;
+export type RenderFn = (bounds: [number, number, number, number], params: ViewParams, opts: { detail: boolean }) => Promise<RenderResult>;
 
 const ID = 'computed';
+const OUTLINE = 'detail-outline';
+
+type Pin = AppState['detailArea'];
+const pinKey = (d: Pin) => (d ? `${d.lng},${d.lat},${d.radiusM}` : '');
+/** Every view but slope is drawn from the 1 m grid inside a pinned area; slope stays the service's. */
+const computes = (p: ViewParams, d: Pin) => (d ? p.view !== 'slope' : needsWindow(p));
 /** Wait for sliders and pans to settle before computing. */
 export const COMPUTE_DEBOUNCE_MS = 300;
 
@@ -49,13 +56,15 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
     timer = null;
     const s = store.get();
     const p = paramsOf(s);
-    if (!needsWindow(p)) return;
-    const b = map.getBounds();
-    const bounds: [number, number, number, number] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    const pin = s.detailArea;
+    if (!computes(p, pin)) return;
+    let bounds: [number, number, number, number];
+    if (pin) bounds = detailBounds(pin.lng, pin.lat, pin.radiusM);
+    else { const b = map.getBounds(); bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; }
     const mine = ++seq;
     if (store.get().computeStatus !== 'loading') store.set({ computeStatus: 'loading' });
-    const res = await render(bounds, p);
-    if (mine !== seq || !needsWindow(paramsOf(store.get()))) return;
+    const res = await render(bounds, p, { detail: !!pin });
+    if (mine !== seq || !computes(paramsOf(store.get()), store.get().detailArea)) return;
     if ('error' in res) {
       cancelled = res.error === 'cancelled';
       store.set({ computeStatus: cancelled ? 'idle' : res.error });
@@ -73,9 +82,26 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
     timer = setTimeout(() => { void run(); }, COMPUTE_DEBOUNCE_MS);
   };
 
+  // A hairline box on the map shows where the pinned area is.
+  let outlineFor = '';
+  const drawOutline = (d: Pin) => {
+    const k = pinKey(d);
+    if (k === outlineFor) return;
+    outlineFor = k;
+    whenStyleReady(map, () => {
+      if (map.getLayer(OUTLINE)) map.removeLayer(OUTLINE);
+      if (map.getSource(OUTLINE)) map.removeSource(OUTLINE);
+      if (!d) return;
+      const [w, s, e, n] = detailBounds(d.lng, d.lat, d.radiusM);
+      map.addSource(OUTLINE, { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[w, s], [e, s], [e, n], [w, n], [w, s]] } } });
+      map.addLayer({ id: OUTLINE, type: 'line', source: OUTLINE, paint: { 'line-color': '#D9E8FF', 'line-width': 1, 'line-opacity': 0.8, 'line-dasharray': [3, 2] } });
+    });
+  };
+
   const onState = (s: AppState) => {
     const p = paramsOf(s);
-    const next = needsWindow(p) ? paramKey(p) : '';
+    drawOutline(s.detailArea);
+    const next = computes(p, s.detailArea) ? `${paramKey(p)}|${pinKey(s.detailArea)}` : '';
     // A scan replaced the worker while a view was computing: try again on its grid.
     const rescan = cancelled && s.candidates !== lastCandidates;
     lastCandidates = s.candidates;
@@ -91,7 +117,8 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
     schedule();
   };
 
-  map.on('moveend', () => { if (key) schedule(); });
+  // A pinned area stays put while the map moves; otherwise the view follows the map.
+  map.on('moveend', () => { if (key && !store.get().detailArea) schedule(); });
   store.subscribe(onState);
   onState(store.get());
 }

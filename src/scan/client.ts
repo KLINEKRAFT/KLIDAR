@@ -27,7 +27,7 @@ export interface ScanJob {
 export type WorkerIn =
   | { type: 'scan'; bounds: [number, number, number, number]; known: KnownLatLng[]; minScore?: number }
   | { type: 'detail'; reqId: number; lat: number; lng: number; outline: [number, number][]; diameterM: number }
-  | { type: 'render'; reqId: number; bounds: [number, number, number, number]; params: ViewParams }
+  | { type: 'render'; reqId: number; bounds: [number, number, number, number]; params: ViewParams; detail?: boolean }
   | { type: 'profile'; reqId: number; a: [number, number]; b: [number, number] };
 export type WorkerOut =
   | { type: 'step'; step: ScanStep; pct: number }
@@ -68,12 +68,12 @@ function dropViewWorker(): void {
  * 1 m window in a worker: the last scan's, so it reuses the scan's grid, or a
  * view worker of its own. Never rejects.
  */
-export function requestRender(bounds: [number, number, number, number], params: ViewParams, create: () => Worker = makeWorker): Promise<RenderResult> {
+export function requestRender(bounds: [number, number, number, number], params: ViewParams, create: () => Worker = makeWorker, opts: { detail?: boolean } = {}): Promise<RenderResult> {
   const w = anyWorker(create);
   const reqId = nextReq++;
   return new Promise((resolve) => {
     renders.set(reqId, resolve);
-    w!.postMessage({ type: 'render', reqId, bounds, params } satisfies WorkerIn);
+    w!.postMessage({ type: 'render', reqId, bounds, params, ...(opts.detail ? { detail: true } : {}) } satisfies WorkerIn);
   });
 }
 

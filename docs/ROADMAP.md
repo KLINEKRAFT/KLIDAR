@@ -204,6 +204,12 @@ Built (v0.7.0):
 - **Read-only and private:** it never touches the Supabase project and has no public endpoint. It reads public USGS lidar, NHD water and state well records, and writes only to `~/Documents/KLIDAR Reports`. Jobs keep going in background threads while Claude Desktop is open and pick up where they left off if it is reopened.
 - **Wording and law:** every result is called a possibility. Each report carries the laws and the reporting contact for the state (Oklahoma, Florida, or the SHPO elsewhere) and a privacy note.
 
+## Pinned detail area (added after the Desktop connector)
+
+- **What:** in Layers, pick a radius (250 m, 500 m or 1 km) and pin it at the map centre. The phone reads that box once at 1 m and draws the current view over it, kept in place while the map pans and reused when the view, sun or exaggeration change. A dashed box shows it on the map. Every view but slope is drawn from it, plain hillshade included.
+- **Sharper up close:** a box up to about 1.1 km a side is drawn at half-metre pixels, by bilinear interpolation of the 1 m grid before shading, so it stays smooth past the service's zoom 18. The copy says the lidar is still 1 m and the finer pixels add no new detail. Contour smoothing now scales with the cell size.
+- Nothing new is fetched or sent: it reads the same USGS 1 m tiles the views already use.
+
 ## M10. OAS report (later; Ask first)
 
 - A PDF report for one find, laid out the way the Oklahoma Archeological Survey wants (confirm the format with OAS first).

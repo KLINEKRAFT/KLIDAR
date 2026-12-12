@@ -60,3 +60,15 @@ test('a scan runs in the worker that drew the computed view; a failed scan keeps
   expect(await requestRender([-95, 36, -94.99, 36.01], P, create)).toEqual({ error: 'no-tiles' });
   expect(create).toHaveBeenCalledTimes(1);
 });
+
+test('a pinned detail area asks the worker for a detail render', async () => {
+  const sent: unknown[] = [];
+  const create = () => {
+    const w = fakeWorker((m) => ({ type: 'render', reqId: m.reqId, data: { rgba: new Uint8ClampedArray(4), w: 1, h: 1, corners: [] } }));
+    const post = w.postMessage;
+    w.postMessage = (m) => { sent.push(m); post(m); };
+    return w as unknown as Worker;
+  };
+  await requestRender([-95, 36, -94.99, 36.01], P, create, { detail: true });
+  expect(sent[0]).toEqual(expect.objectContaining({ type: 'render', detail: true }));
+});
