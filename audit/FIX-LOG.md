@@ -437,6 +437,64 @@ Main gained the long-press menu and the computed-view status line (PR #27) while
 - **Files:** `src/ui/status.ts`, `tests/ui/status.test.ts`
 - **Verified:** New test failed before and passes after; 789 tests pass. Not seen in the browser after the change: it needs the service to be down at that moment.
 
+## Phase 6: from the fresh audit (2026-12-12)
+
+An independent pass that had not seen this folder or the git history tested the build and read the code. Its findings were checked one by one. Six were fixed here; thirteen are logged as open (KL-059 to KL-071).
+
+### KL-053 · Hunt worker (P1)
+
+- **Problem:** Every call to /api/hunt-work failed; background hunts never ran.
+- **Root cause:** Only a default export, so Vercel passed a Node request and req.headers.get did not exist.
+- **Change:** Export GET and POST.
+- **Why this way:** Same pattern as the two working functions; two lines.
+- **Files:** `api/hunt-work.ts`, `tests/api/huntWork.test.ts`
+- **Verified:** Cause confirmed in the Vercel production log (TypeError at api/hunt-work.ts:44). New test failed before, passes after. NOT yet confirmed on a deployment: needs one cron run or one hunt on the preview.
+
+### KL-054 · Router (P3)
+
+- **Problem:** Back to map could step back twice.
+- **Root cause:** The KL-028 fix called history.back(), which lands later; store updates in between repeated it.
+- **Change:** Updates are ignored until the step back lands (popstate, hashchange, or 500 ms).
+- **Why this way:** Smallest guard; no change to routes.
+- **Files:** `src/sites/router.ts`, `tests/sites/pages.test.ts`
+- **Verified:** New test: 3 calls to history.back before, 1 after. Not reproduced in the browser by me (my script hung); the fresh audit reproduced the fault on the old build at 60 updates a second.
+
+### KL-055 · Search (P2)
+
+- **Problem:** Coordinate-shaped text was sent to place-search services; '35 N 94 E' went to China.
+- **Root cause:** Only exactly two numbers counted as coordinates; the hemisphere form had no range check.
+- **Change:** Any text made of numbers, separators, hemisphere letters and the words lat/lng counts as coordinates and stays local (ZIP+4 excepted). Labelled pairs are read. The hemisphere form is range-checked. A hint says the text could not be read.
+- **Why this way:** Keeps the promise in the code that coordinates never reach a geocoder.
+- **Files:** `src/geo/coords.ts`, `src/ui/searchBar.ts`, `tests/geo/coords.test.ts`
+- **Verified:** Tests failed before, pass after. Browser: '35.31, -94.57, 12' gives the hint and 0 geocoder requests; 'lat 35.31 lng -94.57' flies to 35.3100 N 94.5700 W with 0 requests; '35 N 94 E' is refused.
+
+### KL-056 · First-launch notice (P2)
+
+- **Problem:** Tab walked past the first-launch notice.
+- **Root cause:** No focus handling on the notice.
+- **Change:** Shared keepTabInside helper; released on acknowledge.
+- **Why this way:** Same behaviour sheets already have.
+- **Files:** `src/ui/dom.ts`, `src/ui/firstLaunch.ts`, `tests/ui/dialogFocus.test.ts`
+- **Verified:** Test failed before, passes after. Browser at 1280 x 800: 8 Tab presses alternate between the phone link and I understand; none leave.
+
+### KL-057 · Image viewer (P2)
+
+- **Problem:** Tab left the image viewer and Escape then stopped working.
+- **Root cause:** Key handler only on the viewer element; no focus handling.
+- **Change:** keepTabInside plus a document-level key handler, both removed on close.
+- **Why this way:** Same helper.
+- **Files:** `src/sites/gallery.ts`, `tests/ui/dialogFocus.test.ts`
+- **Verified:** Test failed before, passes after. Browser: 8 Tab presses all inside; Escape closes and the site page stays.
+
+### KL-058 · Search results (P2)
+
+- **Problem:** Search matches could not be reached with Tab.
+- **Root cause:** The field's blur hid the list.
+- **Change:** The list closes when focus leaves both the field and the list; Escape in the list returns to the field.
+- **Why this way:** No new roles or structure.
+- **Files:** `src/ui/searchBar.ts`, `tests/ui/placeSearch.test.ts`
+- **Verified:** Test failed before, passes after. Browser: Springfield, Tab lands on the first match, Enter picks it and the list closes.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.
