@@ -1,3 +1,4 @@
+import { tabOnlyInView, type Placed } from '../map/markerReach';
 import type maplibregl from 'maplibre-gl';
 import type { AppState, Store } from '../state/store';
 import type { KnownSite } from '../data/knownSites';
@@ -20,20 +21,25 @@ export function publicMarker(s: SiteProfile): HTMLElement {
 export function mountPublicLayer(map: maplibregl.Map, store: Store<AppState>, Marker: typeof maplibregl.Marker, load: () => Promise<Registry>): void {
   let markers: maplibregl.Marker[] = [];
   let last = '';
+  let placed: Placed[] = [];
+  const reach = tabOnlyInView(map, () => placed);
   const render = async (s: AppState) => {
     const key = `${s.showPublic}|${s.knownSites.map((k) => k.ext_id ?? '').join()}`;
     if (key === last) return;
     last = key;
     markers.forEach((m) => m.remove());
     markers = [];
+    placed = [];
     if (!s.showPublic) return;
     const reg = await load();
     if (key !== last) return;
     markers = publicSites(reg.sites, s.knownSites).map((site) => {
       const node = publicMarker(site);
+      placed.push({ node, at: site.marker! });
       node.addEventListener('click', () => store.set({ page: { name: 'site', slug: site.slug } }));
       return new Marker({ element: node }).setLngLat(site.marker!).addTo(map);
     });
+    reach();
   };
   store.subscribe((s) => void render(s));
   void render(store.get());

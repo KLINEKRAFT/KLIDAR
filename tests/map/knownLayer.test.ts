@@ -37,3 +37,29 @@ test('long-press fires after 600 ms without movement, and not if the finger move
   expect(fired).toHaveBeenCalledTimes(1);
   vi.useRealTimers();
 });
+
+// KL-070
+test('markers outside the view are out of the Tab order and come back when the map moves to them', async () => {
+  const { mountKnownLayer } = await import('../../src/map/knownLayer');
+  const { createStore, initialState } = await import('../../src/state/store');
+  const handlers: Record<string, () => void> = {};
+  let box = { w: -95, e: -94, s: 35, n: 36 };
+  const map = {
+    isStyleLoaded: () => true, once: () => {}, getSource: () => ({ setData: () => {} }), addSource: () => {}, addLayer: () => {},
+    on: (ev: string, fn: () => void) => { handlers[ev] = fn; },
+    getBounds: () => ({ contains: ([lng, lat]: [number, number]) => lng >= box.w && lng <= box.e && lat >= box.s && lat <= box.n }),
+  };
+  const nodes: HTMLElement[] = [];
+  class Marker {
+    constructor(public o: { element: HTMLElement }) { nodes.push(o.element); }
+    setLngLat() { return this; } addTo() { return this; } remove() {}
+  }
+  const store = createStore({ ...initialState(), showKnown: true, knownSites: [s({ id: 'in', lat: 35.3, lng: -94.5 }), s({ id: 'out', lat: 40, lng: -80 })] });
+  mountKnownLayer(map as never, store, Marker as never);
+  expect(nodes[0].tabIndex).toBe(0);
+  expect(nodes[1].tabIndex).toBe(-1);
+  box = { w: -81, e: -79, s: 39, n: 41 };
+  handlers.moveend();
+  expect(nodes[0].tabIndex).toBe(-1);
+  expect(nodes[1].tabIndex).toBe(0);
+});
