@@ -40,7 +40,11 @@ create policy "known_sites_insert_own" on public.known_sites for insert to authe
 create policy "known_sites_update_own" on public.known_sites for update to authenticated using (owner = auth.uid()) with check (owner = auth.uid());
 create policy "known_sites_delete_own" on public.known_sites for delete to authenticated using (owner = auth.uid());
 
-create or replace function public.known_sites_touch() returns trigger language plpgsql as $$
-begin new.updated_at := now(); return new; end $$;
+create or replace function public.known_sites_touch() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := pg_catalog.now();
+  return new;
+end $$;
 drop trigger if exists known_sites_touch on public.known_sites;
 create trigger known_sites_touch before update on public.known_sites for each row execute function public.known_sites_touch();

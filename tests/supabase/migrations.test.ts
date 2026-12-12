@@ -1,0 +1,24 @@
+import { readFileSync, readdirSync } from 'node:fs';
+
+// Hard rule 6: every migration is safe to re-run. Re-running an older file must not put
+// back an older version of a function that a later file fixed (KL-011).
+const dir = 'supabase/migrations';
+const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+const sql = (f: string) => readFileSync(`${dir}/${f}`, 'utf8');
+
+test.each(files)('%s: every function it defines pins search_path', (f) => {
+  const defs = sql(f).match(/create or replace function[\s\S]*?(?:\$\$|\$fn\$)/g) ?? [];
+  for (const d of defs) expect(d, d.slice(0, 80)).toMatch(/set search_path = ''/);
+});
+
+test('the notebook file no longer redefines next_find_seq with the number-reusing version', () => {
+  const s = sql('20261211_notebook.sql');
+  const unguarded = /^create or replace function public\.next_find_seq/m.test(s);
+  expect(unguarded).toBe(false);
+});
+
+test('the touch functions are the same in every file that defines them', () => {
+  const body = (s: string, name: string) => new RegExp(`create or replace function public\\.${name}\\(\\)[\\s\\S]*?end \\$\\$;`).exec(s)?.[0].replace(/\s+/g, ' ');
+  expect(body(sql('20261211_notebook.sql'), 'finds_touch')).toBe(body(sql('20261212_find_counter_and_search_path.sql'), 'finds_touch'));
+  expect(body(sql('20261211_known_sites.sql'), 'known_sites_touch')).toBe(body(sql('20261212_find_counter_and_search_path.sql'), 'known_sites_touch'));
+});
