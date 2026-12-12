@@ -96,3 +96,13 @@ test('the list of matches stays open while focus moves into it, and closes when 
   expect(list.hidden).toBe(true);
   root.remove();
 });
+
+// KL-071
+test('a recent spot that was typed as coordinates shows them once, not twice', async () => {
+  const { root, enter, input } = setup([]);
+  enter('35.3120, -94.5690');
+  input.value = '';
+  input.dispatchEvent(new Event('focus'));
+  const row = root.querySelector<HTMLButtonElement>('.recent button')!;
+  expect(row.textContent!.match(/35\.3120/g)).toHaveLength(1);
+});

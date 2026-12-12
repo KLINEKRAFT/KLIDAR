@@ -192,3 +192,16 @@ test('the find sheet and the notebook both say a find is a possibility, not a co
   expect(sheet().root.textContent).toMatch(/possibility, not a confirmed site/i);
   expect(page().root.textContent).toMatch(/possibilit(y|ies), not (a )?confirmed sites?/i);
 });
+
+// KL-071
+test('opening the Notebook moves focus to its heading, and a later change to the finds does not pull focus back', () => {
+  const { root, store } = page({ page: { name: 'map' } });
+  document.body.append(root);
+  store.set({ page: { name: 'notebook' } });
+  expect(document.activeElement?.tagName).toBe('H1');
+  const sel = root.querySelector<HTMLSelectElement>('select[name="status"]')!;
+  sel.focus();
+  store.set({ finds: [A] });
+  expect(document.activeElement?.tagName).not.toBe('H1');
+  root.remove();
+});

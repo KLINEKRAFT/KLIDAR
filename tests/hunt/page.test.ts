@@ -159,3 +159,13 @@ test('a queue result on a spot already saved opens as that find, so Save cannot 
   expect(first).toMatchObject({ findId: 'a', findNumber: 'N-03' });
   expect(second.findId).toBeUndefined();
 });
+
+// KL-071
+test('opening the Hunts page moves focus to its heading', () => {
+  const { root, store } = open({ page: { name: 'map' } });
+  document.body.append(root);
+  mountHuntsPage(root, store, fakeHunts());
+  store.set({ page: { name: 'hunts' } });
+  expect(document.activeElement?.tagName).toBe('H1');
+  root.remove();
+});

@@ -57,6 +57,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     if (s.account && (!wasOpen || hunts === null)) void refresh();
     if (s.account && s.huntId && queue?.huntId !== s.huntId) { queue = null; void loadQueue(s.huntId); }
     paint(true);
+    if (!wasOpen) host.querySelector<HTMLElement>('h1')?.focus();
   };
 
   const paint = (force = false) => {

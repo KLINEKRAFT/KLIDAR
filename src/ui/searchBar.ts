@@ -63,7 +63,10 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
     const list = loadRecent(storage);
     if (input.value.trim() || !list.length) { recent.hidden = true; return; }
     recent.replaceChildren(el('div', { className: 'cap', text: 'Recent spots' }), ...list.map((r) => {
-      const b = el('button', {}, el('span', { text: r.label }), el('span', { className: 'mono hint', text: formatCoord(r.lat, r.lng, store.get().coordFormat, 4) }));
+      const at = formatCoord(r.lat, r.lng, store.get().coordFormat, 4);
+      // A spot typed as coordinates has them as its label already.
+      const typed = r.label === formatCoord(r.lat, r.lng, 'dec', 4);
+      const b = el('button', {}, el('span', { className: typed ? 'mono' : '', text: typed ? at : r.label }), typed ? '' : el('span', { className: 'mono hint', text: at }));
       b.style.minHeight = '44px';
       pick(b, () => go(r, r.label));
       return listItem(b);

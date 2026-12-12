@@ -26,8 +26,11 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
     if (s.finds !== lastFinds) { lastFinds = s.finds; findsKey = JSON.stringify(s.finds); }
     const key = `${s.account?.email ?? ''}|${findsKey}`;
     if (key === lastKey) return;
+    const opening = !lastKey;
     lastKey = key;
     host.replaceChildren(build(s));
+    // Only on arrival: a later change to the finds must not pull focus away from a control in use.
+    if (opening) host.querySelector<HTMLElement>('h1')?.focus();
   };
 
   const build = (s: AppState): HTMLElement => {
