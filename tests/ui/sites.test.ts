@@ -153,3 +153,28 @@ test('the site sheet only links http and https sources', () => {
   const hrefs = [...root.querySelectorAll<HTMLAnchorElement>('a.src-link')].map((a) => a.getAttribute('href'));
   expect(hrefs).toEqual(['https://ok.example/x']);
 });
+
+test('Enter in the password field (the keyboard Go key) signs in', async () => {
+  const { root, svc, store } = open({ sheet: 'settings' }, fakeSvc({ session: vi.fn(async () => 'c@x') }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'c@x';
+  const pw = root.querySelector<HTMLInputElement>('input[type="password"]')!;
+  pw.value = 'secret-pass';
+  pw.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await vi.waitFor(() => expect(store.get().account).toEqual({ email: 'c@x' }));
+  expect(svc.signIn).toHaveBeenCalledWith('c@x', 'secret-pass');
+});
+
+test('repeat taps on Sign in send one request, and the button is off while it is pending', async () => {
+  let finish!: () => void;
+  const signIn = vi.fn(() => new Promise<{ data: null }>((r) => { finish = () => r({ data: null }); }));
+  const { root } = open({ sheet: 'settings' }, fakeSvc({ signIn: signIn as never }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'c@x';
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.value = 'secret-pass';
+  const b = btn(root, 'Sign in');
+  b.click(); b.click();
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  expect(signIn).toHaveBeenCalledTimes(1);
+  expect(b.disabled).toBe(true);
+  finish();
+  await vi.waitFor(() => expect(b.disabled).toBe(false));
+});

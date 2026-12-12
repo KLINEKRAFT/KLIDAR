@@ -57,15 +57,22 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     const account = el('div', { className: 'acct' });
     const email = el('input', { className: 'field', attrs: { type: 'email', placeholder: 'Email', autocomplete: 'email', 'aria-label': 'Email' } });
     const password = el('input', { className: 'field', attrs: { type: 'password', placeholder: 'Password', autocomplete: 'current-password', 'aria-label': 'Password' } });
-    const send = tapTarget(el('button', { className: 'accent cap', text: 'Sign in' }));
-    send.addEventListener('click', async () => {
+    const send = tapTarget(el('button', { className: 'accent cap', text: 'Sign in' })) as HTMLButtonElement;
+    const signIn = async () => {
+      if (send.disabled) return;
       const v = email.value.trim();
       if (!v || !password.value) { showToast('Enter your email and password'); return; }
+      // One request at a time: repeat taps would otherwise each sign in.
+      send.disabled = true;
       const r = await svc.signIn(v, password.value);
+      send.disabled = false;
       if (!('data' in r)) { showToast(r.error === 'offline' ? 'Cannot reach the server. Try again.' : 'Email or password is not right'); return; }
       password.value = '';
       await refreshSites(store, svc);
-    });
+    };
+    send.addEventListener('click', () => void signIn());
+    // The keyboard's Go key.
+    for (const f of [email, password]) f.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); void signIn(); } });
     const signOut = tapTarget(el('button', { className: 'outline cap', text: 'Sign out' }));
     signOut.addEventListener('click', async () => {
       await svc.signOut();
