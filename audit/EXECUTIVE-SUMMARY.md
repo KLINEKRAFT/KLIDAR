@@ -1,6 +1,6 @@
 # KLIDAR audit: executive summary
 
-> **Update, 2026-12-12, after the fixes:** score 67.7 to 76.4. 45 of 71 issues resolved (21 were added by a fresh audit and by merging main). The re-score, the measured before and after, and what is still unverified are in `SCORECARD.md`; each fix is in `FIX-LOG.md`. The rest of this page is the original audit.
+> **Update, 2026-12-12, after the fixes:** score 67.7 to 76.4, then 77.9 after a second round. 54 of 72 issues resolved and 5 partly (22 were added by a fresh audit, by merging main and by the live scan check). The re-score, the measured before and after, and what is still unverified are in `SCORECARD.md`; each fix is in `FIX-LOG.md`. The rest of this page is the original audit.
 
 Audited 2026-12-12 at commit `e94f543` (branch `claude/youthful-meitner-t9scwb`, clean working tree). No application source was changed.
 

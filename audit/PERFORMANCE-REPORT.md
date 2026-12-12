@@ -86,3 +86,12 @@ What did change, with measurements:
 | 3D view line geometry (KL-030, part) | never freed | freed on rebuild and close | unit test |
 
 Still not measured: Interaction to Next Paint, database response times, real-device performance, iOS memory during a scan. A live scan could not be timed again: the USGS tile index was timing out during the final checks.
+
+## Second round (2026-12-12)
+
+**What is in the start-up script.** From a source-mapped build, by size of source: maplibre-gl 1,033 kB, proj4 256 kB (plus wkt-parser 43 kB and mgrs 20 kB), fflate 93 kB, and the app's own code about 470 kB (ui 98, notebook 45, scan 43, map 34, hunt 27, sites 23, the rest smaller). maplibre-gl and proj4 are needed before the map can draw. Lazy-loading the app's pages would remove well under a tenth of the download, so KL-044 is left open rather than half done.
+
+**USGS index timing.** The same lookup, called three times from the page: 200 in 26.8 s, failed at 29.3 s (the gateway's 504 has no CORS header, so the browser reports a failed request), 200 in 9.6 s. The lookup now asks a second time (KL-072). With that, a scan near 35.312, -94.569 finished in 24 s although one lookup in the run failed.
+
+**Not re-measured:** Lighthouse. Nothing in this round changes start-up.
+

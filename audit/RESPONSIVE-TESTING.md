@@ -58,3 +58,7 @@ The same script was run again at the same 11 sizes (`screenshots/after/r-<width>
 - Still flagged, as at baseline: inline source links on site pages (19 to 41 px tall), which WCAG 2.5.8 exempts.
 
 Still not tested: the on-screen keyboard, iOS safe areas on a real device, Dynamic Type.
+
+## Second round (2026-12-12)
+
+Sweep of the ten audit viewports (320 x 568 to 2560 x 1440) on the final build: no horizontal scroll on the map or the Sites list, no overlapping fixed controls, no console errors, and the Notebook and Hunts pages take focus on their heading at every size. First-launch notice: the "I understand" button is in view on load at 320 x 568 (500 to 544 px), 375 x 667 (599 to 643) and 390 x 844 (776 to 820). Settings Cache row at 320 and 390 wide: text and button do not touch.

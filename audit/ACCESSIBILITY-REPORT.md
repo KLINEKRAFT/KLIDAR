@@ -76,3 +76,11 @@ Manual keyboard test, repeated:
 | 1.4.3 Contrast over the map | Not measured | Still not measured |
 
 Still not tested: VoiceOver on iOS, text scaling to 200%, the on-screen keyboard.
+
+## Second round (2026-12-12)
+
+- Off-screen map markers are out of the Tab order (KL-070): 19 public-site markers, 0 tabbable with none on screen, 3 of 3 tabbable with three on screen.
+- Notebook and Hunts move focus to their heading on opening.
+- Phone link tap area 130 x 46 (was 118 x 18); 3D colour picker rows at least 44 px tall (rule only, not measured in a browser).
+- Still under 44 px: the map credit toggle (24 x 24).
+- axe on the map, Notebook and Sites list at ten viewports: no WCAG A or AA violations. One best-practice note ("region", 3 nodes: search field, coordinate readout, maplibre's credit text).

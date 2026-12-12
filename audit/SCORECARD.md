@@ -1,6 +1,6 @@
 # Scorecard
 
-**Updated 2026-12-12 after the fixes: 67.7 to 76.4.** The re-score and its evidence are at the end of this file. The table directly below is the baseline and is unchanged.
+**Updated 2026-12-12 after the fixes: 67.7 to 76.4, then 77.9 after the second round.** The re-scores and their evidence are at the end of this file. The table directly below is the baseline and is unchanged.
 
 Strict grading. Each score is tied to evidence in this folder.
 
@@ -78,3 +78,44 @@ The baseline was also too generous in one respect: it did not find that the hunt
 ### Still unverified
 
 Live deployment (headers, deployment protection, the hunt worker fix), the live database, signed-in flows against the real backend, the 3D view, iOS Safari and VoiceOver, and a full scan on the final build.
+
+## Second round (2026-12-12, later the same day)
+
+Eleven more issues worked from the open list, each from a failing test. Same rubric and weights. Scores only moved where something was measured or seen.
+
+| Category | Weight | Round 1 | Now | Weighted | Why |
+| --- | --- | --- | --- | --- | --- |
+| Functional reliability | 15% | 78 | 82 | 12.3 | The live scan failure was traced to the USGS index running past its own 30 s gateway limit; the lookup now asks twice (KL-072). **A full scan and a computed view then ran on the final build:** 24 s, 1 candidate, Sky view drawn. Profile tool has a failure state and Retry (KL-061). Hunt worker settles both lanes and survives a deleted hunt (KL-066). Held back: hunt worker still not seen running on a deployment; signed-in flows not run against the real backend. |
+| Visual design quality | 15% | 80 | 80 | 12.0 | No change claimed. KL-018 and KL-039 still wait for mock-ups. |
+| User experience | 15% | 74 | 77 | 11.55 | "I understand" is in view on load at 320, 375 and 390 wide (KL-068); slow and failed profile reads say so; sign-in failures are told apart (KL-067); unknown addresses become the map (KL-063). |
+| Code quality | 10% | 82 | 82 | 8.2 | 824 tests. One shared helper for the three marker layers. Lint, duplicates and tooling unchanged. |
+| Responsive design | 10% | 82 | 83 | 8.3 | Sweep of the ten audit viewports: no horizontal scroll, no overlapping controls, no console errors. Phone link tap area 118 x 18 to 130 x 46. |
+| Security | 10% | 80 | 81 | 8.1 | Recent search spots are forgotten on sign-out and Clear cache (KL-065); cron secret compared in constant time. Held back: CSP host list (KL-064, needs a deployment to test) and privacy wording (KL-060, Colin's decision). |
+| Performance | 10% | 64 | 64 | 6.4 | Not changed. The bundle was measured: maplibre-gl is about three quarters of the start-up script, so lazy-loading pages would save under a tenth (KL-044 left open with that finding). |
+| Accessibility | 5% | 78 | 81 | 4.05 | Off-screen markers are out of the Tab order: 19 markers, 0 tabbable when none are on screen, 3 of 3 when three are (KL-070). Notebook and Hunts take focus on opening. Held back: map credit toggle is still 24 x 24; VoiceOver untested. |
+| Design consistency | 5% | 72 | 73 | 3.65 | "Possibility, not a confirmed site" now on the find sheet and notebook (KL-062); scan and profile failures use the same words and the same Retry button. |
+| Production readiness | 5% | 66 | 67 | 3.35 | Worker robustness. The two migrations, lint, monitoring and a browser test in CI are unchanged. |
+| **Overall** | | **76.4** | **77.9** | | Still beta quality (70 to 79). |
+
+### Measured, second round
+
+| Measure | Round 1 | Now |
+| --- | --- | --- |
+| Unit tests passing | 805 | 824 |
+| Issues resolved (tracker) | 45 of 71, 3 partly | 54 of 72, 5 partly |
+| Full live scan on the final build | failed 3 times, cause unknown | passed: 24 s, 1 candidate, computed view drawn |
+| Same USGS lookup, three calls in the page | not measured | 200 in 26.8 s, failed at 29.3 s, 200 in 9.6 s |
+| Profile read with the service down | "Reading…" with no end state | message and Retry; Retry then drew the profile |
+| "I understand" button on load, 320 x 568 | below the fold | in view (500 to 544 px) |
+| Public-site markers in the Tab order with none on screen | 19 | 0 |
+| Phone link tap area | 118 x 18 | 130 x 46 |
+| Viewports with overflow, overlap or console errors (10 checked) | 0 | 0 |
+
+### Regressions, second round
+
+None found. 824 tests pass, `tsc` and the build are clean, and the ten-viewport sweep is clean. axe reports one more "region" best-practice note on the map (3 nodes, was 2): the third is maplibre's own credit text when the credit is open, not something this work added.
+
+### Still unverified after the second round
+
+Live deployment (headers, deployment protection, the hunt worker), the live database, signed-in flows against the real backend (so the find sheet and notebook wording, and the new sign-in messages, are unit-tested only), the 3D view and its colour pickers, iOS Safari and VoiceOver, and the Back-button fix (KL-054) in a real browser.
+
