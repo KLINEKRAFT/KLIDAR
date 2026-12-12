@@ -148,3 +148,40 @@ test('the coverage lookup tells a service error from being offline', async () =>
   expect(await coverageNear({ lat: 36, lng: -95 }, async () => new Response('down', { status: 503 }))).toEqual({ error: 'unavailable' });
   expect(await coverageNear({ lat: 36, lng: -95 }, async () => { throw new TypeError('network'); })).toEqual({ error: 'offline' });
 });
+
+/** A fake GeoTIFF in the given UTM zone whose value at each pixel is its own easting, so sampling can be checked by position. */
+function eastingTiff(zone: number, ox: number, oy: number, w: number, h: number) {
+  return {
+    getImage: async () => ({
+      getOrigin: () => [ox, oy, 0], getResolution: () => [1, -1, 0], getWidth: () => w, getHeight: () => h,
+      getGDALNoData: () => -9999,
+      getGeoKeys: () => ({ ProjectedCSTypeGeoKey: 26900 + zone }),
+      readRasters: async ({ window: [c0, r0, c1, r1] }: { window: number[] }) => {
+        const out = new Float32Array((c1 - c0) * (r1 - r0));
+        for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) out[(r - r0) * (c1 - c0) + (c - c0)] = ox + c + 0.5 - 200000;
+        return [out];
+      },
+    }),
+  };
+}
+
+test('a tile published in the neighbouring UTM zone still fills the window (the 96 W line near Tulsa)', async () => {
+  // Just east of 96 W the window is in zone 15, but this survey was published in zone 14.
+  const win = windowForView([-95.9960, 35.9995, -95.9945, 36.0005]);
+  expect(win.zone).toBe(15);
+  const [cx, cy] = toUtm(-95.99525, 36, 14);
+  const tiff = eastingTiff(14, Math.floor(cx) - 600, Math.floor(cy) + 600, 1200, 1200);
+  const g = await readWindow([{ url: 'z14', project: 'OK_West', published: '2022' }], win, async () => tiff as never);
+  let filled = 0, worst = 0;
+  for (let r = 0; r < win.h; r += 7) for (let c = 0; c < win.w; c += 7) {
+    const v = g.data[r * win.w + c];
+    if (Number.isNaN(v)) continue;
+    filled++;
+    // Where this window cell's centre falls in the tile's own zone.
+    const [lng, lat] = fromUtm(win.x0 + c + 0.5, win.y0 - r - 0.5, 15);
+    worst = Math.max(worst, Math.abs(v + 200000 - toUtm(lng, lat, 14)[0]));
+  }
+  expect(filled).toBeGreaterThan(100);
+  expect(g.data.some((v) => Number.isNaN(v))).toBe(false);
+  expect(worst).toBeLessThan(0.1);
+});
