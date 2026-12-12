@@ -1,6 +1,7 @@
 import type { AppState, Store } from '../state/store';
 import { SITE_KINDS, EXACT_M, type NewSite } from '../data/knownSites';
 import { defaultService, refreshSites, type SitesService } from '../data/service';
+import { webUrl } from '../data/importSites';
 import { el, tapTarget } from './dom';
 import { mountSheet } from './sheet';
 import { showToast } from './toast';
@@ -49,7 +50,7 @@ export function mountSiteSheet(root: HTMLElement, store: Store<AppState>, svc: S
 
     const profileBtn = d.ext_id && /^US-\d{3}$/i.test(d.ext_id) ? tapTarget(el('button', { className: 'outline cap', text: 'View profile' })) : null;
     profileBtn?.addEventListener('click', () => store.set({ sheet: 'none', siteDraft: null, page: { name: 'site', slug: d.ext_id!.toLowerCase() } }));
-    const links = [d.source_url, d.source_url2].filter(Boolean).map(u => el('a', { className: 'mono hint src-link', text: u!, attrs: { href: u!, target: '_blank', rel: 'noopener noreferrer' } }));
+    const links = [d.source_url, d.source_url2].map(webUrl).filter(Boolean).map(u => el('a', { className: 'mono hint src-link', text: u!, attrs: { href: u!, target: '_blank', rel: 'noopener noreferrer' } }));
     body.append(
       title, where,
       name, kind, notes,

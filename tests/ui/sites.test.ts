@@ -116,3 +116,9 @@ test('a known site carrying a reference id links to its public profile', () => {
   expect(store.get().page).toEqual({ name: 'site', slug: 'us-001' });
   expect(store.get().sheet).toBe('none');
 });
+
+test('the site sheet only links http and https sources', () => {
+  const { root } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { ...SPIRO, source_url: 'javascript:alert(1)', source_url2: 'https://ok.example/x' } });
+  const hrefs = [...root.querySelectorAll<HTMLAnchorElement>('a.src-link')].map((a) => a.getAttribute('href'));
+  expect(hrefs).toEqual(['https://ok.example/x']);
+});
