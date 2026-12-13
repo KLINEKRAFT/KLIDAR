@@ -71,5 +71,6 @@ export function makeHandler(fetcher: typeof fetch = fetch) {
 }
 
 const handle = makeHandler();
-export default function handler(req: Request): Promise<Response> { return handle(req); }
-export const GET = handler;
+// Vercel calls a default export that is a function as an old-style Node handler. The web form,
+// which gets a real Request for every method, is a default export with a fetch method.
+export default { fetch: (req: Request): Promise<Response> => handle(req) };
