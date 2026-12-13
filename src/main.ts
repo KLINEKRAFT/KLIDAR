@@ -13,6 +13,7 @@ import { mountLayersSheet } from './ui/layersSheet';
 import { mountSettings } from './ui/settings';
 import { mountCoords } from './ui/coords';
 import { mountBoot } from './ui/boot';
+import { mountBackgroundInert } from './ui/inert';
 import { runScan } from './ui/scanPanel';
 import { mountReticles } from './map/reticles';
 import { mountKnownLayer } from './map/knownLayer';
@@ -88,7 +89,7 @@ ui.append(scanRoot);
 window.addEventListener('klidar:scan', () => {
   const b = map.getBounds();
   const bounds: [number, number, number, number] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
-  void runScan(scanRoot, store, { bounds }, { known: toKnownLatLng(store.get().knownSites), onResults: (c) => afterScan(store, defaultFinds(), filterDismissed(c), windowForView(bounds)) });
+  void runScan(scanRoot, store, { bounds }, { known: toKnownLatLng(store.get().knownSites), onResults: (c) => afterScan(store, defaultFinds(), c, windowForView(bounds), filterDismissed) });
 });
 mountReticles(map, store, maplibregl.Marker);
 mountKnownLayer(map, store, maplibregl.Marker);
@@ -156,3 +157,5 @@ mountFirstLaunch(firstRoot, store);
 const bootRoot = document.createElement('div');
 ui.append(bootRoot);
 mountBoot(bootRoot, store, { fontsReady: document.fonts?.ready ?? Promise.resolve() });
+// What a page or sheet covers is taken out of reach of Tab and screen readers.
+mountBackgroundInert(store, document.getElementById('map')!, ui, [pagesRoot, sheetRoot, toastRoot, firstRoot, bootRoot]);

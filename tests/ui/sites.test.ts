@@ -68,6 +68,18 @@ test('signed in: shows the account, site count and sign out', async () => {
   expect(store.get().knownSites).toEqual([]);
 });
 
+// KL-048: map tiles looked at while signed in do not stay on the phone after signing out.
+test('signing out forgets the recently viewed map tiles', async () => {
+  const del = vi.fn(async () => true);
+  vi.stubGlobal('caches', { delete: del });
+  try {
+    const { root } = open({ sheet: 'settings', account: { email: 'c@x' } });
+    btn(root, 'Sign out').click();
+    await flush();
+    expect(del).toHaveBeenCalledWith('klidar-recent-tiles');
+  } finally { vi.unstubAllGlobals(); }
+});
+
 test('importing a file adds the parsed sites and reports skipped rows', async () => {
   const seen = toasts();
   const { root, store, svc } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x') }));
@@ -100,7 +112,38 @@ test('the site sheet edits and deletes an existing site', async () => {
   const { root, svc } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { ...SPIRO } });
   expect(root.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Spiro Mounds');
   btn(root, 'Delete').click();
+  await flush();
+  // The first tap only arms the button; a slip of the thumb must not delete a site.
+  expect(svc.remove).not.toHaveBeenCalled();
+  btn(root, 'Tap again to delete').click();
   await vi.waitFor(() => expect(svc.remove).toHaveBeenCalledWith('s1'));
+});
+
+test('a second tap on Save while the first is still saving does not add the site twice', async () => {
+  let finish!: () => void;
+  const add = vi.fn((s: Omit<KnownSite, 'id'>[]) => new Promise<{ data: KnownSite[] }>((r) => { finish = () => r({ data: s.map((x, i) => ({ ...x, id: `n${i}` })) }); }));
+  const { root, store } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { lat: 35.3, lng: -94.5 } }, fakeSvc({ add: add as never }));
+  root.querySelector<HTMLInputElement>('input[name="name"]')!.value = 'Rise';
+  const save = btn(root, 'Save');
+  save.click();
+  save.click();
+  await flush();
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(save.disabled).toBe(true);
+  finish();
+  await vi.waitFor(() => expect(store.get().sheet).toBe('none'));
+});
+
+test('a failed save lets you try again', async () => {
+  const add = vi.fn(async () => ({ error: 'offline' as const }));
+  const { root } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { lat: 35.3, lng: -94.5 } }, fakeSvc({ add: add as never }));
+  root.querySelector<HTMLInputElement>('input[name="name"]')!.value = 'Rise';
+  const save = btn(root, 'Save');
+  save.click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  save.click();
+  await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(2));
 });
 
 test('the site sheet asks to sign in first when signed out', () => {
@@ -115,4 +158,68 @@ test('a known site carrying a reference id links to its public profile', () => {
   btn(root, 'View profile').click();
   expect(store.get().page).toEqual({ name: 'site', slug: 'us-001' });
   expect(store.get().sheet).toBe('none');
+});
+
+test('the site sheet only links http and https sources', () => {
+  const { root } = open({ sheet: 'site', account: { email: 'c@x' }, siteDraft: { ...SPIRO, source_url: 'javascript:alert(1)', source_url2: 'https://ok.example/x' } });
+  const hrefs = [...root.querySelectorAll<HTMLAnchorElement>('a.src-link')].map((a) => a.getAttribute('href'));
+  expect(hrefs).toEqual(['https://ok.example/x']);
+});
+
+test('Enter in the password field (the keyboard Go key) signs in', async () => {
+  const { root, svc, store } = open({ sheet: 'settings' }, fakeSvc({ session: vi.fn(async () => 'c@x') }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'c@x';
+  const pw = root.querySelector<HTMLInputElement>('input[type="password"]')!;
+  pw.value = 'secret-pass';
+  pw.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await vi.waitFor(() => expect(store.get().account).toEqual({ email: 'c@x' }));
+  expect(svc.signIn).toHaveBeenCalledWith('c@x', 'secret-pass');
+});
+
+test('repeat taps on Sign in send one request, and the button is off while it is pending', async () => {
+  let finish!: () => void;
+  const signIn = vi.fn(() => new Promise<{ data: null }>((r) => { finish = () => r({ data: null }); }));
+  const { root } = open({ sheet: 'settings' }, fakeSvc({ signIn: signIn as never }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'c@x';
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.value = 'secret-pass';
+  const b = btn(root, 'Sign in');
+  b.click(); b.click();
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  expect(signIn).toHaveBeenCalledTimes(1);
+  expect(b.disabled).toBe(true);
+  finish();
+  await vi.waitFor(() => expect(b.disabled).toBe(false));
+});
+
+// KL-065: places searched for while signed in do not stay on the phone after signing out.
+test('signing out forgets the recent search spots', async () => {
+  localStorage.setItem('klidar.recent', JSON.stringify([{ label: 'Spiro', lat: 35.31, lng: -94.57 }]));
+  const { root } = open({ sheet: 'settings', account: { email: 'c@x' } });
+  btn(root, 'Sign out').click();
+  await flush();
+  expect(localStorage.getItem('klidar.recent')).toBeNull();
+});
+
+test('Clear cache forgets recent search spots and says that offline areas are kept', async () => {
+  localStorage.setItem('klidar.recent', JSON.stringify([{ label: 'Spiro', lat: 35.31, lng: -94.57 }]));
+  const { root } = open({ sheet: 'settings' });
+  expect(root.textContent).toMatch(/Offline areas are kept/);
+  btn(root, 'Clear cache').click();
+  await vi.waitFor(() => expect(localStorage.getItem('klidar.recent')).toBeNull());
+});
+
+// KL-067
+test.each([
+  ['Invalid login credentials', /Email or password is not right/],
+  ['Request rate limit reached', /Too many tries/],
+  ['Email not confirmed', /not been confirmed/],
+  ['Database error granting user', /Could not sign in/],
+])('a sign-in refused with "%s" is explained in plain words', async (error, said) => {
+  const seen = toasts();
+  const { root } = open({ sheet: 'settings' }, fakeSvc({ signIn: vi.fn(async () => ({ error })) }));
+  root.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'c@x';
+  root.querySelector<HTMLInputElement>('input[type="password"]')!.value = 'secret-pass';
+  btn(root, 'Sign in').click();
+  await flush();
+  expect(seen.join(' ')).toMatch(said);
 });

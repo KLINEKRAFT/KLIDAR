@@ -1,11 +1,11 @@
 import type { AppState, Store } from '../state/store';
-import { parseCoordinates, type LatLng } from '../geo/coords';
+import { looksLikeCoordinates, parseCoordinates, type LatLng } from '../geo/coords';
 import { findPlss, parsePlss, type Plss } from '../geo/plss';
 import type { Result } from '../data/knownSites';
 import { formatCoord } from '../geo/format';
 import { searchPlaces, type Bounds, type Place } from '../geo/places';
 import { addRecent, loadRecent } from './recent';
-import { el } from './dom';
+import { el, listItem } from './dom';
 import { icon } from './icons';
 import { frame } from './aug';
 
@@ -41,13 +41,20 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
     onGo(p.bounds ? { lat: p.lat, lng: p.lng, bounds: p.bounds } : { lat: p.lat, lng: p.lng });
   };
 
+  // mousedown fires before the input's blur hides the list, so pointer picks act there.
+  // A click with detail 0 comes from Enter or Space on the focused row, with no mousedown.
+  const pick = (b: HTMLElement, act: () => void) => {
+    b.addEventListener('mousedown', (e) => { e.preventDefault(); act(); });
+    b.addEventListener('click', (e) => { if ((e as MouseEvent).detail === 0) act(); });
+  };
+
   // Several place matches: list them in the same panel as recent spots.
   const showPlaces = (list: Place[]) => {
     recent.replaceChildren(el('div', { className: 'cap', text: 'Places' }), ...list.map((p) => {
-      const b = el('button', { attrs: { role: 'listitem' } }, el('span', { text: p.label }), el('span', { className: 'mono hint', text: p.kind }));
+      const b = el('button', {}, el('span', { text: p.label }), el('span', { className: 'mono hint', text: p.kind }));
       b.style.minHeight = '44px';
-      b.addEventListener('mousedown', (e) => { e.preventDefault(); go(p, p.label); });
-      return b;
+      pick(b, () => go(p, p.label));
+      return listItem(b);
     }));
     recent.hidden = false;
   };
@@ -56,11 +63,13 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
     const list = loadRecent(storage);
     if (input.value.trim() || !list.length) { recent.hidden = true; return; }
     recent.replaceChildren(el('div', { className: 'cap', text: 'Recent spots' }), ...list.map((r) => {
-      const b = el('button', { attrs: { role: 'listitem' } }, el('span', { text: r.label }), el('span', { className: 'mono hint', text: formatCoord(r.lat, r.lng, store.get().coordFormat, 4) }));
+      const at = formatCoord(r.lat, r.lng, store.get().coordFormat, 4);
+      // A spot typed as coordinates has them as its label already.
+      const typed = r.label === formatCoord(r.lat, r.lng, 'dec', 4);
+      const b = el('button', {}, el('span', { className: typed ? 'mono' : '', text: typed ? at : r.label }), typed ? '' : el('span', { className: 'mono hint', text: at }));
       b.style.minHeight = '44px';
-      // mousedown fires before the input's blur hides the list.
-      b.addEventListener('mousedown', (e) => { e.preventDefault(); go(r, r.label); });
-      return b;
+      pick(b, () => go(r, r.label));
+      return listItem(b);
     }));
     recent.hidden = false;
   };
@@ -70,6 +79,8 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
     const text = input.value.trim();
     const p = parseCoordinates(text);
     if (p) { go(p, formatCoord(p.lat, p.lng, 'dec', 4)); return; }
+    // A coordinate pair that is not a usable position: say so, and never send it to the place search.
+    if (looksLikeCoordinates(text)) { hint.textContent = (text.match(/\d+(?:\.\d+)?/g) ?? []).length === 2 ? 'Those coordinates are outside North America. Use latitude, longitude, such as 35.31, -94.57.' : 'Could not read those as coordinates. Use latitude, longitude, such as 35.31, -94.57.'; return; }
     const t = parsePlss(text);
     if (t) {
       hint.textContent = 'Looking up the section…';
@@ -90,6 +101,10 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
   });
   input.addEventListener('input', () => { hint.textContent = ''; showRecent(); });
   input.addEventListener('focus', showRecent);
-  input.addEventListener('blur', () => { recent.hidden = true; });
+  // The list closes when focus leaves the field and the list, not when Tab moves from one to the other.
+  const leaving = (e: FocusEvent) => { const to = e.relatedTarget as Node | null; if (!to || (to !== input && !recent.contains(to))) recent.hidden = true; };
+  input.addEventListener('blur', leaving);
+  recent.addEventListener('focusout', leaving);
+  recent.addEventListener('keydown', (e) => { if (e.key === 'Escape') { recent.hidden = true; input.focus(); } });
   root.append(frame(el('label', { className: 'panel search' }, icon('search'), input)), hint, recent);
 }

@@ -16,7 +16,7 @@ function computeNote(s: AppState): Note | null {
   if (c === 'loading') return { text: 'Computing from 1 m lidar…', quiet: true };
   if (c === 'ready') return s.computeClipped ? { text: 'Only the centre 2 km is computed. Zoom in, or long-press to pin.', quiet: true } : null;
   if (c === 'no-tiles') return { text: 'No 1 m lidar here, so this view cannot be computed. Showing the base hillshade.' };
-  if (c === 'offline') return { text: 'Offline: cannot read the lidar for this view.', retry: true };
+  if (c === 'offline') return { text: 'Elevation service not responding, so this view cannot be computed.', retry: true };
   return { text: 'Could not compute this view here. Showing the base hillshade.', retry: true };
 }
 

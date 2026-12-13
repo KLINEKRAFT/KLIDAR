@@ -37,9 +37,24 @@ test('toggling a context layer adds and removes it; a new topo year swaps its ti
   store.set({ context: { ...store.get().context, water: false, topo: true } });
   expect(map.layers).not.toContain('ctx-water');
   expect(decodeURIComponent(map.sources['ctx-topo'].tiles[0])).toContain('<= 1940');
-  store.set({ topoYear: 1900 });
-  expect(decodeURIComponent(map.sources['ctx-topo'].tiles[0])).toContain('<= 1900');
-  expect(map.layers.filter((l) => l === 'ctx-topo')).toHaveLength(1);
+  vi.useFakeTimers();
+  try {
+    // KL-032: dragging the year slider swaps the tiles once it settles, not on every step.
+    const added = vi.spyOn(map, 'addSource');
+    for (const y of [1930, 1920, 1910, 1900]) store.set({ topoYear: y });
+    expect(added).not.toHaveBeenCalled();
+    expect(decodeURIComponent(map.sources['ctx-topo'].tiles[0])).toContain('<= 1940');
+    vi.advanceTimersByTime(250);
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(decodeURIComponent(map.sources['ctx-topo'].tiles[0])).toContain('<= 1900');
+    expect(map.layers.filter((l) => l === 'ctx-topo')).toHaveLength(1);
+    // Turning the layer off while a swap is waiting still takes effect at once.
+    store.set({ topoYear: 1890 });
+    store.set({ context: { ...store.get().context, topo: false } });
+    expect(map.layers).not.toContain('ctx-topo');
+    vi.advanceTimersByTime(250);
+    expect(map.layers).not.toContain('ctx-topo');
+  } finally { vi.useRealTimers(); }
 });
 
 test('turning on aerial looks up the photo year at the map centre', async () => {

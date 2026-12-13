@@ -1,11 +1,13 @@
 import type { AppState, Store } from '../state/store';
-import { el, tapTarget } from '../ui/dom';
+import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 import { showToast as toast } from '../ui/toast';
 import { toKnownLatLng } from '../data/knownSites';
 import { createHuntsService, type Hunt, type HuntCandidate, type HuntsService } from './service';
 import { toQueueCandidates } from './queue';
+import { matchFinds } from '../notebook/match';
+import { findNumber } from '../notebook/types';
 
 const STATUS: Record<Hunt['status'], string> = { queued: 'Queued', running: 'Scanning', paused: 'Paused', done: 'Finished' };
 const LAW = 'Every result is a possible mound for desk review, not confirmed sites. Never dig or visit; possible burials are protected by Oklahoma law (21 O.S. 1168) and ARPA. Report to the Oklahoma Archeological Survey, (405) 325-7211.';
@@ -26,6 +28,9 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
   let scanning = false;
   let scannedNow = 0;
   let armed = false;
+  let disarm: ReturnType<typeof setTimeout> | undefined;
+  /** Counts scan loops, so one that was stopped cannot carry on beside a newer one. */
+  let run = 0;
   let error = '';
   let lastKey = '';
 
@@ -48,9 +53,11 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     lastKey = key;
     if (s.page.name !== 'hunts') { host.replaceChildren(); scanning = false; return; }
     armed = false;
-    if (!wasOpen && s.account) void refresh();
+    // Also when the page was opened before the account was known (a cold start at #/hunts).
+    if (s.account && (!wasOpen || hunts === null)) void refresh();
     if (s.account && s.huntId && queue?.huntId !== s.huntId) { queue = null; void loadQueue(s.huntId); }
     paint(true);
+    if (!wasOpen) host.querySelector<HTMLElement>('h1')?.focus();
   };
 
   const paint = (force = false) => {
@@ -61,12 +68,16 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
 
   const scanLoop = async (huntId: string) => {
     if (scanning) return;
+    const mine = ++run;
     scanning = true; scannedNow = 0; paint(true);
-    while (scanning && isOpen()) {
+    while (scanning && run === mine && isOpen()) {
       const r = await svc.work();
+      // Stopped, or stopped and started again, while that request was out.
+      if (run !== mine) return;
       if ('error' in r) { toast(r.error === 'signed-out' ? 'Sign in again to keep scanning' : "Can't reach the scan server right now"); break; }
       scannedNow += r.data.scanned;
       await refresh();
+      if (run !== mine) return;
       if (store.get().huntId === huntId) void loadQueue(huntId);
       if (r.data.idle) break;
     }
@@ -75,7 +86,12 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
   };
 
   const openCandidate = (h: Hunt, rows: HuntCandidate[], i: number) => {
-    const cands = toQueueCandidates(rows, toKnownLatLng(store.get().knownSites));
+    // A result on a spot that is already a saved find opens as that find, so Save cannot add it twice.
+    const { matches } = matchFinds(toQueueCandidates(rows, toKnownLatLng(store.get().knownSites)), store.get().finds);
+    const cands = toQueueCandidates(rows, toKnownLatLng(store.get().knownSites)).map((x) => {
+      const f = matches.get(x.id);
+      return f ? { ...x, findId: f.id, findNumber: findNumber(f) } : x;
+    });
     const c = cands[i];
     void svc.markSeen(rows[i].id);
     rows[i].seen = true;
@@ -90,13 +106,13 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     const add = tapTarget(el('button', { className: 'accent cap', text: 'New hunt' }));
     add.addEventListener('click', () => store.set({ page: { name: 'map' }, huntDraw: { points: [] }, sheet: 'none' }));
     const rows = (hunts ?? []).map((h) => {
-      const r = frame(el('button', { className: 'panel hunt-row', attrs: { role: 'listitem' } },
+      const r = frame(el('button', { className: 'panel hunt-row' },
         el('span', { className: 'hunt-mid' },
           el('span', { className: 'hunt-name', text: h.name }),
           el('span', { className: 'mono hint', text: `${STATUS[h.status]} · ${tilesLine(h)} · ${Math.round(h.area_km2)} km2` }),
           progress(h))));
       r.addEventListener('click', () => store.set({ huntId: h.id }));
-      return r;
+      return listItem(r);
     });
     return [
       el('p', { className: 'lede', text: 'Scan a whole area, tile by tile, with the same scan as the map. Results wait here as a ranked queue of possible mounds.' }),
@@ -110,7 +126,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     const all = tapTarget(el('button', { className: 'outline cap', text: 'All hunts' }));
     all.addEventListener('click', () => store.set({ huntId: null }));
     const scan = tapTarget(el('button', { className: scanning ? 'outline cap' : 'accent cap', text: scanning ? 'Stop' : 'Scan now' }));
-    scan.addEventListener('click', () => { if (scanning) { scanning = false; paint(true); } else void scanLoop(h.id); });
+    scan.addEventListener('click', () => { if (scanning) { scanning = false; run++; paint(true); } else void scanLoop(h.id); });
     if (h.status === 'done' || h.status === 'paused') (scan as HTMLButtonElement).disabled = !scanning;
     const pause = tapTarget(el('button', { className: 'outline cap', text: h.status === 'paused' ? 'Resume' : 'Pause' }));
     (pause as HTMLButtonElement).disabled = h.status === 'done';
@@ -120,7 +136,15 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     });
     const del = tapTarget(el('button', { className: 'outline cap', text: armed ? 'Tap again to delete' : 'Delete' }));
     del.addEventListener('click', async () => {
-      if (!armed) { armed = true; del.textContent = 'Tap again to delete'; return; }
+      if (!armed) {
+        armed = true; del.textContent = 'Tap again to delete';
+        // The second tap has to follow soon; an armed button left on screen is a delete waiting for a stray tap.
+        clearTimeout(disarm);
+        disarm = setTimeout(() => { armed = false; paint(true); }, 4000);
+        return;
+      }
+      clearTimeout(disarm);
+      armed = false;
       const r = await svc.remove(h.id);
       if ('error' in r) { toast('Could not delete the hunt'); return; }
       hunts = (hunts ?? []).filter((x) => x.id !== h.id);
@@ -133,7 +157,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
       ...(!rows ? [el('p', { className: 'mono hint', text: 'Loading the queue...' })]
         : !rows.length ? [el('p', { className: 'empty', text: h.tiles_done ? 'Nothing scored high enough yet.' : 'No tiles scanned yet.' })]
         : cands.map((c, i) => {
-          const r = frame(el('button', { className: 'panel queue-row', attrs: { role: 'listitem' } },
+          const r = frame(el('button', { className: 'panel queue-row' },
             el('span', { className: 'mono find-num', text: c.id }),
             el('span', { className: 'find-mid' },
               el('span', { className: 'cap', text: c.recorded ? 'Recorded site nearby' : c.alt === 'Unknown' ? 'Possible mound' : `Possible mound · or ${c.alt.toLowerCase()}` }),
@@ -141,7 +165,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
             rows[i].seen ? '' : el('i', { className: 'unseen', attrs: { 'aria-label': 'Not reviewed' } }),
             el('span', { className: 'mono cand-score', text: String(c.score) })));
           r.addEventListener('click', () => openCandidate(h, rows, i));
-          return r;
+          return listItem(r);
         })));
     const extra = [h.tiles_no_lidar ? `${h.tiles_no_lidar} without 1 m lidar` : '', h.tiles_failed ? `${h.tiles_failed} could not be read` : ''].filter(Boolean).join(' · ');
     return [
@@ -163,9 +187,9 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     const h = s.huntId ? hunts?.find((x) => x.id === s.huntId) : undefined;
     const body = !s.account ? [el('p', { className: 'lede', text: 'Sign in from Settings to run hunts.' })]
       : h ? detailView(s, h) : listView(s);
-    return el('div', { className: 'page', attrs: { role: 'region', 'aria-label': 'Hunts' } },
+    return el('div', { className: 'page' },
       el('header', { className: 'page-head' }, back, el('span', { className: 'cap page-kicker', text: 'Private to you' })),
-      el('main', { className: 'page-body' }, el('h1', { text: h ? h.name : 'Hunts', attrs: { tabindex: '-1' } }), ...body));
+      el('main', { className: 'page-body', attrs: { 'aria-label': 'Hunts' } }, el('h1', { text: h ? h.name : 'Hunts', attrs: { tabindex: '-1' } }), ...body));
   };
 
   store.subscribe(render);

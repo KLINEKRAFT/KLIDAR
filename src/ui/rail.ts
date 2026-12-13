@@ -4,6 +4,7 @@ import { icon } from './icons';
 import { frame } from './aug';
 import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
 import { FIELD_NOTICE_KEY, startGps, stopGps } from '../field/gps';
+import { safeLocal } from '../state/storage';
 import { showToast } from './toast';
 
 function viewLabel(s: AppState): string {
@@ -42,7 +43,7 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   // My location: the field notice first, then a plain on/off toggle.
   const locate = btn('My location', 'locate', () => {
     if (store.get().gps.on) { stopGps(store); return; }
-    if (!localStorage.getItem(FIELD_NOTICE_KEY)) { store.set({ sheet: 'field' }); return; }
+    if (!safeLocal().getItem(FIELD_NOTICE_KEY)) { store.set({ sheet: 'field' }); return; }
     void startGps(store);
   });
   locate.setAttribute('aria-pressed', 'false');
@@ -69,6 +70,9 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
       lastStatus = s.gps.status;
     }
     active.textContent = viewLabel(s);
+    // The spoken name starts with the words on the chip (WCAG 2.5.3 Label in Name).
+    activeBtn.setAttribute('aria-label', `${viewLabel(s)}, terrain view`);
+    topo.b.setAttribute('aria-label', `Topo ${s.topoYear}, historic topo`);
     water.chip.textContent = 'Water';
     topo.chip.textContent = `Topo ${s.topoYear}`;
     for (const [k, t] of [['water', water], ['topo', topo]] as const) {

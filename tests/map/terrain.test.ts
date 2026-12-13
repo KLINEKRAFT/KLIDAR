@@ -1,9 +1,8 @@
 import { exportImageTileUrl, createTileHealth, canadaTileUrl } from '../../src/map/terrain';
 import { createStore, initialState } from '../../src/state/store';
-import handler from '../../api/proxy';
 
 test('hillshade tile url', () => {
-  const u = decodeURIComponent(exportImageTileUrl('hillshade', { viaProxy: false }));
+  const u = decodeURIComponent(exportImageTileUrl('hillshade'));
   expect(u).toContain('3DEPElevation/ImageServer/exportImage');
   expect(u).toContain('bbox={bbox-epsg-3857}');
   expect(u).toContain('bboxSR=3857');
@@ -15,23 +14,13 @@ test('hillshade tile url', () => {
 });
 
 test('relief preview uses multidirectional hillshade, slope uses slope degrees', () => {
-  expect(decodeURIComponent(exportImageTileUrl('relief', { viaProxy: false }))).toContain('Hillshade Multidirectional');
-  expect(decodeURIComponent(exportImageTileUrl('slope', { viaProxy: false }))).toContain('"rasterFunction":"Slope Degrees"');
+  expect(decodeURIComponent(exportImageTileUrl('relief'))).toContain('Hillshade Multidirectional');
+  expect(decodeURIComponent(exportImageTileUrl('slope'))).toContain('"rasterFunction":"Slope Degrees"');
 });
 
-test('proxied url keeps the bbox placeholder unencoded', () => {
-  const u = exportImageTileUrl('slope', { viaProxy: true });
-  expect(u.startsWith('/api/proxy?u=')).toBe(true);
-  expect(u).toContain('&bbox={bbox-epsg-3857}');
-  expect(u.split('&bbox=')[0]).not.toContain('bbox%3D');
-});
-
-test('proxy appends bbox to the upstream query', async () => {
-  const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('png', { status: 200 }));
-  const tpl = exportImageTileUrl('slope', { viaProxy: true }).replace('{bbox-epsg-3857}', '1,2,3,4');
-  await handler(new Request('https://k.test' + tpl));
-  expect(new URL(f.mock.calls[0][0] as string).searchParams.get('bbox')).toBe('1,2,3,4');
-  f.mockRestore();
+test('tile urls go straight to the public service, never through a proxy', () => {
+  expect(exportImageTileUrl('slope')).not.toContain('/api/');
+  expect(exportImageTileUrl('slope').startsWith('https://elevation.nationalmap.gov/')).toBe(true);
 });
 
 test('three tile errors in a row mark terrain unavailable; a load clears it', () => {
@@ -76,7 +65,7 @@ test('retina screens get 512 px terrain tiles drawn into the same 256 px slots',
   expect(tilePx(1)).toBe(256);
   expect(tilePx(2)).toBe(512);
   expect(tilePx(3)).toBe(512);
-  expect(exportImageTileUrl('hillshade', { viaProxy: false, px: 512 })).toContain('size=512,512');
-  expect(exportImageTileUrl('hillshade', { viaProxy: false, px: 256 })).toContain('size=256,256');
+  expect(exportImageTileUrl('hillshade', { px: 512 })).toContain('size=512,512');
+  expect(exportImageTileUrl('hillshade', { px: 256 })).toContain('size=256,256');
   expect(canadaTileUrl('hillshade', 512)).toContain('WIDTH=512&HEIGHT=512');
 });

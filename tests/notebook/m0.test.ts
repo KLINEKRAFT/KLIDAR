@@ -131,6 +131,21 @@ describe('snapshot from the find sheet', () => {
     expect(m.jumpTo).not.toHaveBeenCalled();
     expect(saved).not.toContain('b');
   });
+  it('a second Snapshot tap while one is still being taken does not capture twice', async () => {
+    const store = createStore({ ...initialState(), account: { email: 'c@x' }, finds: [mkFind({ id: 'c' })] });
+    let finish!: (ok: boolean) => void;
+    const capture = vi.fn(() => new Promise<boolean>((r) => { finish = r; }));
+    const first = snapshotFind(map(true) as never, store, fakeFinds(), 'c', capture);
+    expect(await snapshotFind(map(true) as never, store, fakeFinds(), 'c', capture)).toBe(false);
+    expect(capture).toHaveBeenCalledTimes(1);
+    finish(true);
+    expect(await first).toBe(true);
+    // Once it has finished, another snapshot can be taken.
+    const again = snapshotFind(map(true) as never, store, fakeFinds(), 'c', capture);
+    expect(capture).toHaveBeenCalledTimes(2);
+    finish(true);
+    await again;
+  });
   it('captureFind no longer asks for a repaint', async () => {
     const triggerRepaint = vi.fn();
     const m = {

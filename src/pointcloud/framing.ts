@@ -27,3 +27,9 @@ export function viewOffset(w: number, h: number, inset: number): { fullW: number
   if (i <= 0) return null;
   return { fullW: w, fullH: h + i, x: 0, y: i, w, h };
 }
+
+/** Empty a three.js group, freeing each child's geometry first (clear() alone leaves the GPU buffers allocated). */
+export function emptyGroup(group: { children: object[]; clear(): unknown }): void {
+  for (const c of group.children) (c as { geometry?: { dispose(): void } }).geometry?.dispose();
+  group.clear();
+}

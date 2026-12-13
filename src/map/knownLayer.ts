@@ -1,3 +1,4 @@
+import { tabOnlyInView, type Placed } from './markerReach';
 import type maplibregl from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import type { AppState, Store } from '../state/store';
@@ -32,6 +33,8 @@ export function siteMarker(s: KnownSite): HTMLElement {
 /** Known-site markers and circles, plus the long-press menu (pin a detail area, add a site). */
 export function mountKnownLayer(map: maplibregl.Map, store: Store<AppState>, Marker: typeof maplibregl.Marker): void {
   let markers: maplibregl.Marker[] = [];
+  let placed: Placed[] = [];
+  const reach = tabOnlyInView(map, () => placed);
   let lastSites: KnownSite[] | null = null, lastShow: boolean | null = null;
   const ensure = () => {
     if (map.getSource('known-circles')) return;
@@ -43,11 +46,14 @@ export function mountKnownLayer(map: maplibregl.Map, store: Store<AppState>, Mar
     lastSites = s.knownSites; lastShow = s.showKnown;
     markers.forEach((m) => m.remove());
     const shown = s.showKnown ? s.knownSites : [];
+    placed = [];
     markers = shown.map((site) => {
       const node = siteMarker(site);
+      placed.push({ node, at: [site.lng, site.lat] });
       node.addEventListener('click', () => store.set({ siteDraft: { ...site }, sheet: 'site' }));
       return new Marker({ element: node }).setLngLat([site.lng, site.lat]).addTo(map);
     });
+    reach();
     const apply = () => { ensure(); (map.getSource('known-circles') as maplibregl.GeoJSONSource).setData(knownFeatures(shown)); };
     whenStyleReady(map, apply);
   };

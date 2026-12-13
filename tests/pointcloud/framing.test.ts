@@ -1,4 +1,4 @@
-import { fitDistance, viewOffset } from '../../src/pointcloud/framing';
+import { fitDistance, viewOffset, emptyGroup } from '../../src/pointcloud/framing';
 
 const visibleHalfAngles = (fovDeg: number, w: number, h: number, inset: number) => {
   const t = Math.tan((fovDeg * Math.PI) / 360);
@@ -34,4 +34,14 @@ describe('3D framing', () => {
   it('ignores an inset that would leave nothing to see', () => {
     expect(viewOffset(390, 844, 900)).toEqual(viewOffset(390, 844, 844 * 0.6));
   });
+});
+
+// KL-030: the frame lines are rebuilt while the layers spread apart; each rebuild must free
+// the GPU buffers of the lines it replaces.
+test('emptying a group frees the geometry of every line in it', () => {
+  const freed: number[] = [];
+  const group = { children: [1, 2, 3].map((n) => ({ geometry: { dispose: () => freed.push(n) } })) as { geometry?: { dispose(): void } }[], clear() { this.children = []; } };
+  emptyGroup(group);
+  expect(freed).toEqual([1, 2, 3]);
+  expect(group.children).toEqual([]);
 });

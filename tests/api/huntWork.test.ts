@@ -94,3 +94,46 @@ test('the daily job is scheduled once a day (the Hobby plan limit) and the funct
   const { config } = await import('../../api/hunt-work');
   expect(config.maxDuration).toBe(300);
 });
+
+// KL-053: Vercel hands a web Request only to named method exports. With a default export alone the
+// function received a Node request and crashed on req.headers.get (seen in the production log).
+test('the function exports web handlers for the cron GET and the phone POST', async () => {
+  const mod = await import('../../api/hunt-work');
+  expect(typeof (mod as Record<string, unknown>).GET).toBe('function');
+  expect(typeof (mod as Record<string, unknown>).POST).toBe('function');
+  const res = await (mod as unknown as { POST: (r: Request) => Promise<Response> }).POST(new Request('https://x.test/api/hunt-work', { method: 'POST' }));
+  expect(res.status).toBe(401);
+});
+
+// KL-066
+test('a hunt deleted while its tile was being scanned is skipped, and the run carries on', async () => {
+  const tiles = [TILE('gone'), TILE('t2')];
+  const calls: string[] = [];
+  const make = (): Rpc => async (name, args) => {
+    calls.push(`${name}:${String(args.p_tile ?? '')}`);
+    if (name === 'hunt_claim') return { data: tiles.splice(0, 1), error: null };
+    if (args.p_tile === 'gone') return { data: null, error: { message: 'no such tile', code: 'P0002' } };
+    return { data: null, error: null };
+  };
+  const res = await makeHandler(env, { client: make, scan: async () => ok, lanes: 1 })(post('Bearer u'));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ scanned: 1, idle: true });
+  expect(calls).toContain('hunt_submit:t2');
+});
+
+test('when one lane fails, the other finishes and submits its tile before the answer goes out', async () => {
+  const tiles = [TILE('t1')];
+  const calls: string[] = [];
+  let claims = 0;
+  const make = (): Rpc => async (name, args) => {
+    calls.push(`${name}:${String(args.p_tile ?? '')}`);
+    if (name === 'hunt_claim') return ++claims === 2 ? { data: null, error: { message: 'boom' } } : { data: tiles.splice(0, 1), error: null };
+    return { data: null, error: null };
+  };
+  const scan = () => new Promise<TileResult>((r) => setTimeout(() => r(ok), 20));
+  const res = await makeHandler(env, { client: make, scan, lanes: 2 })(post('Bearer u'));
+  expect(res.status).toBe(502);
+  expect(calls).toContain('hunt_submit:t1');
+  // The failure stops new tiles from starting.
+  expect(calls.filter((c) => c.startsWith('hunt_claim'))).toHaveLength(2);
+});

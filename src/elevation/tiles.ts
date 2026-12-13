@@ -41,14 +41,27 @@ export async function findCanadaTiles(bbox: [number, number, number, number], fe
 
 async function findUsTiles(bbox: [number, number, number, number], fetchFn: typeof fetch): Promise<TileRef[]> {
   const q = new URLSearchParams({ datasets: DATASET, bbox: bbox.join(','), prodFormats: 'GeoTIFF', max: '50' });
-  let res: Response;
-  try {
-    res = await fetchFn(`${API}?${q}`);
-  } catch {
-    throw new ElevationError('offline', 'Elevation service not responding');
+  // The index sometimes runs past its own 30 s gateway limit, and the request then dies or
+  // answers 502 to 504. The same question usually gets an answer the second time, so ask twice.
+  // A request this app gave up on itself (its time limit) is not asked again.
+  let res: Response | null = null;
+  for (let tries = 0; tries < 2 && !res; tries++) {
+    try {
+      const r = await fetchFn(`${API}?${q}`);
+      if (r.status < 502 || r.status > 504 || tries === 1) res = r;
+    } catch (e) {
+      const gaveUp = /^(Abort|Timeout)Error$/.test((e as { name?: string })?.name ?? '');
+      if (gaveUp || tries === 1) throw new ElevationError('offline', 'Elevation service not responding');
+    }
   }
-  if (!res.ok) throw new ElevationError('offline', `Elevation service answered ${res.status}`);
-  const body = (await res.json()) as { items?: { downloadURL?: string; publicationDate?: string }[] };
+  if (!res) throw new ElevationError('offline', 'Elevation service not responding');
+  if (!res.ok) throw new ElevationError('unavailable', `Elevation service answered ${res.status}`);
+  let body: { items?: { downloadURL?: string; publicationDate?: string }[] };
+  try {
+    body = (await res.json()) as typeof body;
+  } catch {
+    throw new ElevationError('unavailable', 'Elevation service sent an answer that could not be read');
+  }
   const tiles = (body.items ?? [])
     .filter((i) => i.downloadURL?.toLowerCase().endsWith('.tif'))
     .map((i) => ({

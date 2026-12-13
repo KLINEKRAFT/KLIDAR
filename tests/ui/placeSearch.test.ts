@@ -56,3 +56,53 @@ test('coordinates are never sent to the place search', () => {
   expect(search).not.toHaveBeenCalled();
   expect(go).toEqual([{ lat: 35.31, lng: -94.57 }]);
 });
+
+test.each(['999,999', '120, 500', '35.31, 94.57', '0 0'])('coordinates that are not in North America (%s) say so and are not sent to the place search', async (text) => {
+  const { enter, search, go, root } = setup([P({})]);
+  enter(text);
+  await Promise.resolve();
+  expect(root.textContent).toMatch(/outside North America/);
+  expect(search).not.toHaveBeenCalled();
+  expect(go).toEqual([]);
+});
+
+test('numbers that are not a coordinate pair still go to the place search', async () => {
+  const { enter, search } = setup([P({})]);
+  enter('74104');
+  await vi.waitFor(() => expect(search).toHaveBeenCalledWith('74104'));
+  enter('74104-1234');
+  await vi.waitFor(() => expect(search).toHaveBeenCalledWith('74104-1234'));
+});
+
+// KL-058: Tab from the search field reaches the list of matches; the list closes when focus leaves both.
+test('the list of matches stays open while focus moves into it, and closes when focus leaves', async () => {
+  const { root, enter, input, go } = setup([P({ label: 'Springfield, MO' }), P({ label: 'Springfield, IL' })]);
+  document.body.append(root);
+  input.focus();
+  enter('Springfield');
+  const list = root.querySelector<HTMLElement>('.recent')!;
+  await vi.waitFor(() => expect(list.hidden).toBe(false));
+  const rows = [...list.querySelectorAll<HTMLElement>('button')];
+  input.dispatchEvent(new FocusEvent('blur', { relatedTarget: rows[0] }));
+  expect(list.hidden).toBe(false);
+  rows[0].focus();
+  rows[0].dispatchEvent(new FocusEvent('focusout', { relatedTarget: rows[1], bubbles: true }));
+  expect(list.hidden).toBe(false);
+  rows[1].dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }));
+  expect(go).toHaveLength(1);
+  enter('Springfield');
+  await vi.waitFor(() => expect(list.hidden).toBe(false));
+  list.querySelector('button')!.dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body, bubbles: true }));
+  expect(list.hidden).toBe(true);
+  root.remove();
+});
+
+// KL-071
+test('a recent spot that was typed as coordinates shows them once, not twice', async () => {
+  const { root, enter, input } = setup([]);
+  enter('35.3120, -94.5690');
+  input.value = '';
+  input.dispatchEvent(new Event('focus'));
+  const row = root.querySelector<HTMLButtonElement>('.recent button')!;
+  expect(row.textContent!.match(/35\.3120/g)).toHaveLength(1);
+});

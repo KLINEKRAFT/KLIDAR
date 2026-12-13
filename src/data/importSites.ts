@@ -64,6 +64,8 @@ function rows(text: string, delim: string): string[][] {
 }
 
 const clean = (v?: string) => { const t = v?.trim(); return t ? t : null; };
+/** A web address worth linking: http or https only, so a sheet can never carry a script link. */
+export const webUrl = (v?: string | null): string | null => { const t = v?.trim(); return t && /^https?:\/\//i.test(t) ? t : null; };
 
 function fromRecord(r: Record<string, string>, line: string, errors: string[]): NewSite | null {
   const name = clean(r.name);
@@ -78,8 +80,8 @@ function fromRecord(r: Record<string, string>, line: string, errors: string[]): 
     ext_id: clean(r.ext_id), name, kind: asKind(r.kind), lat, lng, precision_m,
     size_m: r.size_m && Number.isFinite(Number(r.size_m)) ? Number(r.size_m) : null,
     town: clean(r.town), state: clean(r.state), culture: clean(r.culture), period: clean(r.period),
-    first_recorded: clean(r.first_recorded), source: clean(r.source), source_url: clean(r.source_url),
-    source_url2: clean(r.source_url2), notes: clean(r.notes),
+    first_recorded: clean(r.first_recorded), source: clean(r.source), source_url: webUrl(r.source_url),
+    source_url2: webUrl(r.source_url2), notes: clean(r.notes),
     is_test: asBool(r.is_test, precision_m <= EXACT_M),
   };
 }

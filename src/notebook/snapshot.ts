@@ -110,13 +110,21 @@ export async function captureFind(map: maplibregl.Map, f: Find, store: Store<App
 
 type Capture = (map: maplibregl.Map, f: Find, store: Store<AppState>, svc: FindsService) => Promise<boolean>;
 
+/** Finds with a snapshot being taken, so repeat taps do not upload the same picture twice. */
+const taking = new Set<string>();
+
 /** Snapshot button on a find: bring the find on screen if needed, capture, then tell the find sheet. */
 export async function snapshotFind(map: maplibregl.Map, store: Store<AppState>, svc: FindsService, id: string, capture: Capture = captureFind): Promise<boolean> {
   const f = store.get().finds.find((x) => x.id === id);
-  if (!f) return false;
-  const inView = map.getBounds().contains([f.lng, f.lat]) && map.getZoom() >= 15;
-  if (!inView) map.jumpTo({ center: [f.lng, f.lat], zoom: Math.max(16, map.getZoom()) });
-  const ok = await capture(map, f, store, svc);
-  if (ok) window.dispatchEvent(new CustomEvent('klidar:snapshot-saved', { detail: id }));
-  return ok;
+  if (!f || taking.has(id)) return false;
+  taking.add(id);
+  try {
+    const inView = map.getBounds().contains([f.lng, f.lat]) && map.getZoom() >= 15;
+    if (!inView) map.jumpTo({ center: [f.lng, f.lat], zoom: Math.max(16, map.getZoom()) });
+    const ok = await capture(map, f, store, svc);
+    if (ok) window.dispatchEvent(new CustomEvent('klidar:snapshot-saved', { detail: id }));
+    return ok;
+  } finally {
+    taking.delete(id);
+  }
 }

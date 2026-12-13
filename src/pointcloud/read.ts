@@ -23,20 +23,20 @@ async function getJson<T>(fetcher: typeof fetch, url: string): Promise<T> {
   let res: Response;
   try { res = await fetcher(url); } catch { throw new FetchError('offline'); }
   if (!res.ok) throw new Error(`${res.status} ${url}`);
-  return res.json() as Promise<T>;
+  try { return (await res.json()) as T; } catch { throw new FetchError('offline'); }
 }
 
 async function getBytes(fetcher: typeof fetch, url: string): Promise<Uint8Array> {
   let res: Response;
   try { res = await fetcher(url); } catch { throw new FetchError('offline'); }
   if (!res.ok) throw new Error(`${res.status} ${url}`);
-  return new Uint8Array(await res.arrayBuffer());
+  try { return new Uint8Array(await res.arrayBuffer()); } catch { throw new FetchError('offline'); }
 }
 
 /** Read every point of one EPT dataset inside a box around the spot. */
 export async function readPointsInBox(
   base: string, lat: number, lng: number, lp: LazModule,
-  opts: { fetcher?: typeof fetch; sizeM?: number; cap?: number; onProgress?: (done: number, total: number) => void } = {},
+  opts: { fetcher?: typeof fetch; sizeM?: number; cap?: number; retryMs?: number; onProgress?: (done: number, total: number) => void } = {},
 ): Promise<PointSet> {
   const fetcher = opts.fetcher ?? fetch;
   const box = groundBox(lng, lat, opts.sizeM ?? BOX_M);
@@ -70,14 +70,27 @@ export async function readPointsInBox(
     }
   };
 
+  // A file that cannot be fetched is tried once more, then left out: one bad file should not cost the view.
   const queue = [...nodes];
+  let failed = 0;
+  let lastError: unknown = null;
   const worker = async () => {
     for (let n = queue.shift(); n; n = queue.shift()) {
-      decode(await getBytes(fetcher, `${base}/ept-data/${n.key}.laz`));
+      const url = `${base}/ept-data/${n.key}.laz`;
+      try {
+        decode(await getBytes(fetcher, url).catch(async () => {
+          await new Promise((r) => setTimeout(r, opts.retryMs ?? 400));
+          return getBytes(fetcher, url);
+        }));
+      } catch (e) {
+        failed++;
+        lastError = e;
+      }
       opts.onProgress?.(++done, nodes.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL, nodes.length) }, worker));
+  if (nodes.length && failed === nodes.length) throw lastError;
   return toPointSet(xs, ys, zs, is, cs);
 }
 

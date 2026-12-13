@@ -86,7 +86,8 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       const input = el('input', { attrs: { type: 'color', value: palette[k], 'aria-label': `${text} colour` } });
       input.addEventListener('input', () => {
         palette = { ...palette, [k]: input.value };
-        localStorage.setItem(PALETTE_KEY, JSON.stringify(palette));
+        // Storage can be full or blocked; the colour still applies for this visit.
+        try { localStorage.setItem(PALETTE_KEY, JSON.stringify(palette)); } catch { /* not kept */ }
         recolor();
       });
       return el('label', { className: 'pc-pick' }, input, el('span', { className: 'cap', text }));
@@ -140,9 +141,9 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       syncInset();
     });
 
-    root.append(el('div', { className: 'page pc-page', attrs: { role: 'region', 'aria-label': '3D view' } },
+    root.append(el('div', { className: 'page pc-page', attrs: { role: 'main', 'aria-label': '3D view' } },
       canvasHost,
-      el('header', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, el('span', { className: 'cap page-kicker', text: '3D · USGS 3DEP' }), el('span', { className: 'pc-label', text: label }))),
+      el('div', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, el('span', { className: 'cap page-kicker', text: '3D · USGS 3DEP' }), el('span', { className: 'pc-label', text: label }))),
       status,
       bottom));
 

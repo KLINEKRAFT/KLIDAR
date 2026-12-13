@@ -128,6 +128,23 @@ describe('pinned detail area', () => {
   });
 });
 
+// KL-031: one canvas is kept and redrawn, not a new one (up to 2200 x 2200) for every render.
+test('repeat renders reuse one canvas', async () => {
+  const made = vi.spyOn(document, 'createElement');
+  const store = createStore<AppState>({ ...initialState(), view: 'sky' });
+  const map = fakeMap();
+  const render = vi.fn(async () => ({ data: RESULT }));
+  mountComputedLayer(map as never, store, render);
+  await vi.waitFor(() => expect(map.layers).toContain('computed'));
+  const first = (map.sources.computed as { canvas: HTMLCanvasElement }).canvas;
+  store.set({ view: 'open' });
+  await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(store.get().computeStatus).toBe('ready'));
+  expect((map.sources.computed as { canvas: HTMLCanvasElement }).canvas).toBe(first);
+  expect(made.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(1);
+  made.mockRestore();
+});
+
 test('a failed render takes the old computed view off the map, so it is not mistaken for the new one', async () => {
   const store = createStore<AppState>({ ...initialState(), view: 'sky' });
   const map = fakeMap();

@@ -17,7 +17,9 @@ const M_PER_DEG = 111320;
 
 const ERRORS: Record<string, string> = {
   'no-tiles': 'No 1 m lidar covers this line.',
-  offline: 'Offline: cannot read lidar for this line.',
+  // The lookup reports a request that never completed as 'offline', whether the phone or the service is at fault.
+  offline: 'Elevation service not responding, so this line cannot be read.',
+  unavailable: 'Elevation service not responding, so this line cannot be read.',
   cancelled: 'Stopped. Draw the line again.',
 };
 
@@ -61,7 +63,10 @@ export function mountProfileTool(
   let panel: { node: HTMLElement; update: (s: AppState) => void } | null = null;
   let lastData = '';
 
+  let lastProfile: AppState['profile'] | undefined;
   const draw = (s: AppState) => {
+    if (s.profile === lastProfile) return;
+    lastProfile = s.profile;
     const data = features(s);
     const key = JSON.stringify(data);
     if (key === lastData) return;
@@ -125,26 +130,39 @@ export function mountProfileTool(
     );
     let key = '';
     let seq = 0;
-    return (s) => {
-      const p = s.profile;
-      if (!p?.a || !p.b) return;
-      const k = `${p.a}|${p.b}`;
-      if (k === key) return;
-      key = k;
+    let slow = 0;
+    const read = (a: LngLat, b: LngLat, len: number) => {
       const mine = ++seq;
-      const len = Math.round(distanceM({ lng: p.a[0], lat: p.a[1] }, { lng: p.b[0], lat: p.b[1] }));
-      meta.textContent = `${len} m line · A to B`;
-      chart.replaceChildren(el('p', { className: 'hint', text: 'Reading 1 m lidar…' }));
+      const wait = el('p', { className: 'hint', text: 'Reading 1 m lidar…' });
+      chart.replaceChildren(wait);
       reading.textContent = '';
-      void request(p.a, p.b).then((r) => {
+      clearTimeout(slow);
+      slow = window.setTimeout(() => { if (mine === seq) wait.textContent = 'Still reading. The elevation service is slow to answer.'; }, 8000);
+      void request(a, b).then((r) => {
         if (mine !== seq) return;
-        if ('error' in r) { chart.replaceChildren(el('p', { className: 'hint', text: ERRORS[r.error] ?? 'Could not read lidar for this line.' })); return; }
+        clearTimeout(slow);
+        if ('error' in r) {
+          const retry = tapTarget(el('button', { className: 'outline cap status-retry', text: 'Retry' }));
+          retry.addEventListener('click', () => read(a, b, len));
+          chart.replaceChildren(el('p', { className: 'hint', attrs: { role: 'status' }, text: ERRORS[r.error] ?? 'Could not read lidar for this line.' }), ...(r.error === 'no-tiles' ? [] : [retry]));
+          return;
+        }
         const rd = readProfile(r.data);
         const zs = r.data.z;
         meta.textContent = `${len} m line · A to B · ${(Math.max(...zs) - Math.min(...zs)).toFixed(1)} m relief`;
         chart.replaceChildren(sectionSvg(r.data, 'Profile', false));
         reading.textContent = rd.text;
       });
+    };
+    return (s) => {
+      const p = s.profile;
+      if (!p?.a || !p.b) return;
+      const k = `${p.a}|${p.b}`;
+      if (k === key) return;
+      key = k;
+      const len = Math.round(distanceM({ lng: p.a[0], lat: p.a[1] }, { lng: p.b[0], lat: p.b[1] }));
+      meta.textContent = `${len} m line · A to B`;
+      read(p.a, p.b, len);
     };
   });
 }

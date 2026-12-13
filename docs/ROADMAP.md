@@ -88,7 +88,7 @@ Opening a candidate card, or tapping a reticle, opens a full sheet with:
   - Laws and reporting page.
   - About, with the version and `ENGINE_VERSION`.
 - **Search** (screen 2):
-  - Oklahoma section-township-range input, from the BLM PLSS service. Test CORS first; use the proxy if CORS fails, after adding the host to `api/proxy.ts`.
+  - Oklahoma section-township-range input, from the BLM PLSS service. Test CORS first. (The general `api/proxy.ts` was removed in the December 2026 audit; add a narrow function for one service if CORS ever fails.)
   - Recent spots, kept locally.
 - **No-coverage screen** (screen 4): when a scan finds no 1 m tiles, show the lidar coverage outline and a "nearest coverage" button.
 

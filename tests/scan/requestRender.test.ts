@@ -54,7 +54,8 @@ test('a scan runs in the worker that drew the computed view; a failed scan keeps
   expect(create).toHaveBeenCalledTimes(1);
   await Promise.resolve();
   expect(msgs.at(-1)).toMatchObject({ type: 'scan' });
-  w!.onmessage!({ data: { type: 'error', code: 'no-tiles', message: 'none' } });
+  const scanId = (msgs.at(-1) as unknown as { scanId: number }).scanId;
+  w!.onmessage!({ data: { type: 'error', scanId, code: 'no-tiles', message: 'none' } });
   await expect(job.done).rejects.toMatchObject({ code: 'no-tiles' });
   expect(w!.terminate).not.toHaveBeenCalled();
   expect(await requestRender([-95, 36, -94.99, 36.01], P, create)).toEqual({ error: 'no-tiles' });

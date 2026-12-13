@@ -2,6 +2,7 @@ import type { AppState, Candidate, Store } from '../state/store';
 import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { showToast } from './toast';
+import { prefersReducedMotion } from './scramble';
 import { frame, drawOnce } from './aug';
 import type { FindsService } from '../notebook/service';
 import { createFindsService } from '../notebook/service';
@@ -70,12 +71,15 @@ export function mountDock(root: HTMLElement, store: Store<AppState>, svc: FindsS
   root.append(scan, dock);
 
   let lastKey = '';
+  let lastList: AppState['candidates'] | null = null;
   const render = (s: AppState) => {
     const n = s.candidates.length;
     const index = Math.min(Math.max(s.dock.index, 0), Math.max(n - 1, 0));
     const key = `${n}|${s.dock.expanded}|${index}|${s.candidates.map(c => c.id + (c.findId ?? '')).join()}`;
-    if (key === lastKey) return;
+    // A new scan can return the same ids in the same number, so the list itself is compared too.
+    if (key === lastKey && s.candidates === lastList) return;
     lastKey = key;
+    lastList = s.candidates;
     root.classList.toggle('expanded', s.dock.expanded && n > 0);
     dock.replaceChildren();
     if (n === 0) return;
@@ -108,7 +112,7 @@ export function mountDock(root: HTMLElement, store: Store<AppState>, svc: FindsS
       b.addEventListener('click', () => {
         store.set({ dock: { expanded: true, index: i } });
         const target = track.children[i] as HTMLElement | undefined;
-        target?.scrollIntoView?.({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+        target?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', inline: 'start', block: 'nearest' });
       });
       return b;
     });

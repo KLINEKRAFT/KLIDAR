@@ -39,12 +39,19 @@ const authFailed = (e: { message: string; code?: string }) => /^PGRST30/.test(e.
 
 class RpcError extends Error { constructor(public status: number) { super('rpc'); } }
 
+/** Compare two secrets without stopping at the first different character. */
+function sameSecret(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
+  return diff === 0;
+}
+
 export function makeHandler(env: Env, deps: Deps) {
   return async (req: Request): Promise<Response> => {
     const m = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '');
     if (!m) return reply(401, 'sign in');
     if (!env.url || !env.key) return reply(503, 'not configured');
-    const cron = !!env.cronSecret && m[1] === env.cronSecret;
+    const cron = !!env.cronSecret && sameSecret(m[1], env.cronSecret);
     if (cron && !env.workerSecret) return reply(503, 'no worker secret');
     const rpc = deps.client(cron ? undefined : m[1]);
     const secret = cron ? { p_worker_secret: env.workerSecret } : {};
@@ -53,26 +60,32 @@ export function makeHandler(env: Env, deps: Deps) {
     const budget = cron ? CRON_BUDGET_MS : USER_BUDGET_MS;
     let scanned = 0, idle = false;
 
-    const call = async (name: string, args: Record<string, unknown>) => {
+    const call = async (name: string, args: Record<string, unknown>, goneIsFine = false) => {
       const r = await rpc(name, { ...args, ...secret });
+      // P0002: the tile no longer exists, because its hunt was deleted while it was being scanned.
+      if (r.error && goneIsFine && r.error.code === 'P0002') return 'gone' as const;
       if (r.error) throw new RpcError(authFailed(r.error) ? 401 : 502);
       return r.data;
     };
     const lane = async () => {
-      while (!idle && now() - start < budget) {
+      while (!idle && !stopped && now() - start < budget) {
         const got = (await call('hunt_claim', { p_limit: 1 })) as Claimed[] | null;
         const t = got?.[0];
         if (!t) { idle = true; return; }
         const out = await deps.scan({ bbox: t.bbox, core: t.core }, t.min_score);
-        await call('hunt_submit', 'error' in out
+        const sent = await call('hunt_submit', 'error' in out
           ? { p_tile: t.id, p_candidates: [], p_error: out.error, p_engine: ENGINE_VERSION }
-          : { p_tile: t.id, p_candidates: out.candidates, p_error: null, p_engine: ENGINE_VERSION });
-        scanned++;
+          : { p_tile: t.id, p_candidates: out.candidates, p_error: null, p_engine: ENGINE_VERSION }, true);
+        if (sent !== 'gone') scanned++;
       }
     };
-    try {
-      await Promise.all(Array.from({ length: deps.lanes ?? 2 }, lane));
-    } catch (e) {
+    // Every lane runs to its end: a lane that fails stops new tiles, and a tile already
+    // being scanned in another lane is still submitted before the answer goes out.
+    let stopped = false;
+    const ran = await Promise.allSettled(Array.from({ length: deps.lanes ?? 2 }, () => lane().catch((e: unknown) => { stopped = true; throw e; })));
+    const failed = ran.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) {
+      const e: unknown = failed.reason;
       if (e instanceof RpcError) return reply(e.status, e.status === 401 ? 'sign in' : 'database unavailable');
       return reply(500, 'worker failed');
     }
@@ -102,3 +115,6 @@ const handle = makeHandler(env, {
 });
 
 export default function handler(req: Request): Promise<Response> { return handle(req); }
+// Vercel passes a web Request only to named method exports; the cron calls with GET, the phone with POST.
+export const GET = handler;
+export const POST = handler;

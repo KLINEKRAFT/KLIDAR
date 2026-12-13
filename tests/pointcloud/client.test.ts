@@ -26,3 +26,11 @@ test('loadPoints relays progress and the worker result, then stops the worker', 
   expect(progress).toEqual([0.5]);
   expect(fake.terminate).toHaveBeenCalled();
 });
+
+test('a server answer that is not the expected data is "unavailable", not "offline"', async () => {
+  const { datasetsAt } = await import('../../src/pointcloud/client');
+  const html = (async () => new Response('<!doctype html><title>app</title>', { status: 200 })) as never;
+  expect(await datasetsAt(1, 1, html)).toEqual({ error: 'unavailable' });
+  expect(await datasetsAt(1, 1, (async () => new Response('nope', { status: 404 })) as never)).toEqual({ error: 'unavailable' });
+  expect(await datasetsAt(1, 1, (async () => new Response('{}', { status: 200 })) as never)).toEqual({ error: 'unavailable' });
+});

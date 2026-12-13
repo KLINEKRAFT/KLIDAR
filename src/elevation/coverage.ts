@@ -29,16 +29,17 @@ export function nearestBox(p: { lat: number; lng: number }, boxes: Box[]): Neare
 
 /** 1 m tile footprints around a point from the TNM Access API, widening the search until some appear. */
 export async function coverageNear(p: { lat: number; lng: number }, fetchFn: typeof fetch = fetch): Promise<Result<Coverage>> {
-  try {
-    for (const d of STEPS) {
-      const bbox = [p.lng - d, p.lat - d, p.lng + d, p.lat + d].map((v) => v.toFixed(4)).join(',');
-      const q = new URLSearchParams({ datasets: DATASET, bbox, prodFormats: 'GeoTIFF', max: '200' });
-      const res = await fetchFn(`${API}?${q}`);
-      if (!res.ok) return { error: 'offline' };
-      const body = (await res.json()) as { items?: { boundingBox?: { minX: number; maxX: number; minY: number; maxY: number } }[] };
-      const boxes = (body.items ?? []).flatMap((i) => (i.boundingBox ? [{ w: i.boundingBox.minX, s: i.boundingBox.minY, e: i.boundingBox.maxX, n: i.boundingBox.maxY }] : []));
-      if (boxes.length) return { data: { boxes, nearest: nearestBox(p, boxes) } };
-    }
-    return { data: { boxes: [], nearest: null } };
-  } catch { return { error: 'offline' }; }
+  for (const d of STEPS) {
+    const bbox = [p.lng - d, p.lat - d, p.lng + d, p.lat + d].map((v) => v.toFixed(4)).join(',');
+    const q = new URLSearchParams({ datasets: DATASET, bbox, prodFormats: 'GeoTIFF', max: '200' });
+    let res: Response;
+    try { res = await fetchFn(`${API}?${q}`); } catch { return { error: 'offline' }; }
+    // The service answered, but with an error or something unreadable: that is not the phone being offline.
+    if (!res.ok) return { error: 'unavailable' };
+    let body: { items?: { boundingBox?: { minX: number; maxX: number; minY: number; maxY: number } }[] };
+    try { body = (await res.json()) as typeof body; } catch { return { error: 'unavailable' }; }
+    const boxes = (body.items ?? []).flatMap((i) => (i.boundingBox ? [{ w: i.boundingBox.minX, s: i.boundingBox.minY, e: i.boundingBox.maxX, n: i.boundingBox.maxY }] : []));
+    if (boxes.length) return { data: { boxes, nearest: nearestBox(p, boxes) } };
+  }
+  return { data: { boxes: [], nearest: null } };
 }

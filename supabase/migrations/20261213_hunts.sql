@@ -149,8 +149,32 @@ returns public.hunts
 language plpgsql volatile security invoker set search_path = '' as $$
 declare h public.hunts;
 begin
-  if jsonb_typeof(p_tiles) <> 'array' or jsonb_array_length(p_tiles) = 0 then
+  if jsonb_typeof(p_tiles) is distinct from 'array' or jsonb_array_length(p_tiles) = 0 then
     raise exception 'a hunt needs at least one tile' using errcode = '22023';
+  end if;
+  -- The app caps a hunt at 3000 km2, about 930 tiles of 1.8 km; the limit is enforced here as
+  -- well, because the app's own check can be bypassed by calling this function directly.
+  if jsonb_array_length(p_tiles) > 2000 then
+    raise exception 'a hunt can have at most 2000 tiles' using errcode = '22023';
+  end if;
+  -- Every tile's scan window and core must be a real, small lng/lat box: [west, south, east, north].
+  if exists (
+    select 1 from jsonb_array_elements(p_tiles) t, lateral (values (t -> 'bbox'), (t -> 'core')) b (box)
+    where case
+      when jsonb_typeof(t -> 'idx') is distinct from 'number' then true
+      when jsonb_typeof(b.box) is distinct from 'array' then true
+      when jsonb_array_length(b.box) <> 4 then true
+      when exists (select 1 from jsonb_array_elements(b.box) v where jsonb_typeof(v) <> 'number') then true
+      else not (
+        (b.box ->> 0)::double precision between -180 and 180 and (b.box ->> 2)::double precision between -180 and 180
+        and (b.box ->> 1)::double precision between -90 and 90 and (b.box ->> 3)::double precision between -90 and 90
+        and (b.box ->> 2)::double precision > (b.box ->> 0)::double precision
+        and (b.box ->> 3)::double precision > (b.box ->> 1)::double precision
+        and (b.box ->> 2)::double precision - (b.box ->> 0)::double precision <= 0.1
+        and (b.box ->> 3)::double precision - (b.box ->> 1)::double precision <= 0.1)
+    end
+  ) then
+    raise exception 'a hunt tile is not a valid map box' using errcode = '22023';
   end if;
   insert into public.hunts (name, area, area_km2, min_score, tiles_total)
   values (p_name, p_area, p_area_km2, p_min_score, jsonb_array_length(p_tiles)) returning * into h;
@@ -162,7 +186,9 @@ revoke all on function public.hunt_create(text, jsonb, real, jsonb, integer) fro
 grant execute on function public.hunt_create(text, jsonb, real, jsonb, integer) to authenticated;
 
 -- Claim queued tiles. A signed-in caller gets only their own; the worker secret gets anyone's.
--- Tiles left running by a worker that died (10 minutes) go back in the queue first.
+-- Tiles left running by a worker that died (10 minutes) go back in the queue first, up to
+-- 3 tries: a tile that stops its worker every time never reaches hunt_submit, so its tries
+-- are counted here and it is failed for good instead of being queued for ever.
 create or replace function public.hunt_claim(p_limit integer default 1, p_worker_secret text default null)
 returns table (id uuid, hunt_id uuid, bbox jsonb, core jsonb, min_score integer)
 language plpgsql volatile security definer set search_path = '' as $$
@@ -174,8 +200,20 @@ begin
   if v_uid is null and not v_worker then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  with dead as (
+    update public.hunt_tiles t set status = 'failed', locked_at = null, finished_at = now(),
+      error = coalesce(t.error, 'the scan stopped without an answer 3 times')
+    where t.status = 'running' and t.locked_at < now() - interval '10 minutes' and t.attempts >= 3 and (v_worker or t.owner = v_uid)
+    returning t.hunt_id
+  ), lost as (
+    select d.hunt_id, count(*)::integer as n from dead d group by d.hunt_id
+  )
+  update public.hunts h set
+    tiles_failed = h.tiles_failed + lost.n,
+    status = case when h.tiles_done + h.tiles_failed + lost.n >= h.tiles_total then 'done' else h.status end
+  from lost where h.id = lost.hunt_id;
   update public.hunt_tiles t set status = 'queued', locked_at = null
-  where t.status = 'running' and t.locked_at < now() - interval '10 minutes' and (v_worker or t.owner = v_uid);
+  where t.status = 'running' and t.locked_at < now() - interval '10 minutes' and t.attempts < 3 and (v_worker or t.owner = v_uid);
   return query
   with picked as (
     select t.id from public.hunt_tiles t join public.hunts h on h.id = t.hunt_id

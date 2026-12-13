@@ -1,6 +1,13 @@
 import type { AppState, Store } from '../state/store';
 import { el } from './dom';
 
+/** The control that had focus before the first sheet opened; focus goes back to it when the last sheet closes. */
+let opener: HTMLElement | null = null;
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** The controls Tab can reach inside a sheet, in order. */
+const focusables = (sheet: HTMLElement) => [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => !e.hidden);
+
 // Mounts a bottom sheet that is built when `name` opens and updated in place after that,
 // so sliders keep working while they are dragged.
 export function mountSheet(
@@ -13,13 +20,39 @@ export function mountSheet(
   root.append(host);
   let update: ((s: AppState) => void) | null = null;
   let closers: (() => void)[] = [];
+  let sheet: HTMLElement | null = null;
+  // A sheet is a dialog: Escape closes it and Tab stays inside it.
+  const onKey = (e: KeyboardEvent) => {
+    if (!sheet) return;
+    if (e.key === 'Escape') {
+      // A full-screen image over the sheet handles its own Escape.
+      if (document.querySelector('.lightbox')) return;
+      e.preventDefault();
+      store.set({ sheet: 'none' });
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = focusables(sheet);
+    const first = items[0] ?? sheet, last = items[items.length - 1] ?? sheet;
+    const at = document.activeElement;
+    if (!sheet.contains(at)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && (at === first || at === sheet)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+  };
   const render = (s: AppState) => {
     if (s.sheet !== name) {
       if (update) {
+        document.removeEventListener('keydown', onKey);
         host.replaceChildren();
         update = null;
+        sheet = null;
         const run = closers; closers = [];
         run.forEach((fn) => fn());
+        // Back to the control that opened the sheet, unless another sheet is taking over.
+        if (s.sheet === 'none') {
+          if (opener?.isConnected) opener.focus({ preventScroll: true });
+          opener = null;
+        }
       }
       return;
     }
@@ -28,11 +61,21 @@ export function mountSheet(
       backdrop.addEventListener('click', () => store.set({ sheet: 'none' }));
       const handle = el('button', { className: 'sheet-handle', attrs: { 'aria-label': 'Close' } }, el('i'));
       handle.addEventListener('click', () => store.set({ sheet: 'none' }));
-      const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'data-sheet': name } }, handle);
+      const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'data-sheet': name, tabindex: '-1' } }, handle);
       handle.style.minHeight = '44px';
       handle.style.minWidth = '44px';
       update = build(body, (fn) => closers.push(fn));
+      // Named by its own heading, for screen readers.
+      const title = body.querySelector('h2');
+      if (title) { title.id ||= `sheet-title-${name}`; body.setAttribute('aria-labelledby', title.id); }
+      else body.setAttribute('aria-label', name);
+      const active = document.activeElement;
+      // Remember what to return to. Coming from another sheet, the first opener is kept.
+      if (!opener?.isConnected && active instanceof HTMLElement && active !== document.body && !active.closest('.sheet')) opener = active;
       host.replaceChildren(backdrop, body);
+      sheet = body;
+      document.addEventListener('keydown', onKey);
+      body.focus({ preventScroll: true });
     }
     update(s);
   };

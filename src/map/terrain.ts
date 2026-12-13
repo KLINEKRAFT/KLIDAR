@@ -21,13 +21,10 @@ const RENDERING: Record<TerrainView, string> = {
  */
 export const tilePx = (dpr: number = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1): 256 | 512 => (dpr >= 1.5 ? 512 : 256);
 
-export function exportImageTileUrl(view: TerrainView, opts: { viaProxy: boolean; px?: number }): string {
+export function exportImageTileUrl(view: TerrainView, opts: { px?: number } = {}): string {
   const px = opts.px ?? tilePx();
   const rule = encodeURIComponent(JSON.stringify({ rasterFunction: RENDERING[view] }));
   const query = `bboxSR=3857&imageSR=3857&size=${px},${px}&format=png&f=image&renderingRule=${rule}`;
-  if (opts.viaProxy) {
-    return `/api/proxy?u=${encodeURIComponent(`${IMAGE_SERVER}?${query}`)}&bbox={bbox-epsg-3857}`;
-  }
   return `${IMAGE_SERVER}?bbox={bbox-epsg-3857}&${query}`;
 }
 

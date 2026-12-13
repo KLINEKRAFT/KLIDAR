@@ -4,6 +4,7 @@ import { mountSheet } from '../ui/sheet';
 import { showToast } from '../ui/toast';
 import { deleteArea, listAreas, saveArea, templatesFor, type OfflineArea } from './areas';
 import { planZooms } from './tiles';
+import { safeLocal } from '../state/storage';
 
 type Bounds = [number, number, number, number];
 export interface OfflineDeps {
@@ -25,7 +26,7 @@ const SAVE_ERROR: Record<string, string> = {
 
 /** Save the map view's hillshade for use without signal, and manage saved areas. */
 export function mountOfflineSheet(root: HTMLElement, store: Store<AppState>, deps: OfflineDeps = {}): void {
-  const storage = deps.storage ?? localStorage;
+  const storage = deps.storage ?? safeLocal();
   const caches = () => deps.caches ?? globalThis.caches;
   const fetcher = deps.fetch ?? ((u: RequestInfo | URL, i?: RequestInit) => fetch(u, i));
   const getView = deps.getView ?? (() => null);

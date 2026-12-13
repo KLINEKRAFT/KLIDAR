@@ -36,7 +36,12 @@ export function mountHuntDraw(root: HTMLElement, map: maplibregl.Map, store: Sto
   let panel: { node: HTMLElement; update: (s: AppState) => void } | null = null;
   let lastData = '';
 
+  let lastDraw: AppState['huntDraw'] | undefined;
+  let lastArea: AppState['huntArea'] | undefined;
   const draw = (s: AppState) => {
+    // Only the outline being drawn and the hunt area feed this layer.
+    if (s.huntDraw === lastDraw && s.huntArea === lastArea) return;
+    lastDraw = s.huntDraw; lastArea = s.huntArea;
     const data = features(s);
     const key = JSON.stringify(data);
     if (key === lastData) return;

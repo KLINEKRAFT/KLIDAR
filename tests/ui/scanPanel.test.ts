@@ -64,6 +64,7 @@ test('Cancel stops the scan and a late result never lands', async () => {
 test.each([
   ['offline', 'Elevation service not responding. Try again.'],
   ['read-failed', 'Elevation service not responding. Try again.'],
+  ['unavailable', 'The elevation service is having trouble. Try again later.'],
 ])('error %s shows a plain message', async (code, msg) => {
   const s = createStore({ ...initialState(), terrainStatus: 'ok' as const });
   const root = document.createElement('div');
@@ -77,6 +78,19 @@ test.each([
   expect(root.querySelector('.scan-panel')).toBeNull();
 });
 
+test('a scan ended by a newer scan closes its panel without an error message', async () => {
+  const s = createStore({ ...initialState(), terrainStatus: 'ok' as const });
+  const root = document.createElement('div');
+  const seen = toasts();
+  const f = fakeScan();
+  const run = runScan(root, s, view, { scan: f.scan });
+  f.reject(Object.assign(new Error('Scan cancelled'), { name: 'AbortError', code: 'aborted' }));
+  await vi.advanceTimersByTimeAsync(100);
+  await run;
+  expect(seen).toEqual([]);
+  expect(root.querySelector('.scan-panel')).toBeNull();
+});
+
 test('zero results says so', async () => {
   const s = createStore({ ...initialState(), terrainStatus: 'ok' as const });
   const root = document.createElement('div');
@@ -87,6 +101,18 @@ test('zero results says so', async () => {
   await vi.advanceTimersByTimeAsync(2000);
   await run;
   expect(seen).toContain('No rises found in view');
+});
+
+test('a scan that finds nothing clears the candidates left from the last area', async () => {
+  const s = createStore({ ...initialState(), terrainStatus: 'ok' as const, candidates: CANDS, dock: { expanded: true, index: 2 } });
+  const root = document.createElement('div');
+  const f = fakeScan();
+  const run = runScan(root, s, view, { scan: f.scan });
+  f.resolve([]);
+  await vi.advanceTimersByTimeAsync(2000);
+  await run;
+  expect(s.get().candidates).toEqual([]);
+  expect(s.get().dock).toEqual({ expanded: false, index: 0 });
 });
 
 test('no scan where there is no lidar coverage', async () => {

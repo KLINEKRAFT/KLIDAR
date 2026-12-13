@@ -135,3 +135,10 @@ test('3D on a card opens the point-cloud view at that candidate', () => {
   const c = CANDS[0];
   expect(store.get().page).toEqual({ name: 'points', lat: c.lat, lng: c.lng, label: `${c.id} · ${c.title}` });
 });
+
+test('a new scan with the same number of candidates redraws the summary', () => {
+  const { store, root } = setup();
+  expect(root.textContent).toContain('Top · C-01 · 82');
+  store.set({ candidates: CANDS.map((c) => (c.id === 'C-01' ? { ...c, score: 57 } : c)) });
+  expect(root.textContent).toContain('Top · C-02 · 64');
+});

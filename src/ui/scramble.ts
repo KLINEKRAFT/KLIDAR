@@ -25,7 +25,17 @@ export function scramble(el: HTMLElement, target: string, opts: ScrambleOptions 
     el.textContent = target;
     return Promise.resolve();
   }
-  const from = el.textContent ?? '';
+  // What is on screen now: the visible half of an unfinished decode, or the plain text.
+  const from = el.querySelector(':scope > [aria-hidden="true"]')?.textContent ?? el.textContent ?? '';
+  // The flicker is for the eye only. A screen reader (and any live region around this) gets the
+  // final words once, from a visually hidden copy, and never the random glyphs.
+  const vis = document.createElement('span');
+  vis.setAttribute('aria-hidden', 'true');
+  vis.textContent = from;
+  const said = document.createElement('span');
+  said.className = 'sr-only';
+  said.textContent = target;
+  el.replaceChildren(vis, said);
   const len = Math.max(from.length, target.length);
   const plan = Array.from({ length: len }, (_, i) => {
     const start = rng() * duration * 0.4;
@@ -43,7 +53,7 @@ export function scramble(el: HTMLElement, target: string, opts: ScrambleOptions 
         else if (t >= c.start) out += c.to === ' ' ? ' ' : GLYPHS[Math.floor(rng() * GLYPHS.length)];
         else out += c.from === '' ? ' ' : c.from;
       }
-      el.textContent = out;
+      vis.textContent = out;
       if (settled < plan.length) setTimeout(tick, FRAME);
       else { el.textContent = target; resolve(); }
     };

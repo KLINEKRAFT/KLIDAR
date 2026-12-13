@@ -126,3 +126,82 @@ test('find markers carry the find number', () => {
   expect(m.textContent).toContain('N-02');
   expect(m.getAttribute('aria-label')).toBe('Saved find N-02, score 90');
 });
+
+const pressed = (root: ParentNode, text: string) => btn(root, text).getAttribute('aria-pressed');
+
+test('a status change that cannot be saved goes back to what it was', async () => {
+  const { root, store } = sheet({}, fakeFinds({ update: vi.fn(async () => ({ error: 'offline' as const })) }, [A, B]));
+  btn(root, 'Ruled out').click();
+  await vi.waitFor(() => expect(pressed(root, 'Promising')).toBe('true'));
+  expect(pressed(root, 'Ruled out')).toBe('false');
+  expect(store.get().finds.find((f) => f.id === 'b')!.status).toBe('promising');
+});
+
+test('a confidence change that cannot be saved goes back to what it was', async () => {
+  const { root, store } = sheet({}, fakeFinds({ update: vi.fn(async () => ({ error: 'offline' as const })) }, [A, B]));
+  btn(root, '2').click();
+  await vi.waitFor(() => expect(pressed(root, '4')).toBe('true'));
+  expect(pressed(root, '2')).toBe('false');
+  expect(store.get().finds.find((f) => f.id === 'b')!.confidence).toBe(4);
+});
+
+test('notes typed just before the sheet closes are still saved', async () => {
+  const { root, store, svc } = sheet();
+  const notes = root.querySelector<HTMLTextAreaElement>('textarea')!;
+  notes.value = 'Low rise beside the creek';
+  store.set({ sheet: 'none' });
+  await vi.waitFor(() => expect(svc.update).toHaveBeenCalledWith('b', { notes: 'Low rise beside the creek' }));
+  expect(svc.update).toHaveBeenCalledTimes(1);
+});
+
+test('a second tap on the delete confirmation does not send a second delete', async () => {
+  let finish!: () => void;
+  const remove = vi.fn(() => new Promise<{ data: null }>((r) => { finish = () => r({ data: null }); }));
+  const { root, store } = sheet({}, fakeFinds({ remove: remove as never }, [A, B]));
+  btn(root, 'Delete').click();
+  const yes = btn(root, 'Delete find and snapshots');
+  yes.click();
+  yes.click();
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(yes.disabled).toBe(true);
+  finish();
+  await vi.waitFor(() => expect(store.get().sheet).toBe('none'));
+});
+
+// KL-032: the finds list was serialised on every state change, including each compass tick.
+test('the notebook does no work for state changes while another page is showing', () => {
+  const { store } = page({ page: { name: 'map' as const } });
+  const spy = vi.spyOn(JSON, 'stringify');
+  for (let i = 0; i < 5; i++) store.set({ gps: { ...store.get().gps, heading: i } });
+  expect(spy).not.toHaveBeenCalled();
+  spy.mockRestore();
+});
+
+test('an open notebook is not rebuilt by a change that is not about finds', () => {
+  const { store, root } = page();
+  const before = root.querySelector('.find-list');
+  const spy = vi.spyOn(JSON, 'stringify');
+  store.set({ gps: { ...store.get().gps, heading: 90 } });
+  expect(spy).not.toHaveBeenCalled();
+  expect(root.querySelector('.find-list')).toBe(before);
+  spy.mockRestore();
+});
+
+// KL-062
+test('the find sheet and the notebook both say a find is a possibility, not a confirmed site', () => {
+  expect(sheet().root.textContent).toMatch(/possibility, not a confirmed site/i);
+  expect(page().root.textContent).toMatch(/possibilit(y|ies), not (a )?confirmed sites?/i);
+});
+
+// KL-071
+test('opening the Notebook moves focus to its heading, and a later change to the finds does not pull focus back', () => {
+  const { root, store } = page({ page: { name: 'map' } });
+  document.body.append(root);
+  store.set({ page: { name: 'notebook' } });
+  expect(document.activeElement?.tagName).toBe('H1');
+  const sel = root.querySelector<HTMLSelectElement>('select[name="status"]')!;
+  sel.focus();
+  store.set({ finds: [A] });
+  expect(document.activeElement?.tagName).not.toBe('H1');
+  root.remove();
+});

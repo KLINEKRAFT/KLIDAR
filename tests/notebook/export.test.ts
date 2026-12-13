@@ -17,6 +17,15 @@ describe('notebook exports', () => {
     expect(csv).toContain('N-07,new,');
   });
 
+  // KL-048: a leading tab or carriage return also lets a spreadsheet run the cell.
+  it('CSV neutralises text that a spreadsheet would run as a formula', () => {
+    for (const lead of ['=', '+', '-', '@', '\t=', '\r=']) {
+      const csv = findsCsv([mkFind({ id: 'x', seq: 1, notes: `${lead}HYPERLINK("http://x")` })]);
+      const notes = csv.split('\r\n')[1].split(',').slice(11).join(',');
+      expect(notes.replace(/^"/, '').startsWith("'"), JSON.stringify(lead)).toBe(true);
+    }
+  });
+
   it('GeoJSON uses a polygon when an outline exists, else a point', () => {
     const fc = findsGeoJson([A, B]);
     expect(fc.type).toBe('FeatureCollection');

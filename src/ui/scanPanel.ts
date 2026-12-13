@@ -19,6 +19,7 @@ const ERROR_TEXT: Record<string, string> = {
   'no-tiles': 'No 1 m lidar here yet',
   offline: 'Elevation service not responding. Try again.',
   'read-failed': 'Elevation service not responding. Try again.',
+  unavailable: 'The elevation service is having trouble. Try again later.',
 };
 
 export interface RunScanOptions {
@@ -64,7 +65,8 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
     panel.classList.remove('tracing');
     pct.textContent = '100%';
     fill.style.width = '100%';
-    if (!cands.length) { finish(); showToast('No rises found in view'); return; }
+    // Nothing here: the last area's candidates must not stay on screen as if they were this view's.
+    if (!cands.length) { finish(); store.set({ candidates: [], dock: { expanded: false, index: 0 } }); showToast('No rises found in view'); return; }
     await scramble(label, `${cands.length} CANDIDATE${cands.length === 1 ? '' : 'S'}`, { duration: 380 });
     await new Promise((r) => setTimeout(r, 500));
     if (cancelled) return;
@@ -74,6 +76,8 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
     finish();
     if (cancelled) return;
     const code = (e as { code?: string }).code ?? 'read-failed';
+    // Another scan took over the worker (Scan accuracy, for one); nothing went wrong.
+    if (code === 'aborted') return;
     if (code === 'no-tiles') {
       const [w, s, ea, n] = view.bounds;
       store.set({ noCoverage: { lat: (s + n) / 2, lng: (w + ea) / 2 } });

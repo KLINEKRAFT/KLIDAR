@@ -58,6 +58,24 @@ test('after a scan: matched candidates are tagged, sightings recorded, unmatched
   expect(svc.markMissing).toHaveBeenCalledWith(['a'], false);
 });
 
+test('a dismissed candidate on a saved find still counts as seen, and is left out of the results', async () => {
+  const onC1 = mkFind({ id: 'a', seq: 3, lat: CANDS[0].lat, lng: CANDS[0].lng });
+  const svc = fakeFinds({}, [onC1]);
+  const store = createStore({ ...initialState(), account: { email: 'c@x' }, finds: [onC1] });
+  const hideFirst = (c: typeof CANDS) => c.filter((x) => x.id !== 'C-01');
+  const out = await afterScan(store, svc, CANDS, windowForView([-94.6, 35.29, -94.55, 35.33]), hideFirst);
+  await vi.waitFor(() => expect(svc.markMissing).toHaveBeenCalledTimes(2));
+  expect(out.map((c) => c.id)).toEqual(['C-02', 'C-03']);
+  expect(svc.markMissing).toHaveBeenCalledWith([], true);
+  expect(svc.markMissing).toHaveBeenCalledWith(['a'], false);
+});
+
+test('the display filter also applies when there are no finds to match', async () => {
+  const store = createStore({ ...initialState(), account: null });
+  const out = await afterScan(store, fakeFinds(), CANDS, windowForView([-94.6, 35.29, -94.55, 35.33]), (c) => c.slice(1));
+  expect(out.map((c) => c.id)).toEqual(['C-02', 'C-03']);
+});
+
 test('after a scan while signed out: candidates pass through untouched', async () => {
   const svc = fakeFinds();
   const store = createStore({ ...initialState(), account: null });

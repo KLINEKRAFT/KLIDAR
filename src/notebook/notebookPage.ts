@@ -1,5 +1,5 @@
 import type { AppState, Store } from '../state/store';
-import { el, tapTarget } from '../ui/dom';
+import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 import { segment } from '../ui/sheet';
@@ -14,12 +14,23 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
   let sort: Sort = 'score';
   let status: FindStatus | '' = '';
   let lastKey = '';
+  let lastFinds: AppState['finds'] | null = null;
+  let findsKey = '';
   const render = (s: AppState) => {
-    const key = `${s.page.name}|${s.account?.email ?? ''}|${JSON.stringify(s.finds)}`;
+    // Nothing to do while another page is showing; this runs on every state change.
+    if (s.page.name !== 'notebook') {
+      if (lastKey) { lastKey = ''; host.replaceChildren(); }
+      return;
+    }
+    // The list is only serialised when the store hands over a different list.
+    if (s.finds !== lastFinds) { lastFinds = s.finds; findsKey = JSON.stringify(s.finds); }
+    const key = `${s.account?.email ?? ''}|${findsKey}`;
     if (key === lastKey) return;
+    const opening = !lastKey;
     lastKey = key;
-    if (s.page.name !== 'notebook') { host.replaceChildren(); return; }
     host.replaceChildren(build(s));
+    // Only on arrival: a later change to the finds must not pull focus away from a control in use.
+    if (opening) host.querySelector<HTMLElement>('h1')?.focus();
   };
 
   const build = (s: AppState): HTMLElement => {
@@ -43,7 +54,7 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
       list.replaceChildren(...(finds.length ? finds.map(row) : [el('p', { className: 'empty', text: s.finds.length ? 'No finds with this status.' : 'No saved finds yet. Scan, then tap Save on a candidate.' })]));
     };
     const row = (f: Find) => {
-      const r = frame(el('button', { className: 'panel find-row', attrs: { role: 'listitem' } },
+      const r = frame(el('button', { className: 'panel find-row' },
         el('span', { className: 'mono find-num', text: findNumber(f) }),
         el('span', { className: 'find-mid' },
           el('span', { className: 'cap', text: STATUS_LABEL[f.status] }),
@@ -51,16 +62,16 @@ export function mountNotebookPage(root: HTMLElement, store: Store<AppState>): vo
           f.last_scan_missing ? el('span', { className: 'cap find-missing', text: 'Not found in latest scan' }) : ''),
         el('span', { className: 'mono cand-score', text: String(f.score) })));
       r.addEventListener('click', () => store.set({ findId: f.id, sheet: 'find' }));
-      return r;
+      return listItem(r);
     };
     paint();
 
     const body = !s.account
       ? [el('p', { className: 'lede', text: 'Sign in from Settings to keep a notebook of finds.' })]
-      : [el('div', { className: 'filters' }, sortSeg.node, filter), el('div', { className: 'acct-row' }, count, exportBtn), list];
-    return el('div', { className: 'page', attrs: { role: 'region', 'aria-label': 'Notebook' } },
+      : [el('p', { className: 'hint', text: 'Finds are possibilities, not confirmed sites.' }), el('div', { className: 'filters' }, sortSeg.node, filter), el('div', { className: 'acct-row' }, count, exportBtn), list];
+    return el('div', { className: 'page' },
       el('header', { className: 'page-head' }, back, el('span', { className: 'cap page-kicker', text: 'Private to you' })),
-      el('main', { className: 'page-body' }, el('h1', { text: 'Notebook', attrs: { tabindex: '-1' } }), ...body));
+      el('main', { className: 'page-body', attrs: { 'aria-label': 'Notebook' } }, el('h1', { text: 'Notebook', attrs: { tabindex: '-1' } }), ...body));
   };
   store.subscribe(render);
   render(store.get());

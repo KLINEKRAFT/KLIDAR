@@ -26,6 +26,17 @@ const judgeable = (f: Find, win: UtmWindow) => {
  * candidate matched are "missing"; finds the scan could not have returned are left alone.
  */
 export function matchScan(cands: Candidate[], finds: Find[], window: UtmWindow) {
+  const { matches, used } = matchFinds(cands, finds);
+  const seen = finds.filter((f) => used.has(f.id));
+  // A full list may have been cut at MAX_CANDIDATES; a find scoring at or below
+  // the lowest returned score could have been cut, so it is not judged.
+  const cut = cands.length >= MAX_CANDIDATES ? Math.min(...cands.map((c) => c.score)) : -Infinity;
+  const missing = finds.filter((f) => !used.has(f.id) && f.score > cut && judgeable(f, window));
+  return { matches, seen, missing };
+}
+
+/** Which candidate is which saved find: nearest pairs first, each find and each candidate used at most once. */
+export function matchFinds(cands: Candidate[], finds: Find[]): { matches: Map<string, Find>; used: Set<string> } {
   const pairs: { c: Candidate; f: Find; d: number }[] = [];
   for (const c of cands) for (const f of finds) {
     const d = dist(c, f);
@@ -39,10 +50,5 @@ export function matchScan(cands: Candidate[], finds: Find[], window: UtmWindow) 
     matches.set(p.c.id, p.f);
     used.add(p.f.id);
   }
-  const seen = finds.filter((f) => used.has(f.id));
-  // A full list may have been cut at MAX_CANDIDATES; a find scoring at or below
-  // the lowest returned score could have been cut, so it is not judged.
-  const cut = cands.length >= MAX_CANDIDATES ? Math.min(...cands.map((c) => c.score)) : -Infinity;
-  const missing = finds.filter((f) => !used.has(f.id) && f.score > cut && judgeable(f, window));
-  return { matches, seen, missing };
+  return { matches, used };
 }

@@ -27,7 +27,7 @@ test('routes parse and round-trip', () => {
   expect(routeHash({ name: 'map' })).toBe('');
 });
 
-test('the router keeps the hash and the page in step', () => {
+test('the router keeps the hash and the page in step', async () => {
   const store = createStore({ ...initialState() });
   location.hash = '#/sites/spiro-mounds';
   mountRouter(store);
@@ -35,7 +35,42 @@ test('the router keeps the hash and the page in step', () => {
   store.set({ page: { name: 'sites' } });
   expect(location.hash).toBe('#/sites');
   store.set({ page: { name: 'map' } });
-  expect(location.hash).toBe('');
+  await vi.waitFor(() => expect(location.hash).toBe(''));
+});
+
+test('going back to the page you came from steps back in history instead of adding an entry', async () => {
+  const store = createStore({ ...initialState() });
+  location.hash = '';
+  await new Promise((r) => setTimeout(r, 0));
+  mountRouter(store);
+  const start = history.length;
+  store.set({ page: { name: 'sites' } });
+  expect(history.length).toBe(start + 1);
+  store.set({ page: { name: 'site', slug: 'spiro-mounds' } });
+  expect(history.length).toBe(start + 2);
+  // The in-app Back from a site to the list, then from the list to the map.
+  store.set({ page: { name: 'sites' } });
+  await vi.waitFor(() => expect(location.hash).toBe('#/sites'));
+  store.set({ page: { name: 'map' } });
+  await vi.waitFor(() => expect(location.hash).toBe(''));
+  expect(history.length).toBe(start + 2);
+  expect(store.get().page).toEqual({ name: 'map' });
+});
+
+// KL-054: history.back() lands later. A store update in between (the compass fires 60 times a second)
+// must not step back a second time, which could leave the app.
+test('other store updates while a step back is pending do not step back again', async () => {
+  history.replaceState(null, '', location.pathname);
+  const store = createStore<AppState>(initialState());
+  mountRouter(store);
+  store.set({ page: { name: 'sites' } });
+  await new Promise((r) => setTimeout(r, 0));
+  const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+  store.set({ page: { name: 'map' } });
+  store.set({ sunAzimuth: 123 });
+  store.set({ sunAzimuth: 124 });
+  expect(back).toHaveBeenCalledTimes(1);
+  back.mockRestore();
 });
 
 test('the 3D page uses a bare #/3d with no coordinates, and a reload of it lands on the map', async () => {
@@ -156,4 +191,20 @@ test('the back button returns to the directory from a profile', () => {
   const { root, store } = open({ name: 'site', slug: 'spiro-mounds' });
   root.querySelector<HTMLButtonElement>('[aria-label="Back to sites"]')!.click();
   expect(store.get().page).toEqual({ name: 'sites' });
+});
+
+// KL-063
+test('an address the app does not know is tidied back to the plain map address', () => {
+  for (const bad of ['#/whatever', '#/sites/spiro-mounds/extra']) {
+    history.replaceState(null, '', location.pathname + bad);
+    const store = createStore({ ...initialState() });
+    mountRouter(store);
+    expect(store.get().page).toEqual({ name: 'map' });
+    expect(location.hash).toBe('');
+  }
+  // A plain in-page anchor or an empty hash is left alone, and known routes keep their address.
+  history.replaceState(null, '', location.pathname + '#/hunts');
+  mountRouter(createStore({ ...initialState() }));
+  expect(location.hash).toBe('#/hunts');
+  history.replaceState(null, '', location.pathname);
 });

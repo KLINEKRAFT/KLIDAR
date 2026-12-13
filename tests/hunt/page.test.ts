@@ -102,3 +102,70 @@ test('Pause and Delete; delete asks twice', async () => {
   await vi.waitFor(() => expect(svc.remove).toHaveBeenCalledWith('h1'));
   await vi.waitFor(() => expect(store.get().huntId).toBeNull());
 });
+
+test('opened straight at Hunts before the account is known, the list loads once the account arrives', async () => {
+  const { root, store } = open({ account: null });
+  const svc = fakeHunts();
+  mountHuntsPage(root, store, svc);
+  expect(svc.list).not.toHaveBeenCalled();
+  store.set({ account: { email: 'c@x' } });
+  await vi.waitFor(() => expect(root.textContent).toContain('Le Flore east'));
+  expect(svc.list).toHaveBeenCalledTimes(1);
+});
+
+test('Stop then Scan now leaves one scan loop running, not two', async () => {
+  const { root, store } = open({ huntId: 'h1' });
+  const answers: ((idle: boolean) => void)[] = [];
+  const svc = fakeHunts({ work: vi.fn(() => new Promise<{ data: { scanned: number; idle: boolean } }>((r) => { answers.push((idle) => r({ data: { scanned: 1, idle } })); })) });
+  mountHuntsPage(root, store, svc);
+  await vi.waitFor(() => expect(btn(root, 'Scan now')).toBeTruthy());
+  btn(root, 'Scan now')!.click();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  btn(root, 'Stop')!.click();
+  btn(root, 'Scan now')!.click();
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  // The first loop's request comes back after it was stopped: it must not carry on alongside the second.
+  answers[0](false);
+  await new Promise((r) => setTimeout(r, 30));
+  expect(svc.work).toHaveBeenCalledTimes(2);
+  answers[1](true);
+  await vi.waitFor(() => expect(btn(root, 'Scan now')).toBeTruthy());
+});
+
+test('an armed Delete goes back to Delete after a few seconds', async () => {
+  const { root, store } = open({ huntId: 'h1' });
+  const svc = fakeHunts();
+  mountHuntsPage(root, store, svc);
+  await vi.waitFor(() => expect(btn(root, 'Delete')).toBeTruthy());
+  vi.useFakeTimers();
+  try {
+    btn(root, 'Delete')!.click();
+    expect(btn(root, 'Tap again to delete')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(btn(root, 'Tap again to delete')).toBeUndefined();
+    btn(root, 'Delete')!.click();
+    expect(svc.remove).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+test('a queue result on a spot already saved opens as that find, so Save cannot add it twice', async () => {
+  const { mkFind } = await import('../notebook/fakeFinds');
+  const saved = mkFind({ id: 'a', seq: 3, lat: 35.31, lng: -94.57 });
+  const { root, store } = open({ huntId: 'h1', finds: [saved] });
+  mountHuntsPage(root, store, fakeHunts());
+  await vi.waitFor(() => expect(root.querySelectorAll('.queue-row')).toHaveLength(2));
+  (root.querySelectorAll('.queue-row')[0] as HTMLElement).click();
+  const [first, second] = store.get().candidates;
+  expect(first).toMatchObject({ findId: 'a', findNumber: 'N-03' });
+  expect(second.findId).toBeUndefined();
+});
+
+// KL-071
+test('opening the Hunts page moves focus to its heading', () => {
+  const { root, store } = open({ page: { name: 'map' } });
+  document.body.append(root);
+  mountHuntsPage(root, store, fakeHunts());
+  store.set({ page: { name: 'hunts' } });
+  expect(document.activeElement?.tagName).toBe('H1');
+  root.remove();
+});

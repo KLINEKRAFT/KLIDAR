@@ -8,12 +8,22 @@ import { mountSheet, segment } from './sheet';
 import { showToast } from './toast';
 import { loadPrefs, savePrefs, SENSITIVITY, type CoordFormat, type Sensitivity } from '../state/prefs';
 import { ENGINE_VERSION } from '../scan/pipeline';
-import { clearCaches } from './cache';
+import { clearCaches, forgetRecentTiles } from './cache';
+import { forgetRecent } from './recent';
 import { version } from '../../package.json';
 
 export interface SettingsDeps {
   /** Clears cached tiles and the last scan grid; resolves with the number of caches removed. */
   clearCache?: () => Promise<number>;
+}
+
+/** A sign-in failure in plain words. The server's own messages are not shown. */
+function signInError(e: string): string {
+  if (e === 'offline') return 'Cannot reach the server. Try again.';
+  if (/invalid.*credentials/i.test(e)) return 'Email or password is not right';
+  if (/rate limit|too many/i.test(e)) return 'Too many tries. Wait a minute, then try again.';
+  if (/not confirmed/i.test(e)) return 'This email has not been confirmed yet. Check your inbox.';
+  return 'Could not sign in. Try again.';
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -47,6 +57,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     clear.addEventListener('click', async () => {
       clear.setAttribute('disabled', '');
       await clearCache().catch(() => 0);
+      forgetRecent();
       clear.removeAttribute('disabled');
       showToast('Cache cleared. Tiles reload as you move the map.');
     });
@@ -57,18 +68,27 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     const account = el('div', { className: 'acct' });
     const email = el('input', { className: 'field', attrs: { type: 'email', placeholder: 'Email', autocomplete: 'email', 'aria-label': 'Email' } });
     const password = el('input', { className: 'field', attrs: { type: 'password', placeholder: 'Password', autocomplete: 'current-password', 'aria-label': 'Password' } });
-    const send = tapTarget(el('button', { className: 'accent cap', text: 'Sign in' }));
-    send.addEventListener('click', async () => {
+    const send = tapTarget(el('button', { className: 'accent cap', text: 'Sign in' })) as HTMLButtonElement;
+    const signIn = async () => {
+      if (send.disabled) return;
       const v = email.value.trim();
       if (!v || !password.value) { showToast('Enter your email and password'); return; }
+      // One request at a time: repeat taps would otherwise each sign in.
+      send.disabled = true;
       const r = await svc.signIn(v, password.value);
-      if (!('data' in r)) { showToast(r.error === 'offline' ? 'Cannot reach the server. Try again.' : 'Email or password is not right'); return; }
+      send.disabled = false;
+      if (!('data' in r)) { showToast(signInError(r.error)); return; }
       password.value = '';
       await refreshSites(store, svc);
-    });
+    };
+    send.addEventListener('click', () => void signIn());
+    // The keyboard's Go key.
+    for (const f of [email, password]) f.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); void signIn(); } });
     const signOut = tapTarget(el('button', { className: 'outline cap', text: 'Sign out' }));
     signOut.addEventListener('click', async () => {
       await svc.signOut();
+      void forgetRecentTiles();
+      forgetRecent();
       store.set({ account: null, knownSites: [] });
     });
     const who = el('span', { className: 'mono hint' });
@@ -131,7 +151,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       el('div', { className: 'cap sec', text: 'Data sources' }), sources,
       el('p', { className: 'hint', text: 'Streams, ponds and reservoirs from the USGS National Hydrography Dataset. Scans also look for pond water in the lidar itself, so a rise at a pond edge reads as a likely pond dam or spoil. In Oklahoma, scans check Oklahoma Corporation Commission well records too, so rises on mapped oil and gas well pads score lower. Only the scanned box is sent.' }),
       el('div', { className: 'cap sec', text: 'Cache' }),
-      el('div', { className: 'ctx-row' }, el('span', { className: 'hint', text: 'Map tiles and the last scan' }), clear),
+      el('div', { className: 'ctx-row' }, el('span', { className: 'hint', text: 'Map tiles, the last scan and recent searches. Offline areas are kept.' }), clear),
       el('div', { className: 'acct-row' }, laws),
       el('div', { className: 'cap sec', text: 'About' }),
       el('div', { className: 'ctx-row' }, el('span', { className: 'mono', text: `KLIDAR v${version}` }), el('span', { className: 'mono hint', text: `Engine ${ENGINE_VERSION}` })),

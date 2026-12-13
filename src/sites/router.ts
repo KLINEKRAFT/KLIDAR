@@ -27,14 +27,29 @@ export function mountRouter(store: Store<AppState>): void {
   const fromHash = () => {
     if (/^#\/3d\/?$/.test(location.hash) && store.get().page.name === 'points') return;
     const p = parseRoute(location.hash);
+    // An address that is not a route ('#/whatever') shows the map; drop it so the bar matches the page.
+    if (p.name === 'map' && location.hash.startsWith('#/') && !/^#\/3d\/?$/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
     if (!same(p, store.get().page)) store.set({ page: p });
   };
   window.addEventListener('hashchange', fromHash);
   fromHash();
+  // history.back() lands a moment later. Until it does, the hash is still the old one, and any
+  // other store update would step back a second time.
+  let backing = false;
+  const landed = () => { backing = false; };
+  window.addEventListener('popstate', landed);
+  window.addEventListener('hashchange', landed);
   store.subscribe((s) => {
+    if (backing) return;
     const want = routeHash(s.page);
-    if (want === location.hash || (!want && !location.hash)) return;
+    const here = location.hash;
+    if (want === here || (!want && !here)) return;
+    // Going back to the page this one was opened from (the in-app Back button): step back in
+    // history rather than add an entry, so a swipe-back afterwards does not reopen the page just closed.
+    const from = (history.state as { klidarFrom?: string } | null)?.klidarFrom;
+    if (from === want) { backing = true; setTimeout(landed, 500); history.back(); return; }
     if (want) location.hash = want;
     else history.pushState(null, '', location.pathname + location.search);
+    history.replaceState({ klidarFrom: here }, '');
   });
 }
