@@ -95,14 +95,23 @@ test('the daily job is scheduled once a day (the Hobby plan limit) and the funct
   expect(config.maxDuration).toBe(300);
 });
 
-// KL-053: Vercel hands a web Request only to named method exports. With a default export alone the
-// function received a Node request and crashed on req.headers.get (seen in the production log).
-test('the function exports web handlers for the cron GET and the phone POST', async () => {
-  const mod = await import('../../api/hunt-work');
-  expect(typeof (mod as Record<string, unknown>).GET).toBe('function');
-  expect(typeof (mod as Record<string, unknown>).POST).toBe('function');
-  const res = await (mod as unknown as { POST: (r: Request) => Promise<Response> }).POST(new Request('https://x.test/api/hunt-work', { method: 'POST' }));
-  expect(res.status).toBe(401);
+// KL-053, KL-073: Vercel treats a default export that is a function as an old-style Node handler
+// (relative URL, no headers.get), even when GET and POST are also exported; that crashed every call
+// in production. The web form is a default export with a fetch method, which serves every method.
+test.each(['hunt-work', 'pointclouds', 'territories'])('api/%s exports a web fetch handler and no Node-style default function', async (name) => {
+  const mod = (await import(`../../api/${name}.ts`)) as { default: unknown };
+  expect(typeof mod.default).toBe('object');
+  expect(typeof (mod.default as { fetch?: unknown }).fetch).toBe('function');
+});
+
+test('the hunt worker answers through its fetch handler', async () => {
+  const mod = (await import('../../api/hunt-work')) as unknown as { default: { fetch: (r: Request) => Promise<Response> } };
+  expect((await mod.default.fetch(new Request('https://x.test/api/hunt-work', { method: 'POST' }))).status).toBe(401);
+});
+
+test('the point-cloud lookup refuses a bad point through its fetch handler', async () => {
+  const mod = (await import('../../api/pointclouds')) as unknown as { default: { fetch: (r: Request) => Promise<Response> } };
+  expect((await mod.default.fetch(new Request('https://x.test/api/pointclouds?lat=abc&lng=1'))).status).toBe(400);
 });
 
 // KL-066

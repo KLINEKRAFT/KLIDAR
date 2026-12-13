@@ -114,7 +114,6 @@ const handle = makeHandler(env, {
   scan: (tile, minScore) => scanTile(tile, minScore),
 });
 
-export default function handler(req: Request): Promise<Response> { return handle(req); }
-// Vercel passes a web Request only to named method exports; the cron calls with GET, the phone with POST.
-export const GET = handler;
-export const POST = handler;
+// Vercel calls a default export that is a function as an old-style Node handler. The web form,
+// which gets a real Request for every method, is a default export with a fetch method.
+export default { fetch: (req: Request): Promise<Response> => handle(req) };
