@@ -1468,7 +1468,7 @@
     ],
     "change": "Export GET and POST.",
     "reason": "Same pattern as the two working functions; two lines.",
-    "verified": "Cause confirmed in the Vercel production log (TypeError at api/hunt-work.ts:44). New test failed before, passes after. NOT yet confirmed on a deployment: needs one cron run or one hunt on the preview."
+    "verified": "Cause confirmed in the Vercel production log (TypeError at api/hunt-work.ts:44). New test failed before, passes after. NOT yet confirmed on a deployment: needs one cron run or one hunt on the preview. CORRECTION 2026-12-13: this fix did not work. The production log after the deploy showed the same error; Vercel still called the default function as a Node handler. Fixed properly by KL-073."
    }
   },
   {
@@ -1989,19 +1989,50 @@
     "reason": "One retry is the smallest change that turns the common failure into a wait. Measured in the page: the same address answered in 26.8 s, failed at 29.3 s, then answered in 9.6 s.",
     "verified": "New unit test, seen failing first. Live in the browser on the final build at 390 x 844: one lookup failed (logged), the scan near Spiro still finished in 24 s with 1 candidate (C-01, score 65), and the Sky view computed view drew with no error."
    }
+  },
+  {
+   "id": "KL-073",
+   "severity": "P1",
+   "category": "Functional",
+   "component": "Server functions (3D lookup, hunt worker, territories)",
+   "file": "api/pointclouds.ts; api/hunt-work.ts; api/territories.ts",
+   "description": "The 3D view did not work in production: /api/pointclouds failed on every call with 'TypeError: Invalid URL', and /api/hunt-work with 'req.headers.get is not a function'. The audit never opened the 3D view against a deployment, so it missed this.",
+   "steps_to_reproduce": "Tap 3D on any spot on the live site. Production log, 2026-12-13T04:51Z and 04:41Z (the earlier one on the deployment before PR #28).",
+   "expected": "The lookup answers with the datasets covering the spot.",
+   "actual": "500 FUNCTION_INVOCATION_FAILED.",
+   "evidence": "Vercel production runtime log; calls to the live function before and after.",
+   "root_cause": "Each file exported a default function, which Vercel calls as an old-style Node handler (relative URL, Node headers), even with GET and POST also exported.",
+   "recommended_fix": "Export the documented web form, a default object with a fetch method.",
+   "complexity": "S",
+   "confidence": "High",
+   "verification": "Vitest; live call on production.",
+   "kind": "bug",
+   "status": "resolved",
+   "resolution": {
+    "files": [
+     "api/pointclouds.ts",
+     "api/hunt-work.ts",
+     "api/territories.ts",
+     "tests/api/huntWork.test.ts"
+    ],
+    "change": "All three functions export default { fetch }.",
+    "reason": "The form Vercel documents for web requests; serves every method.",
+    "verified": "Test requiring the fetch form, seen failing first; 828 tests pass. On production after the deploy (PR #29): a bad point went from 500 to 400 'bad point'; a lookup at 35.312, -94.569 returned 200 with one dataset in 1.2 s; hunt-work without a token answers 401 'sign in'; territories with a bad point answers 400. The 3D view itself on the phone, and a signed-in hunt run, are not yet seen."
+   }
   }
  ],
  "progress": {
   "phase1": "complete 2026-12-12",
   "phase2": "complete 2026-12-12",
   "phase3": "6 of 8 done 2026-12-12; KL-041 and KL-047 wait for a decision from Colin",
-  "resolved": 54,
+  "resolved": 55,
   "open": 18,
   "phase5": "KL-013 to KL-017, KL-019, KL-020 done 2026-12-12; KL-018 needs a mock-up agreed first",
   "phase4": "KL-036, KL-037, KL-038, KL-042 done 2026-12-12; KL-035, KL-039, KL-043 open",
   "phase5b": "KL-031, KL-032 done 2026-12-12",
   "phase5c": "KL-049 done 2026-12-12",
   "phase6": "merged main; fresh audit 2026-12-12: KL-051 to KL-058 fixed, KL-059 to KL-071 logged open",
-  "phase7": "KL-061, KL-062, KL-063, KL-065, KL-066, KL-067, KL-068, KL-070, KL-072 done 2026-12-12; KL-069 and KL-071 partly; KL-044 and KL-064 looked at and left, with reasons"
+  "phase7": "KL-061, KL-062, KL-063, KL-065, KL-066, KL-067, KL-068, KL-070, KL-072 done 2026-12-12; KL-069 and KL-071 partly; KL-044 and KL-064 looked at and left, with reasons",
+  "phase8": "KL-073 fixed and confirmed on production 2026-12-13; KL-053 corrected"
  }
 }
