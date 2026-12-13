@@ -599,6 +599,18 @@ An independent pass that had not seen this folder or the git history tested the 
 - **KL-044 (start-up bundle):** a source-mapped build shows maplibre-gl is about three quarters of the start-up script and proj4 most of the rest of the library code; both are needed before the map draws. Lazy-loading the app's own pages would save well under a tenth of the download while changing how every screen is mounted, so it is not done.
 - **KL-064 (content security policy hosts):** the download hosts for lidar tiles, point clouds and snapshots come from service answers at run time. A list written from the code alone could break scans in production and cannot be tested from here, because the policy only applies on Vercel. It needs a preview deployment with a signed-in session to collect the real hosts first.
 
+## After release (2026-12-13)
+
+### KL-073 · Server functions called as Node handlers (P1)
+
+- **Problem:** The 3D view did not work in production. `/api/pointclouds` failed on every call (`TypeError: Invalid URL`), as did `/api/hunt-work` (`req.headers.get is not a function`). The 3D failure was there before PR #28; the audit never opened 3D against a deployment and missed it.
+- **Root cause:** Each file exported a default function, which Vercel calls as an old-style Node handler, even with `GET` and `POST` also exported.
+- **Correction:** KL-053 was marked resolved on a unit test and an assumption. It was not fixed; the production log after that deploy showed the same error.
+- **Change:** All three functions export the documented web form, `export default { fetch }`.
+- **Files:** `api/pointclouds.ts`, `api/hunt-work.ts`, `api/territories.ts`, `tests/api/huntWork.test.ts`
+- **Verified on production (PR #29):** a bad point went from 500 to 400; a lookup at 35.312, -94.569 returned one dataset in 1.2 s; hunt-work without a token answers 401; territories with a bad point answers 400. Not yet seen: the 3D view on the phone and a signed-in hunt run.
+- **Also noticed:** the production address answers without Vercel sign-in (home page 200). Rule 1 says the site stays behind deployment protection; on this project that appears to cover preview addresses only. Colin to check in Vercel settings.
+
 ## Side effects noticed
 
 - With sheets now visible over pages, the sheet's 90% transparency lets the page behind show through (KL-038, Phase 4). See `screenshots/after/KL-001-find-sheet-from-notebook-390.jpg`.
