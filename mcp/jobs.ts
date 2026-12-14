@@ -1,5 +1,5 @@
 // Long scans as background jobs, saved to a folder on the Mac so they survive a restart.
-import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { huntTiles, areaKm2, inPolygon, MAX_AREA_KM2, TILE_CORE_M, type HuntTile, type Ring } from '../src/hunt/tiles.js';
 import type { HuntCandidateRow } from '../src/hunt/scanTile.js';
@@ -38,7 +38,12 @@ export interface Job {
   failed: { idx: number; error: string }[];
   sources: string[];
   overviewFactor: number;
+  /** Put out of sight in the Archive folder; still readable, never resumed. */
+  archived?: true;
 }
+
+/** Folder inside the reports folder that holds archived scans and surveys. */
+export const ARCHIVE_DIR = 'Archive';
 
 export interface JobCandidate extends HuntCandidateRow { tile: number; rank: number }
 
@@ -84,19 +89,74 @@ export class JobManager {
     this.retries = opts.retries ?? 2;
     this.retryDelayMs = opts.retryDelayMs ?? 5000;
     mkdirSync(dir, { recursive: true });
-    for (const name of readdirSync(dir)) {
-      const f = join(dir, name, 'job.json');
+    this.load(dir, false);
+    if (existsSync(join(dir, ARCHIVE_DIR))) this.load(join(dir, ARCHIVE_DIR), true);
+  }
+
+  private load(root: string, archived: boolean): void {
+    for (const name of readdirSync(root)) {
+      const f = join(root, name, 'job.json');
       if (!existsSync(f)) continue;
       try {
         const job = JSON.parse(readFileSync(f, 'utf8')) as Job;
+        // Where the folder lies decides, so a folder moved by hand is still read correctly.
+        if (archived) job.archived = true; else delete job.archived;
         this.jobs.set(job.id, job);
-        const cf = join(dir, name, 'candidates.json');
+        const cf = join(root, name, 'candidates.json');
         this.cands.set(job.id, existsSync(cf) ? JSON.parse(readFileSync(cf, 'utf8')) : []);
       } catch { /* a damaged folder is skipped */ }
     }
   }
 
-  folder(id: string): string { return join(this.dir, id); }
+  folder(id: string): string { return this.jobs.get(id)?.archived ? join(this.dir, ARCHIVE_DIR, id) : join(this.dir, id); }
+
+  private busy(id: string): string | null {
+    const job = this.jobs.get(id);
+    if (!job) return `No job ${id}.`;
+    if (this.running.has(id)) return 'That scan is still running; stop it first.';
+    return null;
+  }
+
+  /** Move a stopped job's folder into Archive. */
+  archive(id: string): Result<true> {
+    const bad = this.busy(id);
+    if (bad) return { error: bad };
+    const job = this.jobs.get(id)!;
+    if (job.archived) return { data: true };
+    try {
+      mkdirSync(join(this.dir, ARCHIVE_DIR), { recursive: true });
+      renameSync(join(this.dir, id), join(this.dir, ARCHIVE_DIR, id));
+    } catch (e) { return { error: `The folder could not be moved: ${e instanceof Error ? e.message : 'unknown error'}` }; }
+    job.archived = true;
+    // A scan stopped part-way stays stopped while archived.
+    if (job.state === 'running') job.state = 'cancelled';
+    this.save(job);
+    return { data: true };
+  }
+
+  /** Bring an archived job back beside the others. */
+  unarchive(id: string): Result<true> {
+    const bad = this.busy(id);
+    if (bad) return { error: bad };
+    const job = this.jobs.get(id)!;
+    if (!job.archived) return { data: true };
+    try { renameSync(join(this.dir, ARCHIVE_DIR, id), join(this.dir, id)); }
+    catch (e) { return { error: `The folder could not be moved: ${e instanceof Error ? e.message : 'unknown error'}` }; }
+    delete job.archived;
+    this.save(job);
+    return { data: true };
+  }
+
+  /** Delete a stopped job and its folder for good. */
+  remove(id: string): Result<true> {
+    const bad = this.busy(id);
+    if (bad) return { error: bad };
+    try { rmSync(this.folder(id), { recursive: true, force: true }); }
+    catch (e) { return { error: `The folder could not be deleted: ${e instanceof Error ? e.message : 'unknown error'}` }; }
+    this.jobs.delete(id);
+    this.cands.delete(id);
+    return { data: true };
+  }
 
   /** Call fn each time a job stops running, finished or cancelled. */
   onStop(fn: (id: string) => void): void { this.stopped.push(fn); }
@@ -109,7 +169,7 @@ export class JobManager {
     const now = new Date();
     const name = opts.name?.trim() || 'Area scan';
     let id = `${stamp(now)}-${slug(name) || 'area'}`;
-    for (let k = 2; this.jobs.has(id) || existsSync(this.folder(id)); k++) id = `${stamp(now)}-${slug(name) || 'area'}-${k}`;
+    for (let k = 2; this.jobs.has(id) || existsSync(join(this.dir, id)) || existsSync(join(this.dir, ARCHIVE_DIR, id)); k++) id = `${stamp(now)}-${slug(name) || 'area'}-${k}`;
     const cols = Math.ceil(((area.east - area.west) * 111000 * Math.cos(((area.south + area.north) / 2) * Math.PI / 180)) / TILE_CORE_M);
     const job: Job = {
       id, name, created: now.toISOString(), area, ...(opts.ring ? { ring: opts.ring } : {}), minScore: opts.minScore ?? DEFAULT_MIN_SCORE, engine: ENGINE_VERSION,
@@ -130,7 +190,8 @@ export class JobManager {
 
   get(id: string): Job | undefined { return this.jobs.get(id); }
 
-  list(): Job[] { return [...this.jobs.values()].sort((a, b) => b.created.localeCompare(a.created)); }
+  /** Jobs newest first; archived ones only when asked for. */
+  list(includeArchived = false): Job[] { return [...this.jobs.values()].filter((j) => includeArchived || !j.archived).sort((a, b) => b.created.localeCompare(a.created)); }
 
   /** Candidates best first, numbered from 1. */
   candidates(id: string): JobCandidate[] {
@@ -152,6 +213,7 @@ export class JobManager {
   resume(id: string): Result<true> {
     const job = this.jobs.get(id);
     if (!job) return { error: `No job ${id}.` };
+    if (job.archived) return { error: 'That scan is archived; bring it back with unarchive_scans first.' };
     if (this.running.has(id)) return { data: true };
     if (job.state === 'done' && !job.failed.length) return { error: 'That scan is already finished, with every tile read.' };
     job.state = 'running';

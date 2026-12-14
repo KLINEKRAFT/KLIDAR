@@ -121,4 +121,33 @@ describe('SurveyManager', () => {
     expect(surveys.counts(s.id)).toMatchObject({ areas: 3, done: 3 });
     expect(surveys.cancel('nope')).toBe(false);
   });
+
+  it('archives, restores and removes a survey together with its area scans', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const s = surveys.start(file(2));
+    expect(surveys.archive(s.id)).toHaveProperty('error');   // still running
+    await surveys.idle(s.id);
+    const ids = surveys.get(s.id)!.areas.map((a) => a.jobId!);
+    expect(surveys.owner(ids[0])!.id).toBe(s.id);
+    expect(surveys.archive(s.id)).toEqual({ data: true });
+    expect(existsSync(join(d, 'Archive', 'surveys', s.id, 'survey.json'))).toBe(true);
+    for (const id of ids) expect(existsSync(join(d, 'Archive', id, 'job.json'))).toBe(true);
+    expect(surveys.list()).toHaveLength(0);
+    expect(surveys.list(true)).toHaveLength(1);
+
+    const jobs2 = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    const surveys2 = new SurveyManager(d, jobs2);
+    expect(surveys2.get(s.id)!.archived).toBe(true);
+    expect(surveys2.counts(s.id)).toMatchObject({ areas: 2, done: 2 });
+    expect(surveys2.unarchive(s.id)).toEqual({ data: true });
+    expect(existsSync(join(d, 'surveys', s.id, 'survey.json'))).toBe(true);
+    expect(jobs2.list().map((j) => j.id)).toEqual(expect.arrayContaining(ids));
+
+    expect(surveys2.remove(s.id)).toEqual({ data: true });
+    expect(surveys2.get(s.id)).toBeUndefined();
+    for (const id of ids) expect(jobs2.get(id)).toBeUndefined();
+    expect(existsSync(join(d, 'surveys', s.id))).toBe(false);
+  });
 });

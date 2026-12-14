@@ -153,4 +153,41 @@ describe('JobManager with an outline', () => {
     await jobs.idle(r.data.id);
     expect(jobs.get(r.data.id)!.skipped).toEqual({ roads: 2, wells: 1 });
   });
+
+  it('archives a finished job into Archive, finds it again after a restart, and restores it', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, fakeRunner(), { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    const id = r.data.id;
+    expect(jobs.archive(id)).toHaveProperty('error');   // still running
+    await jobs.idle(id);
+    expect(jobs.archive(id)).toEqual({ data: true });
+    expect(existsSync(join(d, id))).toBe(false);
+    expect(existsSync(join(d, 'Archive', id, 'job.json'))).toBe(true);
+    expect(jobs.folder(id)).toBe(join(d, 'Archive', id));
+    expect(jobs.list().map((j) => j.id)).not.toContain(id);
+    expect(jobs.list(true).map((j) => j.id)).toContain(id);
+
+    const again = new JobManager(d, fakeRunner(), { concurrency: 1, retries: 0 });
+    expect(again.get(id)!.archived).toBe(true);
+    expect(again.candidates(id)).toHaveLength(9);
+    expect(again.resumeInterrupted()).toEqual([]);
+    expect(again.unarchive(id)).toEqual({ data: true });
+    expect(existsSync(join(d, id, 'job.json'))).toBe(true);
+    expect(again.list().map((j) => j.id)).toContain(id);
+    expect(again.archive('nope')).toHaveProperty('error');
+  });
+
+  it('removes a finished job for good, never a running one', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, fakeRunner(), { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    expect(jobs.remove(r.data.id)).toHaveProperty('error');
+    await jobs.idle(r.data.id);
+    expect(jobs.remove(r.data.id)).toEqual({ data: true });
+    expect(existsSync(join(d, r.data.id))).toBe(false);
+    expect(jobs.get(r.data.id)).toBeUndefined();
+  });
 });
