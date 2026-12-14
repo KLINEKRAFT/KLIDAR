@@ -78,7 +78,8 @@ About 15 seconds per 2 km tile, several at a time: 25 km2 takes about a minute, 
 - A ranked list you can filter by lowest score and by look-alike, and sort by score, width or height.
 - Each score as bars in percent: seen across scales, dome match, roundness, height in range, and what was taken off.
 - The overview map with a marker on each of the top 30; select one to jump to it.
-- For each of the top possibilities, the three-view sheet and a 3D relief that turns; drag it to turn it yourself.
+- For each of the top possibilities, the three-view sheet and the lidar points in 3D, as on the phone: drag to turn and tilt, pinch or use Zoom to move in, colour by height, class or brightness, stretch the height, and split the classes into layers. The points come from the same USGS 3DEP point cloud the phone uses and are saved inside the page, so it still works offline. If the points cannot be read in time, that possibility shows a simpler turning relief of the ground instead.
+- The laws and the reporting number are in `report.md` and the chat report, not on this page.
 
 Pictures sent to the chat are kept small so the chat can carry them: the overview is a reduced copy, and the sheets stop when the limit is reached. The full-size files are always in the folder.
 

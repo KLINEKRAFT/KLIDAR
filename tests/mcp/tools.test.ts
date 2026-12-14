@@ -22,7 +22,8 @@ const setup = () => {
   const views = vi.fn(async () => raster(12, 6, [90, 90, 90]));
   const relief = vi.fn(async () => ({ n: 4, cellM: 10, z: [0, 0, 0, 0, 0, 50, 60, 0, 0, 55, 70, 0, 0, 0, 0, 0] }));
   const open = vi.fn(async () => {});
-  return { d, jobs, views, relief, open, tools: createTools(jobs, { views, relief, open }) };
+  const points = vi.fn(async () => ({ n: 2, halfM: 75, riseM: 4, dataset: 'FL_Test_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' }));
+  return { d, jobs, views, relief, open, points, tools: createTools(jobs, { views, relief, open, points }) };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
@@ -159,7 +160,6 @@ describe('MCP tools', () => {
     expect(html).toMatch(/data:image\/png;base64,/);
     expect(html).toMatch(/possib/i);
     expect(html).not.toMatch(/confirmed (mound|site)/i);
-    expect(html).toContain('872.05');
     expect(html).toMatch(/Keep the coordinates private/);
     expect(relief).toHaveBeenCalledTimes(3);
     const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1]);
@@ -167,6 +167,42 @@ describe('MCP tools', () => {
     expect(data.candidates[0].rank).toBe(1);
     expect(data.candidates[0].relief.n).toBe(4);
     expect(data.candidates[5].relief).toBeUndefined();
+  });
+
+  it('the page carries the lidar points of the top possibilities for a 3D view like the phone', async () => {
+    const { tools, id, d, points } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    const html = readFileSync(join(d, id, 'report.html'), 'utf8');
+    expect(points).toHaveBeenCalledTimes(3);
+    const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1]);
+    expect(data.candidates[0].points.n).toBe(2);
+    expect(data.candidates[0].points.dataset).toBe('FL_Test_2018');
+    expect(data.candidates[5].points).toBeUndefined();
+    expect(html).toMatch(/getContext\('webgl'/);
+    expect(html).toMatch(/Lidar points in 3D/);
+  });
+
+  it('points that are slow to arrive do not hold the report up', async () => {
+    const s = setup();
+    const never = vi.fn(() => new Promise<null>(() => {}));
+    const tools = createTools(s.jobs, { views: s.views, relief: s.relief, points: never, pointsBudgetMs: 30 });
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await s.jobs.idle(id);
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const html = readFileSync(join(s.d, id, 'report.html'), 'utf8');
+    const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1]);
+    expect(data.candidates[0].points).toBeUndefined();
+    expect(data.candidates[0].relief.n).toBe(4);
+  });
+
+  it('the interactive page has no laws panel; the written report keeps the laws', async () => {
+    const { tools, id, d } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    const html = readFileSync(join(d, id, 'report.html'), 'utf8');
+    expect(html).not.toMatch(/Laws and reporting|1168|ARPA|Archaeological Resources/i);
+    expect(html).toMatch(/possib/i);
+    expect(readFileSync(join(d, id, 'report.md'), 'utf8')).toMatch(/law/i);
   });
 
   it('open_report opens the saved page, and asks for a report first when there is none', async () => {
