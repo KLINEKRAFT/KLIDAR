@@ -1,0 +1,121 @@
+// @vitest-environment node
+import { mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { JobManager, type TileRunner, type TileOutcome } from '../../mcp/jobs';
+import { SurveyManager } from '../../mcp/surveys';
+import { parseSurvey, type ParsedSurvey } from '../../mcp/surveyFile';
+import type { HuntTile } from '../../src/hunt/tiles';
+
+const dir = () => mkdtempSync(join(tmpdir(), 'klidar-surveys-'));
+// Small circles a few km apart: one tile each.
+const file = (n: number): ParsedSurvey => {
+  const r = parseSurvey(JSON.stringify({ name: 'Test survey', areas: Array.from({ length: n }, (_, i) => ({ name: `Spot ${i + 1}`, lat: 35.3 + i * 0.05, lng: -94.6, radius_m: 300 })) }));
+  if ('error' in r) throw new Error(r.error);
+  return r.data;
+};
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+
+/** One candidate at each area's centre; score rises with latitude. Tracks how many tiles run at once. */
+function runner(opts: { failLat?: number; hold?: boolean } = {}) {
+  const state = { calls: 0, now: 0, most: 0, release: [] as (() => void)[] };
+  const run: TileRunner = async (tile: HuntTile): Promise<TileOutcome> => {
+    state.calls++; state.now++; state.most = Math.max(state.most, state.now);
+    if (opts.hold) await new Promise<void>((r) => state.release.push(r)); else await tick();
+    state.now--;
+    // Each 300 m circle sits in the north-west corner of its one tile; put the candidate at the circle's centre.
+    const lat = tile.core[3] - 300 / 111000, lng = tile.core[0] + 300 / (111000 * Math.cos((tile.core[3] * Math.PI) / 180));
+    if (opts.failLat !== undefined && Math.abs(lat - opts.failLat) < 0.02) return { error: 'read-failed' };
+    return { candidates: [{ lat, lng, outline: [[lng, lat]], score: Math.round(50 + (lat - 35.3) * 100), height_m: 1, diameter_m: 20, evidence: [], alt: 'Unknown' }], sources: ['S'] };
+  };
+  return Object.assign(run, { state });
+}
+
+describe('SurveyManager', () => {
+  it('scans every area, never more than two at a time, and saves the survey', async () => {
+    const d = dir();
+    const run = runner();
+    const jobs = new JobManager(d, run, { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
+    const s = surveys.start(file(5));
+    expect(s.name).toBe('Test survey');
+    await surveys.idle(s.id);
+    expect(surveys.get(s.id)!.state).toBe('done');
+    expect(run.state.most).toBeLessThanOrEqual(2);
+    const c = surveys.counts(s.id);
+    expect(c).toMatchObject({ areas: 5, done: 5, running: 0, waiting: 0, failed: 0, noLidar: 0, tiles: c.tilesRead });
+    expect(existsSync(join(surveys.folder(s.id), 'survey.json'))).toBe(true);
+  });
+
+  it('gives one ranked list across the areas, tagged with area, job and in-job rank', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const s = surveys.start(file(3));
+    await surveys.idle(s.id);
+    const list = surveys.candidates(s.id);
+    expect(list.map((c) => c.area)).toEqual(['Spot 3', 'Spot 2', 'Spot 1']);
+    expect(list.map((c) => c.overall)).toEqual(list.map((_, i) => i + 1));
+    for (let i = 1; i < list.length; i++) expect(list[i - 1].score).toBeGreaterThanOrEqual(list[i].score);
+    for (const c of list) {
+      expect(c.area).toMatch(/^Spot \d$/);
+      expect(jobs.get(c.jobId)).toBeDefined();
+      expect(c.rank).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('counts an area whose tiles cannot be read as failed and still finishes', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, runner({ failLat: 35.35 }), { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const s = surveys.start(file(3));
+    await surveys.idle(s.id);
+    expect(surveys.get(s.id)!.state).toBe('done');
+    expect(surveys.counts(s.id)).toMatchObject({ areas: 3, done: 2, failed: 1 });
+  });
+
+  it('carries on after a restart without scanning finished areas again', async () => {
+    const d = dir();
+    const first = runner({ hold: true });
+    const jobs1 = new JobManager(d, first, { concurrency: 1, retries: 0 });
+    const surveys1 = new SurveyManager(d, jobs1, { areasAtOnce: 1 });
+    const s = surveys1.start(file(3));
+    await tick();
+    // Finish the first area only, then "quit" with the second mid-scan.
+    first.state.release.shift()!();
+    await tick(30);
+    expect(surveys1.counts(s.id)).toMatchObject({ done: 1, running: 1, waiting: 1 });
+
+    const second = runner();
+    const jobs2 = new JobManager(d, second, { concurrency: 1, retries: 0 });
+    jobs2.resumeInterrupted();
+    const surveys2 = new SurveyManager(d, jobs2, { areasAtOnce: 1 });
+    expect(surveys2.resumeInterrupted()).toEqual([s.id]);
+    await surveys2.idle(s.id);
+    expect(surveys2.get(s.id)!.state).toBe('done');
+    expect(surveys2.counts(s.id)).toMatchObject({ areas: 3, done: 3 });
+    // Only the two unfinished areas were scanned by the new process.
+    expect(second.state.calls).toBe(2);
+  });
+
+  it('cancel starts no more areas; resume carries on with the rest', async () => {
+    const d = dir();
+    const run = runner({ hold: true });
+    const jobs = new JobManager(d, run, { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs, { areasAtOnce: 1 });
+    const s = surveys.start(file(3));
+    await tick();
+    expect(surveys.cancel(s.id)).toBe(true);
+    run.state.release.shift()!();
+    await surveys.idle(s.id);
+    await tick(20);
+    expect(surveys.get(s.id)!.state).toBe('cancelled');
+    expect(run.state.calls).toBe(1);
+
+    expect(surveys.resume(s.id)).toBe(true);
+    for (let i = 0; i < 40 && surveys.get(s.id)!.state === 'running'; i++) { run.state.release.shift()?.(); await tick(); }
+    expect(surveys.get(s.id)!.state).toBe('done');
+    expect(surveys.counts(s.id)).toMatchObject({ areas: 3, done: 3 });
+    expect(surveys.cancel('nope')).toBe(false);
+  });
+});

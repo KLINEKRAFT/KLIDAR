@@ -1,7 +1,7 @@
 // Long scans as background jobs, saved to a folder on the Mac so they survive a restart.
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { huntTiles, areaKm2, MAX_AREA_KM2, TILE_CORE_M, type HuntTile, type Ring } from '../src/hunt/tiles.js';
+import { huntTiles, areaKm2, inPolygon, MAX_AREA_KM2, TILE_CORE_M, type HuntTile, type Ring } from '../src/hunt/tiles.js';
 import type { HuntCandidateRow } from '../src/hunt/scanTile.js';
 import type { UtmWindow } from '../src/elevation/window.js';
 import { ENGINE_VERSION } from '../src/scan/pipeline.js';
@@ -24,6 +24,10 @@ export interface Job {
   created: string;
   finished?: string;
   area: Area;
+  /** An outline inside the box: only tiles touching it are scanned and only possibilities inside it are kept. */
+  ring?: Ring;
+  /** Tiles with no 1 m lidar at all. */
+  noLidar?: number;
   minScore: number;
   engine: string;
   state: JobState;
@@ -46,6 +50,8 @@ export const OVERVIEW_MAX_PX = 1800;
 
 const ringOf = (a: Area): Ring => [[a.west, a.south], [a.east, a.south], [a.east, a.north], [a.west, a.north]];
 export const tilesFor = (a: Area): HuntTile[] => huntTiles(ringOf(a));
+/** The tiles a job scans: those touching its outline when it has one, else the whole box. */
+export const tilesOf = (j: Pick<Job, 'area' | 'ring'>): HuntTile[] => huntTiles(j.ring ?? ringOf(j.area));
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const stamp = (d: Date) => d.toISOString().slice(0, 16).replace(/[-:T]/g, (c) => (c === 'T' ? '-' : c === ':' ? '' : '-'));
@@ -66,6 +72,7 @@ export class JobManager {
   private jobs = new Map<string, Job>();
   private cands = new Map<string, JobCandidate[]>();
   private running = new Map<string, { stop: boolean; done: Promise<void> }>();
+  private stopped: ((id: string) => void)[] = [];
   private readonly concurrency: number;
   private readonly retries: number;
   private readonly retryDelayMs: number;
@@ -89,10 +96,13 @@ export class JobManager {
 
   folder(id: string): string { return join(this.dir, id); }
 
-  start(area: Area, opts: { name?: string; minScore?: number } = {}): Result<Job & { estimateMin: number }> {
+  /** Call fn each time a job stops running, finished or cancelled. */
+  onStop(fn: (id: string) => void): void { this.stopped.push(fn); }
+
+  start(area: Area, opts: { name?: string; minScore?: number; ring?: Ring } = {}): Result<Job & { estimateMin: number }> {
     const bad = checkArea(area);
     if (bad) return { error: bad };
-    const tiles = tilesFor(area);
+    const tiles = tilesOf({ area, ring: opts.ring });
     if (!tiles.length) return { error: 'The area is too small to scan.' };
     const now = new Date();
     const name = opts.name?.trim() || 'Area scan';
@@ -100,7 +110,7 @@ export class JobManager {
     for (let k = 2; this.jobs.has(id) || existsSync(this.folder(id)); k++) id = `${stamp(now)}-${slug(name) || 'area'}-${k}`;
     const cols = Math.ceil(((area.east - area.west) * 111000 * Math.cos(((area.south + area.north) / 2) * Math.PI / 180)) / TILE_CORE_M);
     const job: Job = {
-      id, name, created: now.toISOString(), area, minScore: opts.minScore ?? DEFAULT_MIN_SCORE, engine: ENGINE_VERSION,
+      id, name, created: now.toISOString(), area, ...(opts.ring ? { ring: opts.ring } : {}), minScore: opts.minScore ?? DEFAULT_MIN_SCORE, engine: ENGINE_VERSION,
       state: 'running', tiles: tiles.length, done: [], failed: [], sources: [],
       overviewFactor: Math.max(2, Math.ceil((cols * TILE_CORE_M) / OVERVIEW_MAX_PX)),
     };
@@ -169,7 +179,7 @@ export class JobManager {
   }
 
   private run(job: Job): void {
-    const tiles = tilesFor(job.area);
+    const tiles = tilesOf(job);
     const seen = new Set([...job.done, ...job.failed.map((f) => f.idx)]);
     const queue = tiles.filter((t) => !seen.has(t.idx));
     const ctl = { stop: false, done: Promise.resolve() };
@@ -181,6 +191,7 @@ export class JobManager {
       if (job.state === 'done') job.finished = new Date().toISOString();
       this.save(job);
       this.running.delete(job.id);
+      for (const fn of this.stopped) fn(job.id);
     });
     this.running.set(job.id, ctl);
   }
@@ -196,13 +207,13 @@ export class JobManager {
     }
     if (ctl.stop && 'error' in out && out.error === 'not-run') return;
     if ('error' in out) {
-      if (out.error === 'no-tiles') job.done.push(tile.idx);
+      if (out.error === 'no-tiles') { job.done.push(tile.idx); job.noLidar = (job.noLidar ?? 0) + 1; }
       else job.failed.push({ idx: tile.idx, error: out.error });
     } else {
       const list = this.cands.get(job.id)!;
       const a = job.area;
       // Edge tiles reach past the box; keep only what lies inside the area asked for.
-      const inside = out.candidates.filter((c) => c.lng >= a.west && c.lng <= a.east && c.lat >= a.south && c.lat <= a.north);
+      const inside = out.candidates.filter((c) => c.lng >= a.west && c.lng <= a.east && c.lat >= a.south && c.lat <= a.north && (!job.ring || inPolygon(c.lng, c.lat, job.ring)));
       list.push(...inside.map((c) => ({ ...c, tile: tile.idx, rank: 0 })));
       for (const s of out.sources) if (!job.sources.includes(s)) job.sources.push(s);
       if (out.overview) this.saveOverview(job.id, tile.idx, out.overview);

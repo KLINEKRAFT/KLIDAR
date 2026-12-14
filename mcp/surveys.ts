@@ -1,0 +1,213 @@
+// A bulk survey: many areas from one file, each scanned as an ordinary job, a few at a time.
+// Everything is kept in the reports folder on this Mac, so a survey carries on after a restart.
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Ring } from '../src/hunt/tiles.js';
+import { DEFAULT_MIN_SCORE, type Area, type Job, type JobCandidate, type JobManager } from './jobs.js';
+import type { ParsedSurvey } from './surveyFile.js';
+
+/** Areas scanned at the same time; each one's tiles still share the scan workers. */
+export const AREAS_AT_ONCE = 2;
+
+export interface SurveyAreaState {
+  name: string;
+  ring: Ring;
+  box: Area;
+  tiles: number;
+  jobId?: string;
+  /** Why the area could not be started at all. */
+  error?: string;
+}
+
+export interface Survey {
+  id: string;
+  name: string;
+  created: string;
+  finished?: string;
+  minScore: number;
+  state: 'running' | 'done' | 'cancelled';
+  areas: SurveyAreaState[];
+}
+
+export type AreaStatus = 'waiting' | 'running' | 'done' | 'failed' | 'no-lidar' | 'stopped';
+
+export interface SurveyCounts {
+  areas: number; done: number; running: number; waiting: number; failed: number; noLidar: number;
+  tiles: number; tilesRead: number; candidates: number;
+}
+
+export interface SurveyCandidate extends JobCandidate { area: string; jobId: string; overall: number }
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const stamp = (d: Date) => d.toISOString().slice(0, 16).replace(/[-:T]/g, (c) => (c === 'T' ? '-' : c === ':' ? '' : '-'));
+
+export class SurveyManager {
+  private surveys = new Map<string, Survey>();
+  private waiters = new Map<string, (() => void)[]>();
+  /** Jobs to run again on resume: stopped ones and ones with unread tiles. */
+  private again = new Set<string>();
+  private readonly areasAtOnce: number;
+  private readonly root: string;
+
+  constructor(dir: string, private readonly jobs: JobManager, opts: { areasAtOnce?: number } = {}) {
+    this.areasAtOnce = Math.max(1, opts.areasAtOnce ?? AREAS_AT_ONCE);
+    this.root = join(dir, 'surveys');
+    mkdirSync(this.root, { recursive: true });
+    for (const name of readdirSync(this.root)) {
+      const f = join(this.root, name, 'survey.json');
+      if (!existsSync(f)) continue;
+      try { const s = JSON.parse(readFileSync(f, 'utf8')) as Survey; this.surveys.set(s.id, s); } catch { /* a damaged folder is skipped */ }
+    }
+    jobs.onStop((jobId) => {
+      for (const s of this.surveys.values()) if (s.areas.some((a) => a.jobId === jobId)) this.pump(s);
+    });
+  }
+
+  folder(id: string): string { return join(this.root, id); }
+
+  start(p: ParsedSurvey, o: { name?: string; minScore?: number } = {}): Survey {
+    const now = new Date();
+    const name = o.name?.trim() || p.name || 'Survey';
+    let id = `${stamp(now)}-${slug(name) || 'survey'}`;
+    for (let k = 2; this.surveys.has(id) || existsSync(this.folder(id)); k++) id = `${stamp(now)}-${slug(name) || 'survey'}-${k}`;
+    const s: Survey = {
+      id, name, created: now.toISOString(), minScore: o.minScore ?? p.minScore ?? DEFAULT_MIN_SCORE, state: 'running',
+      areas: p.areas.map((a) => ({ name: a.name, ring: a.ring, box: a.box, tiles: a.tiles })),
+    };
+    this.surveys.set(id, s);
+    mkdirSync(this.folder(id), { recursive: true });
+    this.pump(s);
+    return s;
+  }
+
+  get(id: string): Survey | undefined { return this.surveys.get(id); }
+
+  list(): Survey[] { return [...this.surveys.values()].sort((a, b) => b.created.localeCompare(a.created)); }
+
+  status(a: SurveyAreaState): AreaStatus {
+    if (a.error) return 'failed';
+    const j = a.jobId ? this.jobs.get(a.jobId) : undefined;
+    if (!j) return 'waiting';
+    if (j.state === 'running') return 'running';
+    if (j.state === 'cancelled') return 'stopped';
+    if (j.failed.length) return 'failed';
+    return (j.noLidar ?? 0) >= j.tiles ? 'no-lidar' : 'done';
+  }
+
+  counts(id: string): SurveyCounts {
+    const s = this.surveys.get(id);
+    const c: SurveyCounts = { areas: 0, done: 0, running: 0, waiting: 0, failed: 0, noLidar: 0, tiles: 0, tilesRead: 0, candidates: 0 };
+    if (!s) return c;
+    for (const a of s.areas) {
+      c.areas++;
+      c.tiles += a.tiles;
+      const st = this.status(a);
+      if (st === 'done') c.done++;
+      else if (st === 'running') c.running++;
+      else if (st === 'failed') c.failed++;
+      else if (st === 'no-lidar') c.noLidar++;
+      else c.waiting++;
+      const j = a.jobId ? this.jobs.get(a.jobId) : undefined;
+      if (j) { c.tilesRead += j.done.length; c.candidates += this.jobs.candidates(j.id).length; }
+    }
+    return c;
+  }
+
+  /** Every area's possibilities in one list, best first, numbered from 1. */
+  candidates(id: string): SurveyCandidate[] {
+    const s = this.surveys.get(id);
+    if (!s) return [];
+    const all: SurveyCandidate[] = [];
+    for (const a of s.areas) if (a.jobId) for (const c of this.jobs.candidates(a.jobId)) all.push({ ...c, area: a.name, jobId: a.jobId, overall: 0 });
+    all.sort((x, y) => y.score - x.score || x.area.localeCompare(y.area) || x.rank - y.rank);
+    return all.map((c, i) => ({ ...c, overall: i + 1 }));
+  }
+
+  /** Stop the running areas and start no more. */
+  cancel(id: string): boolean {
+    const s = this.surveys.get(id);
+    if (!s) return false;
+    if (s.state === 'running') {
+      s.state = 'cancelled';
+      this.save(s);
+      for (const a of s.areas) if (a.jobId && this.jobs.get(a.jobId)?.state === 'running') this.jobs.cancel(a.jobId);
+      this.settle(s);
+    }
+    return true;
+  }
+
+  /** Carry on: stopped and failed areas are tried again, waiting areas start in turn. */
+  resume(id: string): boolean {
+    const s = this.surveys.get(id);
+    if (!s) return false;
+    s.state = 'running';
+    delete s.finished;
+    for (const a of s.areas) {
+      delete a.error;
+      const st = this.status(a);
+      // A job still winding down after a cancel reads as running here, so it is marked too.
+      if (a.jobId && st !== 'done' && st !== 'no-lidar') this.again.add(a.jobId);
+    }
+    this.pump(s);
+    return true;
+  }
+
+  /** Carry on with the surveys that were running when the app last quit. */
+  resumeInterrupted(): string[] {
+    const ids = this.list().filter((s) => s.state === 'running').map((s) => s.id);
+    for (const id of ids) this.pump(this.surveys.get(id)!);
+    return ids;
+  }
+
+  /** Resolves when the survey is no longer running (for tests and shutdown). */
+  idle(id: string): Promise<void> {
+    const s = this.surveys.get(id);
+    if (!s || s.state !== 'running') return Promise.resolve();
+    return new Promise((done) => { this.waiters.set(id, [...(this.waiters.get(id) ?? []), done]); });
+  }
+
+  /** Start waiting areas until the limit is reached; finish the survey when nothing is left. */
+  private pump(s: Survey): void {
+    if (s.state !== 'running') { this.settle(s); return; }
+    const job = (a: SurveyAreaState): Job | undefined => (a.jobId ? this.jobs.get(a.jobId) : undefined);
+    // A job folder that has gone missing is scanned afresh.
+    for (const a of s.areas) if (a.jobId && !job(a)) delete a.jobId;
+    // A job marked running that nothing is working on (after a restart) is picked up again.
+    for (const a of s.areas) if (job(a)?.state === 'running') this.jobs.resume(a.jobId!);
+    let active = s.areas.filter((a) => job(a)?.state === 'running').length;
+    let waiting = false;
+    for (const a of s.areas) {
+      if (a.error) continue;
+      const j = job(a);
+      if (j && !this.again.has(j.id)) continue;
+      // Still running (or winding down after a cancel): looked at again when it stops.
+      if (j && j.state === 'running') continue;
+      if (j && j.state === 'done' && !j.failed.length) { this.again.delete(j.id); continue; }
+      if (active >= this.areasAtOnce) { waiting = true; break; }
+      if (j) {
+        this.again.delete(j.id);
+        if ('data' in this.jobs.resume(j.id)) active++;
+        continue;
+      }
+      const r = this.jobs.start(a.box, { name: a.name, minScore: s.minScore, ring: a.ring });
+      if ('error' in r) { a.error = r.error; continue; }
+      a.jobId = r.data.id;
+      active++;
+    }
+    if (!active && !waiting) { s.state = 'done'; s.finished = new Date().toISOString(); }
+    this.save(s);
+    this.settle(s);
+  }
+
+  private settle(s: Survey): void {
+    if (s.state === 'running') return;
+    const w = this.waiters.get(s.id);
+    this.waiters.delete(s.id);
+    for (const done of w ?? []) done();
+  }
+
+  private save(s: Survey): void {
+    mkdirSync(this.folder(s.id), { recursive: true });
+    writeFileSync(join(this.folder(s.id), 'survey.json'), JSON.stringify(s));
+  }
+}

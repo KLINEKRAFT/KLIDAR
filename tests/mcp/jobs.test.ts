@@ -112,3 +112,36 @@ describe('JobManager', () => {
     expect(r.data.estimateMin).toBeGreaterThan(0);
   });
 });
+
+describe('JobManager with an outline', () => {
+  // A thin triangle in the north-west corner of AREA.
+  const ring: [number, number][] = [[AREA.west, AREA.north], [AREA.west + 0.012, AREA.north], [AREA.west, AREA.north - 0.012]];
+
+  it('scans only the tiles the outline touches and keeps only what lies inside it', async () => {
+    const run = fakeRunner();
+    const jobs = new JobManager(dir(), run, { concurrency: 2, retries: 0 });
+    const r = jobs.start(AREA, { name: 'Outline', ring });
+    if ('error' in r) throw new Error(r.error);
+    expect(r.data.tiles).toBeLessThan(9);
+    expect(r.data.tiles).toBeGreaterThan(0);
+    await jobs.idle(r.data.id);
+    expect(run.calls).toHaveLength(r.data.tiles);
+    // The fake puts one candidate at each tile centre; the first tile's centre is outside this thin triangle.
+    const { inPolygon } = await import('../../src/hunt/tiles');
+    for (const c of jobs.candidates(r.data.id)) expect(inPolygon(c.lng, c.lat, ring)).toBe(true);
+    expect(jobs.get(r.data.id)!.ring).toEqual(ring);
+  });
+
+  it('counts tiles with no lidar and tells listeners when a job stops', async () => {
+    const run: TileRunner = async (tile) => (tile.idx % 2 ? { error: 'no-tiles' } : { candidates: [], sources: ['S'] });
+    const jobs = new JobManager(dir(), run, { concurrency: 3, retries: 0 });
+    const stopped: string[] = [];
+    jobs.onStop((id) => stopped.push(id));
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    expect(jobs.get(r.data.id)!.noLidar).toBe(4);
+    expect(jobs.get(r.data.id)!.done).toHaveLength(9);
+    expect(stopped).toEqual([r.data.id]);
+  });
+});

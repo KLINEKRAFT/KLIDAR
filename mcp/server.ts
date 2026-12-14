@@ -10,6 +10,8 @@ import { createTools } from './tools.js';
 import { lidarViews, lidarRelief } from './lidarViews.js';
 import { openFile } from './openFile.js';
 import { lidarPoints } from './lidarPoints.js';
+import { SurveyManager } from './surveys.js';
+import { createSurveyTools } from './surveyTools.js';
 
 declare const __KLIDAR_VERSION__: string;
 
@@ -17,14 +19,15 @@ const dir = process.env.KLIDAR_REPORTS_DIR || join(homedir(), 'Documents', 'KLID
 const size = Math.max(1, Number(process.env.KLIDAR_CONCURRENCY) || Math.min(4, cpus().length - 1));
 const pool = workerPool(new URL('./scan-worker.mjs', import.meta.url), size);
 const jobs = new JobManager(dir, pool, { concurrency: size });
-const tools = createTools(jobs, { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile });
+const surveys = new SurveyManager(dir, jobs);
+const tools = { ...createTools(jobs, { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile }), ...createSurveyTools(surveys, jobs) };
 
 const server = new McpServer({ name: 'klidar', version: typeof __KLIDAR_VERSION__ === 'string' ? __KLIDAR_VERSION__ : 'dev' });
 for (const [name, t] of Object.entries(tools)) {
   server.registerTool(name, { title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args: unknown) => t.handler(args));
 }
 
-const resumed = jobs.resumeInterrupted();
+const resumed = [...jobs.resumeInterrupted(), ...surveys.resumeInterrupted()];
 // stdout carries the protocol, so notes go to stderr (Claude Desktop keeps them in its MCP log).
 console.error(`klidar: reports in ${dir}, ${size} scan workers${resumed.length ? `, resumed ${resumed.join(', ')}` : ''}`);
 const transport = new StdioServerTransport();
