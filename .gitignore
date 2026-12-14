@@ -6,3 +6,5 @@ dist/
 .env.local
 .env.*.local
 mcp/dist/
+bench/dist/
+bench/data/
