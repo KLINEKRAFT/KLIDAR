@@ -226,6 +226,6 @@ Built (v0.7.0):
 ## Ops, ongoing
 
 - Keep `get_advisors` (security and performance) clean after each migration.
-- Confirm Vercel deployment protection is still on for production and previews.
+- Confirm Vercel deployment protection (Standard Protection) is still on. It covers preview and per-deployment addresses; the production address is open and relies on the Supabase sign-in.
 - Supabase storage cleanup: deleting an auth user doesn't remove their snapshot files. Add a cleanup step if accounts are ever removed.
 - Watch storage size; snapshots are about 200 to 400 KB each.

@@ -26,7 +26,7 @@ Never paste or commit the Supabase secret or service-role key.
 
 1. **Privacy.** Candidate, find and site locations are never published or shared automatically:
    - no share links and no public URLs;
-   - the site stays behind Vercel deployment protection;
+   - preview and per-deployment addresses stay behind Vercel deployment protection (Standard Protection). The production address is open, so every find, site, hunt and snapshot must stay behind the Supabase sign-in, and nothing private may be built into the app itself;
    - the snapshot bucket stays private, with signed URLs that last at most 1 hour;
    - a privacy warning shows before every export;
    - nothing is sent anywhere automatically.
