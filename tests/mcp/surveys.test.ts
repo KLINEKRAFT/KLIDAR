@@ -106,11 +106,14 @@ describe('SurveyManager', () => {
     const s = surveys.start(file(3));
     await tick();
     expect(surveys.cancel(s.id)).toBe(true);
+    // The area in hand finishes its tile before it stops; the rest never start.
+    expect(surveys.counts(s.id)).toMatchObject({ running: 1, stopped: 0, waiting: 2 });
     run.state.release.shift()!();
     await surveys.idle(s.id);
     await tick(20);
     expect(surveys.get(s.id)!.state).toBe('cancelled');
     expect(run.state.calls).toBe(1);
+    expect(surveys.counts(s.id)).toMatchObject({ running: 0, stopped: 1, waiting: 2 });
 
     expect(surveys.resume(s.id)).toBe(true);
     for (let i = 0; i < 40 && surveys.get(s.id)!.state === 'running'; i++) { run.state.release.shift()?.(); await tick(); }

@@ -47,6 +47,8 @@ test('a mapped well on the rise marks it as a likely pad; a failed well lookup c
   const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
   const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], wells: async () => { throw new Error('down'); } });
   if (!('candidates' in base)) throw new Error('expected candidates');
+  // The scan says which look-alike checks it had to do without.
+  expect(base.skipped).toEqual(['wells']);
   const c = base.candidates[0];
   const withWell = await scanTile(tile, 0, {
     findTiles, readWindow, flowlines: async () => [],
@@ -63,6 +65,8 @@ test('mapped ponds reach the scan; a failed pond lookup changes nothing', async 
   const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
   const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], ponds: async () => { throw new Error('down'); } });
   if (!('candidates' in base)) throw new Error('expected candidates');
+  // The scan says which look-alike checks it had to do without.
+  expect(base.skipped).toEqual(['ponds']);
   const c = base.candidates[0];
   const d = 0.0002;
   const ring: [number, number][] = [[c.lng - d, c.lat - d], [c.lng + d, c.lat - d], [c.lng + d, c.lat + d], [c.lng - d, c.lat + d], [c.lng - d, c.lat - d]];
@@ -83,6 +87,8 @@ test('a mapped road beside a small rise marks it as likely roadside fill; a fail
   const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
   const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], roads: async () => { throw new Error('down'); } });
   if (!('candidates' in base)) throw new Error('expected candidates');
+  // The scan says which look-alike checks it had to do without.
+  expect(base.skipped).toEqual(['roads']);
   const c = base.candidates[0];
   expect(c.alt).toBe('Unknown');
   // A road running east to west about 22 m north of the rise.

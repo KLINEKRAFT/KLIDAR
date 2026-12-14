@@ -7,7 +7,9 @@ import { z } from 'zod';
 import type { JobManager } from './jobs.js';
 import type { Tool, ToolResult } from './tools.js';
 import { parseSurvey } from './surveyFile.js';
-import { AREAS_AT_ONCE, type Survey, type SurveyCandidate, type SurveyManager } from './surveys.js';
+import { AREAS_AT_ONCE, type Survey, type SurveyCandidate, type SurveyCounts, type SurveyManager } from './surveys.js';
+import { checksLine } from './tools.js';
+export { checksLine };
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Rejected areas listed in a tool answer; the count of the rest is given. */
@@ -39,6 +41,13 @@ export async function readSurveyFile(path: string): Promise<string> {
   try { return readFileSync(p, 'utf8'); } catch (e) { throw new Error(readFailure(p, e)); }
 }
 
+/** How the areas stand. Once a survey is stopped, the areas in hand are finishing a tile and the rest were never started. */
+export function areasLine(state: Survey['state'], c: SurveyCounts): string {
+  const end = `${c.failed} with tiles that could not be read, ${c.noLidar} with no 1 m lidar`;
+  if (state === 'cancelled') return `${c.areas} areas: ${c.done} done, ${c.running} finishing the tile in hand, ${c.stopped} stopped, ${c.waiting} not started, ${end}.`;
+  return `${c.areas} areas: ${c.done} done, ${c.running} running, ${c.waiting} waiting, ${end}.`;
+}
+
 const text = (t: string) => ({ type: 'text' as const, text: t });
 const fail = (t: string): ToolResult => ({ content: [text(t)], isError: true });
 const f5 = (n: number) => n.toFixed(5);
@@ -57,7 +66,8 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
   };
   const summary = (s: Survey) => {
     const c = surveys.counts(s.id);
-    return `${s.id} (${s.name}): ${s.state}. ${c.areas} areas: ${c.done} done, ${c.running} running, ${c.waiting} waiting, ${c.failed} with tiles that could not be read, ${c.noLidar} with no 1 m lidar. ${c.tilesRead} of ${c.tiles} tiles read. ${c.candidates} possibilities so far. ${took(s)}`.trim();
+    const state = s.state === 'cancelled' ? 'stopped' : s.state;
+    return `${s.id} (${s.name}): ${state}. ${areasLine(s.state, c)} ${c.tilesRead} of ${c.tiles} tiles read. ${c.candidates} possibilities so far. ${took(s)} ${checksLine(c.skipped)}`.replace(/\s+/g, ' ').trim();
   };
 
   return {

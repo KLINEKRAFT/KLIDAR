@@ -13,7 +13,7 @@ export interface Area { west: number; south: number; east: number; north: number
 /** A small hillshade of a tile's window, for the overview map. */
 export interface TileOverview { gray: Uint8Array; w: number; h: number; factor: number; win: UtmWindow }
 
-export type TileOutcome = { candidates: HuntCandidateRow[]; sources: string[]; overview?: TileOverview } | { error: string };
+export type TileOutcome = { candidates: HuntCandidateRow[]; sources: string[]; skipped?: string[]; overview?: TileOverview } | { error: string };
 export type TileRunner = (tile: HuntTile, opts: { minScore: number; overviewFactor: number }) => Promise<TileOutcome>;
 
 export type JobState = 'running' | 'done' | 'cancelled';
@@ -28,6 +28,8 @@ export interface Job {
   ring?: Ring;
   /** Tiles with no 1 m lidar at all. */
   noLidar?: number;
+  /** Look-alike checks (roads, wells, ponds, streams) whose service could not be reached, with the number of tiles scanned without each. */
+  skipped?: Record<string, number>;
   minScore: number;
   engine: string;
   state: JobState;
@@ -216,6 +218,7 @@ export class JobManager {
       const inside = out.candidates.filter((c) => c.lng >= a.west && c.lng <= a.east && c.lat >= a.south && c.lat <= a.north && (!job.ring || inPolygon(c.lng, c.lat, job.ring)));
       list.push(...inside.map((c) => ({ ...c, tile: tile.idx, rank: 0 })));
       for (const s of out.sources) if (!job.sources.includes(s)) job.sources.push(s);
+      for (const k of out.skipped ?? []) job.skipped = { ...job.skipped, [k]: (job.skipped?.[k] ?? 0) + 1 };
       if (out.overview) this.saveOverview(job.id, tile.idx, out.overview);
       job.done.push(tile.idx);
       writeFileSync(join(this.folder(job.id), 'candidates.json'), JSON.stringify(list));

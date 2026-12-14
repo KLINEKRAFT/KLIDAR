@@ -33,7 +33,11 @@ export type AreaStatus = 'waiting' | 'running' | 'done' | 'failed' | 'no-lidar' 
 
 export interface SurveyCounts {
   areas: number; done: number; running: number; waiting: number; failed: number; noLidar: number;
+  /** Areas stopped part-way by cancel. */
+  stopped: number;
   tiles: number; tilesRead: number; candidates: number;
+  /** Look-alike checks that could not be reached, with the tiles scanned without each. */
+  skipped: Record<string, number>;
 }
 
 export interface SurveyCandidate extends JobCandidate { area: string; jobId: string; overall: number }
@@ -96,7 +100,7 @@ export class SurveyManager {
 
   counts(id: string): SurveyCounts {
     const s = this.surveys.get(id);
-    const c: SurveyCounts = { areas: 0, done: 0, running: 0, waiting: 0, failed: 0, noLidar: 0, tiles: 0, tilesRead: 0, candidates: 0 };
+    const c: SurveyCounts = { areas: 0, done: 0, running: 0, waiting: 0, failed: 0, noLidar: 0, stopped: 0, tiles: 0, tilesRead: 0, candidates: 0, skipped: {} };
     if (!s) return c;
     for (const a of s.areas) {
       c.areas++;
@@ -106,9 +110,13 @@ export class SurveyManager {
       else if (st === 'running') c.running++;
       else if (st === 'failed') c.failed++;
       else if (st === 'no-lidar') c.noLidar++;
+      else if (st === 'stopped') c.stopped++;
       else c.waiting++;
       const j = a.jobId ? this.jobs.get(a.jobId) : undefined;
-      if (j) { c.tilesRead += j.done.length; c.candidates += this.jobs.candidates(j.id).length; }
+      if (j) {
+        c.tilesRead += j.done.length; c.candidates += this.jobs.candidates(j.id).length;
+        for (const [k, n] of Object.entries(j.skipped ?? {})) c.skipped[k] = (c.skipped[k] ?? 0) + n;
+      }
     }
     return c;
   }
