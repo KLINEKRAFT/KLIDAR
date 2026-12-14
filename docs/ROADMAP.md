@@ -251,4 +251,14 @@ Follow-up to the Spiro check. Engine 0.7.0.
 - **Mound groups:** the pimple-field penalty fades out when the neighbouring rises have a median height above 0.5 to 0.65 m, so a group of taller built mounds is not treated as a pimple field.
 - **Checked on public parks other than Spiro** (saved 1 m lidar; grids and coordinates stay out of git): Mound City group's enclosure mounds went from 55 to 67 with a pimple flag to 87 to 96 with none; Moundville's platform mounds come through the large pass at 92 to 97; the Spiro road bumps fell from 93, 90 and 76 to 68, 65 and 51; the Spiro pimple fields stay down.
 - **Not done:** rows of low uniform mounds (Effigy Mounds) still read like a pimple field. Bumps beside private or facility drives that the Census does not map are not caught. The thresholds come from five parks, not a labelled test set.
+- **Ring ditch taken back out of the score (engine 0.7.1):** Colin's 0.7.0 rescan of Spiro put the two ring-ditch rises first and second, and the sheets show a lump in pitted ground by the river bank and a knob in a dug hollow. Across the six saved grids those were the only two rises the bonus lifted, and no known mound gained from it. The dip is still measured and noted in the evidence, without points. Still open: screening rises that sit in pits or rough, dug ground.
 
+
+## Next: bulk survey import (asked for 2026-12-14; Ask first)
+
+Not started. Take this up once Colin is happy with the scan reports.
+
+- **Ask:** one JSON file with hundreds of areas; the app makes a boundary for each and adds them all to a lidar processing queue.
+- **Looks possible:** hunts already split an area into tiles and work through them in the background, and the connector already queues scan jobs. The import would read the file, check each area, and create the hunts or jobs.
+- **To settle in a design first:** the file format (GeoJSON polygons, boxes, or centre plus radius; a name per area); whether it runs through the phone app's hunts, the Mac connector, or both; limits on area size and on the total, since hundreds of areas is a lot of lidar reading; how progress, failures and re-runs of single areas are shown; what happens to areas with no 1 m lidar.
+- **Privacy:** the file holds locations, so it is read on the device or the Mac only, never committed and never uploaded anywhere except the owner-only tables.
