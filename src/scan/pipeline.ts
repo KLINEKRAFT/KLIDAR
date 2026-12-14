@@ -1,6 +1,6 @@
 import { fillNoData, smooth3, type Grid } from './grid.js';
 import { localRelief, riseHeight } from './relief.js';
-import { findBlobs, MAX_DIAM_M, type Blob } from './blobs.js';
+import { findBlobs, splitBlobs, MAX_DIAM_M, type Blob } from './blobs.js';
 import { flankSlope, scoreLarge, LARGE_MAX_DIAM_M, LARGE_MIN_RISE_M, LARGE_MIN_SLOPE } from './large.js';
 import { domeMatch } from './template.js';
 import { flowAccumulation, penalties } from './context.js';
@@ -56,7 +56,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.8.1';
+export const ENGINE_VERSION = '0.9.0';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -109,7 +109,8 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     // Rises cut by the scan edge are unmeasurable; pan to see them whole.
     return !edge && bad / b.cells.length <= MAX_NODATA_SHARE;
   };
-  const blobs = findBlobs(g, rise, MIN_RISE_M).filter(whole);
+  // Mounds standing on shared ground are traced as one wide rise; the parts are judged on their own too.
+  const blobs = [...findBlobs(g, rise, MIN_RISE_M, undefined, undefined, true), ...splitBlobs(g, rise, MIN_RISE_M)].filter(whole);
   const large = findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M).filter(whole);
   const field = findBlobs(g, rise, FIELD_RISE_M);
   const flow = flowAccumulation(g);

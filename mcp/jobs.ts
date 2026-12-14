@@ -49,8 +49,8 @@ export interface JobCandidate extends HuntCandidateRow { tile: number; rank: num
 
 export interface JobOptions { concurrency?: number; retries?: number; retryDelayMs?: number }
 
-/** Seconds one worker spends on a tile (download, look-alike lookups, scan). Runs on the Mac measured about 40 and about 70, so this is a rough middle; scan_status gives the measured pace once a scan is under way. */
-export const SECONDS_PER_TILE = 45;
+/** Measured on a 324-tile, 1,000 km2 scan on the Mac (2026-12-14): 78 minutes with four workers, 58 s a tile each. */
+export const SECONDS_PER_TILE = 58;
 export const DEFAULT_MIN_SCORE = 50;
 /** Widest overview image, in pixels. */
 export const OVERVIEW_MAX_PX = 1800;
