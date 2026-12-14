@@ -44,10 +44,12 @@ export interface PipelineOptions {
   wellsUtm?: WellUtm[];
   /** USGS NHD lake, pond and reservoir outlines (lng/lat rings); pond surfaces are also found in the lidar. */
   ponds?: [number, number][][];
+  /** Most candidates returned; defaults to MAX_CANDIDATES, the phone's list. Whole-tile scans ask for more. */
+  maxCandidates?: number;
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.5.0';
+export const ENGINE_VERSION = '0.6.0';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -56,6 +58,8 @@ export const MIN_SCORE = 30;
 export const MAX_CANDIDATES = 20;
 /** Lowest peak height that becomes a candidate (target is 0.5 to 4 m). */
 export const MIN_RISE_M = 0.4;
+/** Lowest rise counted as a neighbour by the pimple mound crowd check. */
+export const FIELD_RISE_M = 0.25;
 /** Share of a footprint allowed to sit on filled no-data. */
 const MAX_NODATA_SHARE = 0.1;
 /** Rises within this many cells of the scan edge are cut off by it (the border itself always reads as zero rise). */
@@ -95,6 +99,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     // Rises cut by the scan edge are unmeasurable; pan to see them whole.
     return !edge && bad / b.cells.length <= MAX_NODATA_SHARE;
   });
+  const field = findBlobs(g, rise, FIELD_RISE_M);
   const flow = flowAccumulation(g);
   if (streams.length) burnStreams(flow, g, linesToUtm(streams, g.zone));
   check();
@@ -106,12 +111,12 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
     const ci = row * g.w + col;
     const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water));
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });
   }
   out.sort((a, b) => b.score - a.score);
   onStep('rank', 100);
-  return out.slice(0, MAX_CANDIDATES);
+  return out.slice(0, opts.maxCandidates ?? MAX_CANDIDATES);
 }

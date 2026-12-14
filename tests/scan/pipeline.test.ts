@@ -89,3 +89,44 @@ test('rough ground with no real mounds gives no candidates', () => {
   const c = runPipeline(g);
   expect(c).toEqual([]);
 });
+
+// Seen at Spiro on 2026-12-14: the top scores sat in fields of low natural domes. Most of those
+// domes are under the 0.4 m candidate height, so the old check, which only counted other
+// candidates within 80 m, saw each flagged one as standing alone.
+test('a small rise in a crowd of lower rises is marked as a likely pimple mound field', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 7, 0.7);
+  // Twelve lower domes scattered unevenly within 150 m, each too low to be a candidate.
+  const spots = [[110, 150], [140, 250], [165, 120], [230, 110], [280, 150], [300, 220], [270, 290], [215, 300], [150, 310], [95, 215], [250, 190], [175, 255]];
+  for (const [x, y] of spots) dome(g, x, y, 6, 0.3);
+  const crowded = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 200), k.y - (g.y0 - 200)) < 10)!;
+  const alone = runPipeline(dome(flat(400, 400), 200, 200, 7, 0.7))[0];
+  expect(alone.alt).toBe('Unknown');
+  expect(crowded.alt).toBe('Pimple mound field');
+  expect(crowded.score).toBeLessThanOrEqual(alone.score - 20);
+  expect(crowded.evidence.some((e) => /similar low rises within 150 m/.test(e))).toBe(true);
+});
+
+test('a few low rises nearby do not mark a rise as a field', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 7, 0.7);
+  for (const [x, y] of [[110, 150], [280, 150], [215, 300], [95, 215]]) dome(g, x, y, 6, 0.3);
+  const c = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 200), k.y - (g.y0 - 200)) < 10)!;
+  expect(c.alt).toBe('Unknown');
+});
+
+test('a larger mound among low rises is not called a pimple mound', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 20, 1.5);
+  const spots = [[110, 150], [140, 250], [165, 120], [230, 110], [280, 150], [300, 220], [270, 290], [215, 300], [150, 310], [95, 215]];
+  for (const [x, y] of spots) dome(g, x, y, 6, 0.3);
+  const c = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 200), k.y - (g.y0 - 200)) < 10)!;
+  expect(c.alt).toBe('Unknown');
+});
+
+test('the candidate cap can be raised for whole-tile scans', () => {
+  const g = flat(900, 900);
+  for (let i = 0; i < 30; i++) dome(g, 100 + (i % 6) * 140, 100 + Math.floor(i / 6) * 160, 12 + (i % 5) * 3, 1 + (i % 4) * 0.4);
+  expect(runPipeline(g)).toHaveLength(20);
+  expect(runPipeline(g, { maxCandidates: 60 })).toHaveLength(30);
+});
