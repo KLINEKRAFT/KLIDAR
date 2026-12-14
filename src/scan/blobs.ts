@@ -36,13 +36,19 @@ export const MAX_DIAM_M = 60;
 const MAX_OUTLINE = 48;
 /** A direction counts toward a ring ditch when the near ring sits this far below the ground beyond it. */
 const DITCH_DIP_M = 0.1;
+/** The core of a rise is the ground joined to its peak above this share of its height; it replaces a footprint more than 1 / CORE_MAX_SHARE times its size. */
+const CORE_SHARE = 0.15;
+const CORE_MAX_SHARE = 0.45;
+/** A part split off a shared footprint is trimmed this far above its saddle, or this share of its height if more. */
+const SADDLE_TRIM_M = 0.05;
+const SADDLE_TRIM_SHARE = 0.1;
 
 /**
  * Connected rises from a rise-height raster. A footprint is every 4-connected
  * cell above EDGE_M; it is kept when its peak reaches minHeightM and its
  * equivalent diameter is 8 to 60 m.
  */
-export function findBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3, minDiamM = MIN_DIAM_M, maxDiamM = MAX_DIAM_M): Blob[] {
+export function findBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3, minDiamM = MIN_DIAM_M, maxDiamM = MAX_DIAM_M, core = false): Blob[] {
   const { w, h, cell } = g;
   const label = new Int32Array(w * h);
   const blobs: Blob[] = [];
@@ -51,18 +57,35 @@ export function findBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3, minDiam
   for (let s = 0; s < rise.length; s++) {
     if (label[s] || rise[s] <= EDGE_M) continue;
     next++;
-    const cells: number[] = [];
+    let cells: number[] = [];
     label[s] = next; stack.push(s);
-    let peak = 0;
+    let peak = 0, peakAt = s;
     while (stack.length) {
       const i = stack.pop()!;
       cells.push(i);
-      if (rise[i] > peak) peak = rise[i];
+      if (rise[i] > peak) { peak = rise[i]; peakAt = i; }
       const y = (i / w) | 0, x = i - y * w;
       if (x > 0) visit(i - 1); if (x < w - 1) visit(i + 1);
       if (y > 0) visit(i - w); if (y < h - 1) visit(i + w);
     }
     if (peak < minHeightM) continue;
+    if (core) {
+      // A mound often stands in a thin apron or trails a low tail (an old wall, a field edge) that
+      // is traced with it and spoils its shape. Where the ground still joined to the peak above
+      // CORE_SHARE of its height is much smaller than the footprint, that core is the rise.
+      const floor = CORE_SHARE * peak, kept: number[] = [];
+      stack.push(peakAt); label[peakAt] = -next;
+      while (stack.length) {
+        const i = stack.pop()!;
+        kept.push(i);
+        const y = (i / w) | 0, x = i - y * w;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+          if (j >= 0 && label[j] === next && rise[j] >= floor) { label[j] = -next; stack.push(j); }
+        }
+      }
+      for (const i of kept) label[i] = next;
+      if (kept.length < CORE_MAX_SHARE * cells.length) cells = kept;
+    }
     const area = cells.length * cell * cell;
     const diameter = 2 * Math.sqrt(area / Math.PI);
     if (diameter < minDiamM || diameter > maxDiamM) continue;
@@ -75,14 +98,88 @@ export function findBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3, minDiam
   }
 }
 
-function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, id: number, label: Int32Array): Blob {
+/**
+ * Rises that share one footprint. Mounds built close together stand on ground that never drops back
+ * to the spill level between them, so findBlobs traces the whole group as a single wide rise. This
+ * walks the rise raster from the top down: each peak grows its own patch, and where two patches that
+ * each stand at least minHeightM above the meeting level touch, both are cut off there, at the
+ * saddle. A part's height is measured from that saddle. Only the first cut of a patch is returned;
+ * the whole footprint is still findBlobs' to report.
+ */
+export function splitBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3, minDiamM = MIN_DIAM_M, maxDiamM = MAX_DIAM_M): Blob[] {
+  const { w, h, cell } = g;
+  const n = w * h;
+  // Cells above the edge level, highest first (counting sort on centimetres).
+  let top = 0;
+  for (let i = 0; i < n; i++) if (rise[i] > top) top = rise[i];
+  const levels = Math.floor(top * 100) + 2;
+  const count = new Uint32Array(levels + 1);
+  for (let i = 0; i < n; i++) if (rise[i] > EDGE_M) count[levels - 1 - Math.floor(rise[i] * 100)]++;
+  let total = 0;
+  for (let k = 0; k < levels; k++) { const c = count[k]; count[k] = total; total += c; }
+  const order = new Uint32Array(total);
+  for (let i = 0; i < n; i++) if (rise[i] > EDGE_M) order[count[levels - 1 - Math.floor(rise[i] * 100)]++] = i;
+
+  const parent = new Int32Array(n).fill(-1);
+  const peak = new Float32Array(n);
+  /** Set once a patch has met another that also stands minHeightM clear: it is a group from then on. */
+  const group = new Uint8Array(n);
+  const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const out: Blob[] = [];
+  let id = 0;
+  const peakAt = new Int32Array(n);
+  const mark = new Int32Array(n);
+  let stamp = 0;
+  const emit = (root: number, level: number) => {
+    // A patch creeps along the saddle before it meets its neighbour, so its foot is trimmed a
+    // little above the meeting level and only the ground still joined to the peak is kept.
+    const floor = level + Math.max(SADDLE_TRIM_M, SADDLE_TRIM_SHARE * (peak[root] - level));
+    stamp++;
+    const cells: number[] = [];
+    const stack = [peakAt[root]];
+    mark[peakAt[root]] = stamp;
+    while (stack.length) {
+      const i = stack.pop()!;
+      cells.push(i);
+      const y = (i / w) | 0, x = i - y * w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j >= 0 && mark[j] !== stamp && parent[j] >= 0 && rise[j] >= floor) { mark[j] = stamp; stack.push(j); }
+      }
+    }
+    const d = 2 * Math.sqrt((cells.length * cell * cell) / Math.PI);
+    if (d < minDiamM || d > maxDiamM) return;
+    out.push(measure(g, rise, Uint32Array.from(cells), peak[root] - level, --id, undefined, level));
+  };
+  for (let q = 0; q < total; q++) {
+    const i = order[q], level = rise[i];
+    parent[i] = i; peak[i] = level; peakAt[i] = i;
+    const y = (i / w) | 0, x = i - y * w;
+    for (let dir = 0; dir < 4; dir++) {
+      const j = dir === 0 ? (x > 0 ? i - 1 : -1) : dir === 1 ? (x < w - 1 ? i + 1 : -1) : dir === 2 ? (y > 0 ? i - w : -1) : (y < h - 1 ? i + w : -1);
+      if (j < 0 || parent[j] < 0) continue;
+      let a = find(i), b = find(j);
+      if (a === b) continue;
+      if (peak[a] < peak[b]) { const t = a; a = b; b = t; }
+      const both = peak[b] - level >= minHeightM;
+      if (both) {
+        if (!group[a]) emit(a, level);
+        if (!group[b]) emit(b, level);
+      }
+      parent[b] = a;
+      if (both) group[a] = 1; else group[a] = group[a] | group[b];
+    }
+  }
+  return out;
+}
+
+function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, id: number, _label?: Int32Array, base = 0): Blob {
   const { w, h, cell } = g;
   const n = cells.length;
   let sx = 0, sy = 0, flat = 0;
   for (const i of cells) {
     const y = (i / w) | 0, x = i - y * w;
     sx += x; sy += y;
-    if (rise[i] >= 0.8 * peak) flat++;
+    if (rise[i] - base >= 0.8 * peak) flat++;
   }
   const mx = sx / n, my = sy / n;
   let cxx = 0, cyy = 0, cxy = 0, rmax = 0;

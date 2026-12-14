@@ -1,4 +1,4 @@
-import { findBlobs } from '../../src/scan/blobs';
+import { findBlobs, splitBlobs } from '../../src/scan/blobs';
 import { riseHeight } from '../../src/scan/relief';
 import { flat, dome, pad, ridge, ditch } from './synth';
 import type { Grid } from '../../src/scan/grid';
@@ -57,4 +57,62 @@ test('rises smaller than 8 m or larger than 60 m across are dropped', () => {
 
 test('rises under the minimum height are ignored', () => {
   expect(blobsOf(dome(flat(200, 200), 100, 100, 15, 0.2))).toHaveLength(0);
+});
+
+describe('splitBlobs', () => {
+  const twoOnASwell = () => dome(dome(pad(flat(240, 240), 120, 120, 110, 70, 0.6), 100, 120, 10, 1.2), 140, 120, 10, 1.2);
+
+  test('two mounds on one swell share a footprint but come apart at the saddle', () => {
+    const g = twoOnASwell();
+    const rise = riseHeight(g);
+    expect(findBlobs(g, rise, 0.4, 8, 500)).toHaveLength(1);
+    const parts = splitBlobs(g, rise, 0.4).sort((a, b) => a.cx - b.cx);
+    expect(parts).toHaveLength(2);
+    expect(parts[0].cx).toBeGreaterThan(95); expect(parts[0].cx).toBeLessThan(105);
+    expect(parts[1].cx).toBeGreaterThan(135); expect(parts[1].cx).toBeLessThan(145);
+    for (const p of parts) {
+      expect(p.diameterM).toBeGreaterThan(12);
+      expect(p.diameterM).toBeLessThan(45);
+      // Height is measured from the saddle, not from the foot of the swell.
+      expect(p.heightM).toBeGreaterThan(0.8);
+      expect(p.heightM).toBeLessThan(1.5);
+      expect(p.circularity).toBeGreaterThan(0.5);
+    }
+  });
+
+  test('a lone dome has nothing to split', () => {
+    const g = dome(flat(200, 200), 100, 100, 15, 1.5);
+    expect(splitBlobs(g, riseHeight(g), 0.4)).toHaveLength(0);
+  });
+
+  test('a small bump on a mound does not split it', () => {
+    const g = dome(dome(flat(200, 200), 100, 100, 20, 2), 108, 100, 3, 0.15);
+    expect(splitBlobs(g, riseHeight(g), 0.4)).toHaveLength(0);
+  });
+});
+
+describe('core footprint', () => {
+  // A mound with a long low tail, like an old wall running off one side.
+  const tailed = () => {
+    const g = dome(flat(240, 240), 100, 120, 10, 1.2);
+    for (let r = 117; r < 123; r++) for (let c = 105; c < 190; c++) g.data[r * g.w + c] = Math.max(g.data[r * g.w + c], 100.1);
+    return g;
+  };
+
+  test('a low tail is traced with the mound unless the core is asked for', () => {
+    const g = tailed();
+    const rise = riseHeight(g);
+    const [whole] = findBlobs(g, rise, 0.4);
+    const [core] = findBlobs(g, rise, 0.4, undefined, undefined, true);
+    expect(whole.elongation).toBeGreaterThan(2);
+    expect(core.elongation).toBeLessThan(1.3);
+    expect(Math.abs(core.cx - 100)).toBeLessThan(2);
+    expect(core.heightM).toBeCloseTo(1.2, 1);
+  });
+
+  test('a clean dome keeps its whole footprint', () => {
+    const g = dome(flat(200, 200), 100, 100, 5, 0.7);
+    const rise = riseHeight(g);
+    expect(findBlobs(g, rise, 0.4, undefined, undefined, true)[0].diameterM).toBeCloseTo(findBlobs(g, rise, 0.4)[0].diameterM, 5);
+  });
 });

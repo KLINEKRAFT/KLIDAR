@@ -134,6 +134,7 @@ Pictures sent to the chat are kept small so the chat can carry them: the overvie
 - A dip all the way round a round rise is noted in the evidence ("Dip all the way round, N m") but does not change the score. Engine 0.7.0 added up to 12 points for it; engine 0.7.1 took that out after it lifted a knob in a borrow pit and a lump in pitted ground to the top of a Spiro scan.
 - Since engine 0.8.0, a rise whose surrounding ground sits in a dug hollow is marked "Rise in a pit or hollow" and loses 25 points, and a rise with 5% or more of the ground within 60 m pitted or broken is marked "Pitted or broken ground" and loses 15 to 30 points. One borrow pit beside a rise is not enough to trigger it.
 - Large rises are labelled "Large rise, natural or built": at that size the shape alone cannot tell a natural knoll from a large built mound.
+- Since engine 0.9.0, mounds built close together on shared ground are also listed one by one (before, the whole group was traced as one wide rise and the mounds in it were missed), and a mound with a thin apron or a low tail is measured on its core. The wide rise is still listed as a large rise.
 - Since engine 0.8.1, a large rise scores at most 70. It gets far fewer checks than a small rise, so it no longer ranks above a strong small one. When the limit applies the evidence says "Score held at 70".
 
 ## Keeping the reports folder in order

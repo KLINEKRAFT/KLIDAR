@@ -268,6 +268,16 @@ The two poor picks left near the top of the Spiro scan were a knob in a dug holl
 
 In the bulk survey test a 120 m rise scored 92 and ranked fifth, above most small rises, with no score parts to explain it. Large rises (60 to 200 m) skip most of the small-rise checks, so their score now stops at 70 and the evidence says so. Their order among themselves below 70 is unchanged. Not done: a real breakdown or look-alike checks for large rises.
 
+## Shared footprints and cores (engine 0.9.0, 2026-12-14)
+
+The first benchmark run (`docs/bench.md`) showed engine 0.8.1 finding only 17 of 42 labelled mounds at three public sites. Tracing each miss gave two causes in how a rise's footprint is drawn.
+
+- **Shared footprints:** mounds built close together stand on ground that never drops back to the level around the group, so the whole group was one wide rise. The rise layer is now also walked from the top down, and where two patches that each stand 0.4 m clear meet, both are cut at the saddle and judged on their own, with height measured from the saddle.
+- **Cores:** a mound with a thin apron or a low tail (an old wall, a field edge) was traced with it, which spoiled its roundness, size and centre. Where the ground joined to the peak above 15% of its height is under 45% of the footprint, that core is the rise.
+- **On the benchmark:** 31 of 42 labelled mounds score 50 or more (was 17), with background possibilities unchanged (9.0 per km2 at 50+, was 8.7; 3.3 at 70+, was 3.4).
+- **Tried and dropped:** sparing tall look-alike groups from the pimple mound penalty brought back five more Mound City mounds but raised background by 1.1 to 9 per km2 depending on the band.
+- **Not done:** eleven labelled mounds are still missed. Three at Mound City are marked down as look-alikes or a pond dam, one is joined to the enclosure wall, and most of the rest are Moundville platforms held back by the large-rise limit of five per scan or marked as pond dams.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
