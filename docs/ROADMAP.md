@@ -263,11 +263,12 @@ The two poor picks left near the top of the Spiro scan were a knob in a dug holl
 - **On the saved grids:** the two Spiro picks fell from 83 to 58 and 63. Nothing at Mound City, Plum Bayou or among Moundville's platform mounds was marked. At Moundville and Effigy Mounds the rises that were marked sit on ravine and bluff edges; what they are was not checked.
 - **Not done:** steep natural ground (ravines, bluff edges) counts as broken ground, so a real mound on a bluff edge would be marked down.
 
-## Next: bulk survey import (asked for 2026-12-14; Ask first)
+## Bulk survey import (built 2026-12-14, Mac connector)
 
-Not started. Take this up once Colin is happy with the scan reports.
+Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
 
-- **Ask:** one JSON file with hundreds of areas; the app makes a boundary for each and adds them all to a lidar processing queue.
-- **Looks possible:** hunts already split an area into tiles and work through them in the background, and the connector already queues scan jobs. The import would read the file, check each area, and create the hunts or jobs.
-- **To settle in a design first:** the file format (GeoJSON polygons, boxes, or centre plus radius; a name per area); whether it runs through the phone app's hunts, the Mac connector, or both; limits on area size and on the total, since hundreds of areas is a lot of lidar reading; how progress, failures and re-runs of single areas are shown; what happens to areas with no 1 m lidar.
-- **Privacy:** the file holds locations, so it is read on the device or the Mac only, never committed and never uploaded anywhere except the owner-only tables.
+- One `.json` or `.geojson` file with up to 1,000 areas (centre and radius, box, or outline) is checked and queued from Claude Desktop with `import_survey`. A preview shows usable areas, rejected ones with reasons, tiles and time before anything starts.
+- Each area is an ordinary connector scan job that follows the area's outline. Two areas run at a time; the survey carries on after a restart.
+- `survey_candidates` gives one ranked list across all areas and saves `survey.md`.
+- The file is only read on the Mac. Nothing changed in the phone app or the database.
+- **Not done:** the phone app cannot import a file. 1 m lidar coverage is not checked before scanning. There is no combined interactive report or overview map across areas, only per area.

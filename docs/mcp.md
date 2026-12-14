@@ -68,8 +68,38 @@ The tools:
 | `open_report` | Opens the interactive report in your browser. |
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
+| `import_survey` | Reads one file listing many areas, checks it, and (with `start: true`) queues every area. Without `start` it only previews. |
+| `survey_status` | Progress of a bulk survey, or the list of surveys when no id is given. |
+| `survey_candidates` | One ranked list across every area of a survey; also saves `survey.md` in the survey folder. |
+| `resume_survey` | Carries on with a stopped survey and retries areas whose tiles could not be read. |
+| `cancel_survey` | Stops a survey and keeps what it found. |
 
 About 15 seconds per 2 km tile, several at a time: 25 km2 takes about a minute, a county a few hours. A scan keeps going while Claude Desktop is open (the chat does not have to wait) and picks up where it left off the next time Claude Desktop starts.
+
+## Bulk surveys
+
+A bulk survey scans many areas from one file. Ask Claude, for example: "Import the survey file ~/Documents/areas.json and show me the preview", then "Start it".
+
+The file is `.json` or `.geojson`, at most 20 MB, with up to 1,000 areas and 5,000 tiles in all. It is only read on this Mac and is never uploaded. Three layouts work:
+
+```json
+{
+  "name": "River terraces",
+  "min_score": 50,
+  "areas": [
+    { "name": "Bend A", "lat": 35.31, "lng": -94.57, "radius_m": 800 },
+    { "name": "Field B", "west": -94.60, "south": 35.30, "east": -94.58, "north": 35.32 },
+    { "name": "Terrace C", "outline": [[-94.60, 35.30], [-94.58, 35.30], [-94.59, 35.32]] }
+  ]
+}
+```
+
+- A bare array of areas, without the outer object.
+- A GeoJSON `FeatureCollection` of Polygon features, or Point features with `properties.radius_m`. The name comes from `properties.name`.
+
+Each area has exactly one shape: a centre (`lat`, `lng`, optional `radius_m` from 50 to 20,000, default 500), a box, or an outline of `[lng, lat]` points. One area can be at most 3,000 km2. Areas that cannot be used are listed with their place in the file and the reason; the rest go ahead.
+
+Two areas are scanned at a time. Each area becomes an ordinary scan job with its own folder, so `candidate_views`, `write_report` and `open_report` work on it with the job id that `survey_candidates` gives. The survey itself is kept in `surveys/<id>/` inside the reports folder and carries on after Claude Desktop is reopened. Areas with no 1 m lidar are only found out once scanned, and are listed by `survey_status`.
 
 ## The interactive report
 

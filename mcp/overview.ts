@@ -1,7 +1,7 @@
 // One picture of the whole area: tile hillshades stitched in lng/lat, with the best candidates numbered.
 import { toUtm } from '../src/geo/utm.js';
 import { inCore } from '../src/hunt/tiles.js';
-import { tilesFor, type Job, type JobCandidate, type TileOverview, OVERVIEW_MAX_PX } from './jobs.js';
+import { tilesOf, type Job, type JobCandidate, type TileOverview, OVERVIEW_MAX_PX } from './jobs.js';
 import { raster, circle, line, text, setPx, type Raster, type Rgb } from './png.js';
 
 const MARK: Rgb = [255, 140, 60];
@@ -18,7 +18,7 @@ export function composeOverview(job: Job, cands: JobCandidate[], tileImage: (idx
   const px = (lng: number) => ((lng - west) / (east - west)) * W;
   const py = (lat: number) => ((north - lat) / (north - south)) * H;
 
-  for (const t of tilesFor(job.area)) {
+  for (const t of tilesOf(job)) {
     const ov = tileImage(t.idx);
     if (!ov) continue;
     const [cw, cs, ce, cn] = t.core;
