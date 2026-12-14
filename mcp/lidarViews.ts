@@ -1,21 +1,77 @@
-// Read the lidar again around one candidate and draw its three panels.
+// Read the lidar again around one candidate, for its three panels and its 3D relief.
 import { findTiles } from '../src/elevation/tiles.js';
 import { readWindow, windowBounds, windowForView } from '../src/elevation/read.js';
-import { fillNoData } from '../src/scan/grid.js';
+import { fillNoData, type Grid } from '../src/scan/grid.js';
 import { toUtm } from '../src/geo/utm.js';
 import type { JobCandidate } from './jobs.js';
 import { candidatePanels, VIEW_HALF_M } from './views.js';
 import type { Raster } from './png.js';
+import type { ReliefPatch } from './reportHtml.js';
 
-export async function lidarViews(c: Pick<JobCandidate, 'lat' | 'lng' | 'diameter_m'>): Promise<Raster | null> {
-  try {
+type Spot = Pick<JobCandidate, 'lat' | 'lng' | 'diameter_m'>;
+interface Around { g: Grid; cx: number; cy: number }
+
+// The panels and the relief are asked for one after the other for the same candidate, so the
+// last few reads are kept and the lidar is fetched once.
+const recent = new Map<string, Promise<Around>>();
+const KEEP = 8;
+
+function around(c: Spot): Promise<Around> {
+  const key = `${c.lat},${c.lng},${c.diameter_m}`;
+  const had = recent.get(key);
+  if (had) return had;
+  const p = (async () => {
     const half = Math.max(VIEW_HALF_M, c.diameter_m * 2);
     const dLat = half / 111000, dLng = half / (111000 * Math.cos((c.lat * Math.PI) / 180));
     const win = windowForView([c.lng - dLng, c.lat - dLat, c.lng + dLng, c.lat + dLat]);
     const g = fillNoData(await readWindow(await findTiles(windowBounds(win)), win));
     const [x, y] = toUtm(c.lng, c.lat, win.zone);
-    const scale = g.w > 200 ? 1 : 2;
-    return candidatePanels(g, (x - g.x0) / g.cell - 0.5, (g.y0 - y) / g.cell - 0.5, c.diameter_m, scale);
+    return { g, cx: (x - g.x0) / g.cell - 0.5, cy: (g.y0 - y) / g.cell - 0.5 };
+  })();
+  recent.set(key, p);
+  p.catch(() => recent.delete(key));
+  if (recent.size > KEEP) recent.delete(recent.keys().next().value!);
+  return p;
+}
+
+export async function lidarViews(c: Spot): Promise<Raster | null> {
+  try {
+    const { g, cx, cy } = await around(c);
+    return candidatePanels(g, cx, cy, c.diameter_m, g.w > 200 ? 1 : 2);
+  } catch {
+    return null;
+  }
+}
+
+/** Cells per side of the 3D relief: enough to show a rise's shape, small enough to draw smoothly. */
+export const RELIEF_CELLS = 56;
+
+/** The square of ground centred on a grid, sampled down to n by n heights in centimetres above its lowest point. */
+export function reliefPatch(g: Grid, n = RELIEF_CELLS): ReliefPatch {
+  const side = Math.min(g.w, g.h);
+  const x0 = (g.w - side) / 2, y0 = (g.h - side) / 2, step = side / n;
+  const z: number[] = [];
+  let lo = Infinity;
+  for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
+    // Mean of the block, so a small rise is not lost between samples.
+    let s = 0, k = 0;
+    for (let y = Math.floor(y0 + r * step); y < Math.min(g.h, Math.max(Math.floor(y0 + r * step) + 1, Math.floor(y0 + (r + 1) * step))); y++) {
+      for (let x = Math.floor(x0 + q * step); x < Math.min(g.w, Math.max(Math.floor(x0 + q * step) + 1, Math.floor(x0 + (q + 1) * step))); x++) {
+        const v = g.data[y * g.w + x];
+        if (Number.isFinite(v)) { s += v; k++; }
+      }
+    }
+    const v = k ? s / k : NaN;
+    z.push(v);
+    if (v < lo) lo = v;
+  }
+  if (!Number.isFinite(lo)) lo = 0;
+  return { n, cellM: Math.round(step * g.cell * 100) / 100, z: z.map((v) => (Number.isFinite(v) ? Math.round((v - lo) * 100) : 0)) };
+}
+
+export async function lidarRelief(c: Spot): Promise<ReliefPatch | null> {
+  try {
+    return reliefPatch((await around(c)).g);
   } catch {
     return null;
   }

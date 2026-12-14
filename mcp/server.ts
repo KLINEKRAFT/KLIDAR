@@ -7,7 +7,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { JobManager } from './jobs.js';
 import { workerPool } from './pool.js';
 import { createTools } from './tools.js';
-import { lidarViews } from './lidarViews.js';
+import { lidarViews, lidarRelief } from './lidarViews.js';
+import { openFile } from './openFile.js';
 
 declare const __KLIDAR_VERSION__: string;
 
@@ -15,7 +16,7 @@ const dir = process.env.KLIDAR_REPORTS_DIR || join(homedir(), 'Documents', 'KLID
 const size = Math.max(1, Number(process.env.KLIDAR_CONCURRENCY) || Math.min(4, cpus().length - 1));
 const pool = workerPool(new URL('./scan-worker.mjs', import.meta.url), size);
 const jobs = new JobManager(dir, pool, { concurrency: size });
-const tools = createTools(jobs, { views: lidarViews });
+const tools = createTools(jobs, { views: lidarViews, relief: lidarRelief, open: openFile });
 
 const server = new McpServer({ name: 'klidar', version: typeof __KLIDAR_VERSION__ === 'string' ? __KLIDAR_VERSION__ : 'dev' });
 for (const [name, t] of Object.entries(tools)) {

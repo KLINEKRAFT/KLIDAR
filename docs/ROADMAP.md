@@ -229,3 +229,13 @@ Built (v0.7.0):
 - Confirm Vercel deployment protection (Standard Protection) is still on. It covers preview and per-deployment addresses; the production address is open and relies on the Supabase sign-in.
 - Supabase storage cleanup: deleting an auth user doesn't remove their snapshot files. Add a cleanup step if accounts are ever removed.
 - Watch storage size; snapshots are about 200 to 400 KB each.
+
+## Pimple mound fields, large rises and the interactive report (after the Spiro check, 2026-12-14)
+
+A connector scan over Spiro Mounds put natural pimple mounds at the top and left out Craig and Brown Mounds. Engine 0.6.0.
+
+- **Pimple mound fields:** the cluster check only counted other candidates within 80 m, and most pimple mounds are under the 0.4 m candidate height. A rise up to 30 m across with eight or more small rises (0.25 m and up, up to 30 m across) within 150 m is now marked "Pimple mound field" and loses 25 to 40 points. On the saved Spiro tiles the field domes fell from 77 to 86 down to 30 to 54, and the two labelled small mounds kept 82 and 71.
+- **Large rises:** a second pass keeps rises 60 to 200 m across that are at least 1.5 m high with sides averaging 8% slope or more, scored on steepness, height, compactness and dome match. At most five per scan, added without taking a small rise's place. Their evidence says they are larger than the usual target, and they carry no score-part bars. Brown Mound scores 90 and Craig Mound 67; the natural swells around them score 35 or are dropped.
+- **Tile cap:** whole-tile scans (hunts and the connector) keep up to 50 per tile instead of the phone list of 20.
+- **Report:** the connector's `write_report` shows the report, a reduced overview and the top sheets in the chat, and saves `report.html`, a self-contained page with a ranked, filterable list, score bars in percent, a clickable overview and a turning 3D relief per top possibility. `open_report` opens it. The page loads nothing from the network.
+- **Not done:** rises in a line along a road (three of the Spiro top scores) are not screened. The thresholds come from one area and need checking elsewhere.

@@ -87,3 +87,23 @@ export function encodePng(r: Raster): Uint8Array {
   for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
 }
+
+/** A copy scaled down so its longest side is at most maxSide pixels (block mean); the same raster when it already fits. */
+export function shrink(r: Raster, maxSide: number): Raster {
+  const f = Math.max(r.w, r.h) / maxSide;
+  if (f <= 1) return r;
+  const w = Math.max(1, Math.round(r.w / f)), h = Math.max(1, Math.round(r.h / f));
+  const out = raster(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = Math.floor(x * f), x1 = Math.max(x0 + 1, Math.min(r.w, Math.floor((x + 1) * f)));
+    const y0 = Math.floor(y * f), y1 = Math.max(y0 + 1, Math.min(r.h, Math.floor((y + 1) * f)));
+    let a = 0, b = 0, c = 0, n = 0;
+    for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) {
+      const i = (yy * r.w + xx) * 3;
+      a += r.rgb[i]; b += r.rgb[i + 1]; c += r.rgb[i + 2]; n++;
+    }
+    const o = (y * w + x) * 3;
+    out.rgb[o] = Math.round(a / n); out.rgb[o + 1] = Math.round(b / n); out.rgb[o + 2] = Math.round(c / n);
+  }
+  return out;
+}

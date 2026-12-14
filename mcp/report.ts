@@ -5,8 +5,19 @@ import { lawsFor, stateFor, STATE_NAME } from './laws.js';
 
 const f5 = (n: number) => n.toFixed(5);
 
+const pc = (v: number) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
+
+/** A score's parts in percent, with what was taken off; empty for large rises, which have none. */
+export function partsLine(c: Pick<JobCandidate, 'components'>): string {
+  const k = c.components;
+  if (!k) return '';
+  const off = k.penalties.map((p) => `${p.label} -${Math.round(p.weight * 100)}`);
+  return `scales ${pc(k.persistence)}, dome ${pc(k.match)}, round ${pc(k.roundness)}, height ${pc(k.height)}${off.length ? `; taken off: ${off.join(', ')}` : ''}`;
+}
+
 export function candidateLine(c: JobCandidate): string {
-  return `#${c.rank}  score ${c.score}  ${f5(c.lat)}, ${f5(c.lng)}  ${Math.round(c.diameter_m)} m across, ${c.height_m.toFixed(1)} m high  look-alike: ${c.alt}  evidence: ${c.evidence.join('; ') || 'none listed'}`;
+  const parts = partsLine(c);
+  return `#${c.rank}  score ${c.score}  ${f5(c.lat)}, ${f5(c.lng)}  ${Math.round(c.diameter_m)} m across, ${c.height_m.toFixed(1)} m high  look-alike: ${c.alt}${parts ? `  score parts: ${parts}` : ''}  evidence: ${c.evidence.join('; ') || 'none listed'}`;
 }
 
 export function buildReport(job: Job, cands: JobCandidate[], opts: { top: number; sheets: number[] }): string {
@@ -38,14 +49,15 @@ export function buildReport(job: Job, cands: JobCandidate[], opts: { top: number
   L.push(`## Top ${top.length} possibilities`, '');
   if (!top.length) L.push('None scored high enough to list.', '');
   else {
-    L.push('| Rank | Score | Lat, lng | Across | High | Look-alike | Evidence |', '| --- | --- | --- | --- | --- | --- | --- |');
-    for (const c of top) L.push(`| ${c.rank} | ${c.score} | ${f5(c.lat)}, ${f5(c.lng)} | ${Math.round(c.diameter_m)} m | ${c.height_m.toFixed(1)} m | ${c.alt} | ${c.evidence.join('; ')} |`);
+    L.push('| Rank | Score | Lat, lng | Across | High | Look-alike | Score parts | Evidence |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
+    for (const c of top) L.push(`| ${c.rank} | ${c.score} | ${f5(c.lat)}, ${f5(c.lng)} | ${Math.round(c.diameter_m)} m | ${c.height_m.toFixed(1)} m | ${c.alt} | ${partsLine(c) || 'large rise'} | ${c.evidence.join('; ')} |`);
     L.push('');
   }
   if (opts.sheets.length) {
     L.push('## Candidate sheets', '', 'Each sheet shows the same ground three ways: hillshade, openness, and 0.25 m contours. The red circle is the size of the rise. A built mound tends to be round, smooth and even on every side; a dune, a spoil pile or a windthrow mound usually is not.', '');
     for (const r of opts.sheets) L.push(`### Possibility #${r}`, '', `![Possibility ${r}](sheets/candidate-${r}.png)`, '');
   }
+  L.push('## Interactive report', '', 'report.html in this folder is the same report as a page you can sort and filter, with score bars and a turning 3D view of each top possibility. It loads nothing from the internet.', '');
   L.push('## Laws and reporting', '');
   for (const l of lawsFor(state)) L.push(`- ${l}`);
   L.push('', '## Privacy', '', 'This report is saved only in this folder on this Mac. KLIDAR did not upload it or share it anywhere. Keep the coordinates private: do not post them or send them to anyone except the state archaeology office.', '');
