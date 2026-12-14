@@ -88,6 +88,12 @@ const POSSIBLE = 'These are possibilities only, picked by shape from lidar; none
 const progress = (j: Job) => `${j.done.length + j.failed.length} of ${j.tiles} tiles${j.failed.length ? ` (${j.failed.length} could not be read)` : ''}`;
 const jobId = { job_id: z.string().describe('The job id that scan_area returned.') };
 
+/** Says which look-alike checks could not be reached, so two runs of one area that differ can be explained. Empty when none were missed. */
+export function checksLine(skipped: Record<string, number> | undefined): string {
+  const parts = Object.entries(skipped ?? {}).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k} (${n} tile${n === 1 ? '' : 's'})`);
+  return parts.length ? `Look-alike checks that could not be reached: ${parts.join(', ')}. Scores there can run high; scanning again later may change them.` : '';
+}
+
 export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, Tool> {
   const need = (id: string): Job | ToolResult => jobs.get(id) ?? fail(`No scan job ${id}. Use list_jobs to see the jobs on this Mac.`);
   const isJob = (x: Job | ToolResult): x is Job => 'tiles' in x;
@@ -124,6 +130,7 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         const c = jobs.candidates(j.id);
         const lines = [`Job ${j.id} (${j.name}): ${j.state}, ${progress(j)}. Engine ${j.engine}.`, `${c.length} possibilities so far; ${c.filter((x) => x.score >= 60).length} score 60 or more. ${POSSIBLE}`];
         if (j.state === 'running') lines.push('Ranks can still change while the scan runs.');
+        if (checksLine(j.skipped)) lines.push(checksLine(j.skipped));
         if (c.length) lines.push('', 'Top possibilities:', ...c.slice(0, 10).map(candidateLine));
         const content: Content[] = [text(lines.join('\n'))];
         if (j.state !== 'running' && c.length) content.push(image(shrink(composeOverview(j, c, (i) => jobs.overview(j.id, i)), CHAT_OVERVIEW_PX)));

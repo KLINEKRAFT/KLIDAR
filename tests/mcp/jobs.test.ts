@@ -144,4 +144,13 @@ describe('JobManager with an outline', () => {
     expect(jobs.get(r.data.id)!.done).toHaveLength(9);
     expect(stopped).toEqual([r.data.id]);
   });
+
+  it('records which look-alike checks a tile went without', async () => {
+    const run: TileRunner = async (tile) => ({ candidates: [], sources: ['S'], skipped: tile.idx === 0 ? ['roads', 'wells'] : tile.idx === 1 ? ['roads'] : [] });
+    const jobs = new JobManager(dir(), run, { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    expect(jobs.get(r.data.id)!.skipped).toEqual({ roads: 2, wells: 1 });
+  });
 });

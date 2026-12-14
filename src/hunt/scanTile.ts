@@ -50,7 +50,9 @@ export const defaultTileDeps: TileDeps = {
   roads: (b) => fetchRoads(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(ROADS_TIMEOUT_MS) })),
 };
 
-export type TileResult = { candidates: HuntCandidateRow[]; sources: string[] } | { error: string };
+/** A look-alike check whose service could not be reached; the scan carries on without it. */
+export type SkippedCheck = 'streams' | 'wells' | 'ponds' | 'roads';
+export type TileResult = { candidates: HuntCandidateRow[]; sources: string[]; skipped?: SkippedCheck[] } | { error: string };
 
 /** Scan a tile's window and keep the candidates centred in its core. Never throws. */
 export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: number, deps: TileDeps = defaultTileDeps): Promise<TileResult> {
@@ -58,10 +60,10 @@ export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: 
     const win = windowForView(tile.bbox);
     const box = windowBounds(win);
     const tiles = await deps.findTiles(box);
+    const skipped: SkippedCheck[] = [];
+    const or = <T>(name: SkippedCheck, p: Promise<T[]> | undefined): Promise<T[]> => (p ?? Promise.resolve([])).catch(() => { skipped.push(name); return []; });
     const [grid, streams, wells, ponds, roads] = await Promise.all([
-      deps.readWindow(tiles, win), deps.flowlines(box).catch(() => []), deps.wells?.(box).catch(() => []) ?? Promise.resolve([]),
-      deps.ponds?.(box).catch(() => []) ?? Promise.resolve([]),
-      deps.roads?.(box).catch(() => []) ?? Promise.resolve([]),
+      deps.readWindow(tiles, win), or('streams', deps.flowlines(box)), or('wells', deps.wells?.(box)), or('ponds', deps.ponds?.(box)), or('roads', deps.roads?.(box)),
     ]);
     assertCoverage(grid);
     // Known sites are matched on the phone when the queue is shown, so none are sent here.
@@ -70,7 +72,7 @@ export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: 
       lat: c.lat, lng: c.lng, outline: c.outline, score: c.score, height_m: c.riseM, diameter_m: c.diameterM,
       evidence: c.evidence, alt: c.alt, components: c.components,
     }));
-    return { candidates, sources: [...new Set(tiles.map((t) => t.project))] };
+    return { candidates, sources: [...new Set(tiles.map((t) => t.project))], skipped };
   } catch (e) {
     const code = (e as { code?: string }).code;
     return { error: code === 'no-tiles' || code === 'offline' ? code : 'read-failed' };

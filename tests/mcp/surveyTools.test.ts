@@ -4,7 +4,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager, type TileRunner } from '../../mcp/jobs';
 import { SurveyManager } from '../../mcp/surveys';
-import { createSurveyTools, readFailure, readSurveyFile } from '../../mcp/surveyTools';
+import { areasLine, checksLine, createSurveyTools, readFailure, readSurveyFile } from '../../mcp/surveyTools';
 
 const runner: TileRunner = async (tile) => {
   const lat = tile.core[3] - 300 / 111000, lng = tile.core[0] + 300 / (111000 * Math.cos((tile.core[3] * Math.PI) / 180));
@@ -108,6 +108,30 @@ describe('a file macOS will not let the connector read', () => {
     expect(m).toMatch(/KLIDAR Reports/);
     expect(readFailure('/x/a.json', Object.assign(new Error('x'), { code: 'ENOENT' }))).toMatch(/No file at \/x\/a\.json/);
     expect(readFailure('/x/a.json', Object.assign(new Error('x'), { code: 'EISDIR' }))).toMatch(/could not be read/);
+  });
+});
+
+describe('a stopped survey', () => {
+  const c = { areas: 3, done: 0, running: 2, stopped: 0, waiting: 1, failed: 0, noLidar: 0, tiles: 3, tilesRead: 0, candidates: 0, skipped: {} };
+  it('says the areas in hand are finishing and the rest were not started', () => {
+    const t = areasLine('cancelled', c);
+    expect(t).toMatch(/2 finishing the tile in hand/);
+    expect(t).toMatch(/1 not started/);
+    expect(t).not.toMatch(/running|waiting/);
+    expect(areasLine('cancelled', { ...c, running: 0, stopped: 2 })).toMatch(/2 stopped/);
+  });
+  it('keeps the usual words while it runs', () => {
+    expect(areasLine('running', c)).toMatch(/2 running, 1 waiting/);
+  });
+});
+
+describe('look-alike checks that could not be reached', () => {
+  it('names the check and how many tiles went without it', () => {
+    expect(checksLine({})).toBe('');
+    const t = checksLine({ roads: 1, wells: 2 });
+    expect(t).toMatch(/roads \(1 tile\)/);
+    expect(t).toMatch(/wells \(2 tiles\)/);
+    expect(t).toMatch(/scores there can run high/i);
   });
 });
 
