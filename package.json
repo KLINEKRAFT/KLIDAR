@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "mcp:build": "node mcp/build.mjs"
+    "mcp:build": "node mcp/build.mjs",
+    "bench": "node bench/build.mjs && node bench/dist/cli.mjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
