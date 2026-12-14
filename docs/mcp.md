@@ -80,6 +80,8 @@ About 15 seconds per 2 km tile, several at a time: 25 km2 takes about a minute, 
 
 A bulk survey scans many areas from one file. Ask Claude, for example: "Import the survey file ~/Documents/areas.json and show me the preview", then "Start it".
 
+If the file cannot be opened, the answer names the path it tried and says whether no file is there or macOS blocked it. macOS can block the Downloads and Desktop folders; the simplest fix is to move the file into `~/Documents/KLIDAR Reports/`.
+
 The file is `.json` or `.geojson`, at most 20 MB, with up to 1,000 areas and 5,000 tiles in all. It is only read on this Mac and is never uploaded. Three layouts work:
 
 ```json

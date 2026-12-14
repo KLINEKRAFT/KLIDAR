@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager, type TileRunner } from '../../mcp/jobs';
 import { SurveyManager } from '../../mcp/surveys';
-import { createSurveyTools, readSurveyFile } from '../../mcp/surveyTools';
+import { createSurveyTools, readFailure, readSurveyFile } from '../../mcp/surveyTools';
 
 const runner: TileRunner = async (tile) => {
   const lat = tile.core[3] - 300 / 111000, lng = tile.core[0] + 300 / (111000 * Math.cos((tile.core[3] * Math.PI) / 180));
@@ -94,8 +94,20 @@ describe('readSurveyFile', () => {
     expect(await readSurveyFile(join(d, 'a.json'))).toBe('[1]');
     await expect(readSurveyFile(join(d, 'a.txt'))).rejects.toThrow(/\.json or \.geojson/);
     await expect(readSurveyFile('a.json')).rejects.toThrow(/full path/);
-    await expect(readSurveyFile(join(d, 'missing.json'))).rejects.toThrow(/could not be found/);
+    // The error names the path it tried, so a wrong folder is easy to spot.
+    await expect(readSurveyFile(join(d, 'missing.json'))).rejects.toThrow(new RegExp(`No file at ${join(d, 'missing.json')}`));
+    await expect(readSurveyFile('~/klidar-no-such-file.json')).rejects.toThrow(new RegExp(`No file at ${join(homedir(), 'klidar-no-such-file.json')}`));
     expect(existsSync(join(d, 'a.json'))).toBe(true);
+  });
+});
+
+describe('a file macOS will not let the connector read', () => {
+  it('says it is blocked, not missing, and how to get round it', () => {
+    const m = readFailure('/Users/x/Downloads/a.json', Object.assign(new Error('x'), { code: 'EPERM' }));
+    expect(m).toMatch(/macOS did not allow/);
+    expect(m).toMatch(/KLIDAR Reports/);
+    expect(readFailure('/x/a.json', Object.assign(new Error('x'), { code: 'ENOENT' }))).toMatch(/No file at \/x\/a\.json/);
+    expect(readFailure('/x/a.json', Object.assign(new Error('x'), { code: 'EISDIR' }))).toMatch(/could not be read/);
   });
 });
 
