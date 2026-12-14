@@ -45,6 +45,20 @@ const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.
 const COORD = /\d{2}\.\d{4,}/;
 
 describe('index page', () => {
+  it('marks scans from an older engine and says how many there are', async () => {
+    const { jobs, surveys, lone } = await setup();
+    const fresh = buildIndexHtml(jobs, surveys);
+    expect(fresh).not.toContain('class="old"');
+    expect(fresh).not.toMatch(/older engine/);
+    jobs.get(lone)!.engine = '0.7.0';
+    const html = buildIndexHtml(jobs, surveys);
+    const scans = html.slice(html.indexOf('id="scans"'), html.indexOf('id="archive"'));
+    expect(scans).toMatch(/class="old"[^>]*>0\.7\.0 old</);
+    expect(html.slice(html.indexOf('id="surveys"'), html.indexOf('id="scans"'))).not.toContain('class="old"');
+    expect(html).toMatch(/1 scan ran on an older engine/);
+    expect(html).toMatch(/not comparable/);
+  });
+
   it('lists surveys with their areas, lone scans apart, and links reports', async () => {
     const { d, jobs, surveys, lone } = await setup();
     writeFileSync(join(jobs.folder(lone), 'report.html'), '<html></html>');

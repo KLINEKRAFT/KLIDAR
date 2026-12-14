@@ -9,6 +9,7 @@ import { composeOverview } from './overview.js';
 import { buildReport, candidateLine } from './report.js';
 import { buildReportHtml, type ReliefPatch } from './reportHtml.js';
 import type { PointPatch } from './lidarPoints.js';
+import { ENGINE_VERSION } from '../src/scan/pipeline.js';
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 export interface ToolResult { content: Content[]; isError?: boolean; [k: string]: unknown }
@@ -130,6 +131,7 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         const c = jobs.candidates(j.id);
         const lines = [`Job ${j.id} (${j.name}): ${j.state}, ${progress(j)}. Engine ${j.engine}.`, `${c.length} possibilities so far; ${c.filter((x) => x.score >= 60).length} score 60 or more. ${POSSIBLE}`];
         if (j.state === 'running') lines.push('Ranks can still change while the scan runs.');
+        else if (j.engine !== ENGINE_VERSION) lines.push(`This scan ran on an older engine (current is ${ENGINE_VERSION}), so its scores are not comparable with newer scans. rescan_area scans the same ground again on the current engine.`);
         if (checksLine(j.skipped)) lines.push(checksLine(j.skipped));
         if (c.length) lines.push('', 'Top possibilities:', ...c.slice(0, 10).map(candidateLine));
         const content: Content[] = [text(lines.join('\n'))];
@@ -146,7 +148,7 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
       async handler(a) {
         const list = a?.archived ? jobs.list(true).filter((j) => j.archived) : jobs.list();
         if (!list.length) return { content: [text(a?.archived ? 'Nothing is archived.' : 'No scan jobs yet. Start one with scan_area.')] };
-        return { content: [text(list.map((j) => `${j.id}  ${j.name}  ${j.state}  ${progress(j)}  ${jobs.candidates(j.id).length} possibilities`).join('\n'))] };
+        return { content: [text(list.map((j) => `${j.id}  ${j.name}  ${j.state}  ${progress(j)}  ${jobs.candidates(j.id).length} possibilities  engine ${j.engine}${j.engine === ENGINE_VERSION ? '' : ' (older)'}`).join('\n'))] };
       },
     },
 
@@ -296,6 +298,22 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         if ('error' in r) return fail(r.error);
         const left = j.tiles - j.done.length;
         return { content: [text(`Resumed ${j.id}: ${left} tiles to go, about ${jobs.estimateMin(left)} min. Check it with scan_status.`)] };
+      },
+    },
+
+    rescan_area: {
+      title: 'Scan the same area again',
+      description: 'Start a new scan of the same ground as an earlier scan job, on the current engine, with the same name, outline and lowest score. Use it for a scan marked as run on an older engine. The earlier scan and its report are kept.',
+      inputSchema: jobId,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      async handler(a) {
+        const old = need(a.job_id);
+        if (!isJob(old)) return old;
+        if (old.state === 'running') return fail('That scan is still running; wait for it or stop it first.');
+        const r = jobs.start(old.area, { name: old.name, minScore: old.minScore, ring: old.ring });
+        if ('error' in r) return fail(r.error);
+        const j = r.data;
+        return { content: [text(`Started job ${j.id}: the same area as ${old.id} (engine ${old.engine}), now on engine ${j.engine}. ${j.tiles} tiles, about ${j.estimateMin} min. Check it with scan_status. The earlier scan is kept; archive_scans puts it out of sight.`)] };
       },
     },
 

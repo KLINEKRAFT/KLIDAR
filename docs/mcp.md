@@ -67,6 +67,7 @@ The tools:
 | `write_report` | Shows the report, the overview map and the top candidate sheets in the chat, and saves `report.md`, the interactive `report.html`, `overview.png` and the sheets in the job folder. |
 | `open_report` | Opens the interactive report in your browser. |
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
+| `rescan_area` | Scans the same ground as an earlier scan again on the current engine. The earlier scan is kept. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
 | `open_index` | Rewrites `index.html` at the top of the reports folder and opens it: every survey and scan with a link to its report. |
 | `archive_scans` | Moves one scan, one survey, or everything older than N days into the `Archive` folder. Nothing is deleted. |
@@ -145,7 +146,9 @@ Do not move or rename the scan folders by hand: the connector finds each scan by
 - "Bring that survey back" restores one.
 - "Delete the test survey" removes it for good. Claude is told to ask first, and the tool does nothing without `confirm: true`.
 
-A survey's area scans are archived, restored and deleted with the survey, never one at a time. A running scan or survey is never moved or deleted.
+A survey's area scans are archived, restored and deleted with the survey, never one at a time. A running scan or survey is never moved or deleted. `older_than_days` counts back in 24-hour days from now to each scan's start time. `write_report` still works on an archived scan and writes into its folder inside `Archive`.
+
+Scores change when the scan engine changes, so a scan from an earlier engine is marked "old" in the index, in `list_jobs` and in `scan_status`. `rescan_area` starts a fresh scan of the same ground on the current engine and leaves the earlier one in place.
 
 ## Review file
 

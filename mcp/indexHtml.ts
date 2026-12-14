@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Job, JobManager } from './jobs.js';
 import type { Survey, SurveyManager } from './surveys.js';
+import { ENGINE_VERSION } from '../src/scan/pipeline.js';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const day = (iso: string) => iso.slice(0, 16).replace('T', ' ');
@@ -21,13 +22,15 @@ h1{font-size:28px;margin:6px 0 8px}h2{font-size:17px;margin:0 0 12px}h3{font-siz
 .panel{background:var(--panel);border:1px solid var(--line);padding:16px;margin:0 0 14px;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
 .wrap{overflow-x:auto}
 table{width:100%;min-width:920px;border-collapse:collapse;font-size:14px;table-layout:fixed}
-col.d{width:150px}col.s{width:130px}col.t{width:70px}col.p{width:120px}col.b{width:60px}col.e{width:80px}col.r{width:110px}
+col.d{width:150px}col.s{width:130px}col.t{width:70px}col.p{width:120px}col.b{width:60px}col.e{width:104px}col.r{width:110px}
 td.d{font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}
 th{text-align:left;font:500 11px "Geist Mono",ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
 td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
 td.n,th.n{text-align:right;white-space:nowrap}
 tr:last-child td{border-bottom:0}
 a{color:var(--accent)}
+.old{color:var(--dim)}
+.note{border:1px solid var(--line);padding:10px 12px;margin:14px 0 0;max-width:75ch;font-size:14px}
 .survey{margin:0 0 18px}.survey:last-child{margin:0}
 .head{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:0 0 8px}
 summary{cursor:pointer;font-size:17px;font-weight:600}
@@ -42,11 +45,14 @@ function link(ctx: Ctx, folder: string, file: string, label: string): string {
   return `<a href="${href}">${label}</a>`;
 }
 
+/** A scan from an earlier engine is marked: its scores were worked out differently and do not compare with newer scans. */
+const engineCell = (j: Job) => j.engine === ENGINE_VERSION ? `<td class="n">${esc(j.engine)}</td>` : `<td class="n"><span class="old" title="Scanned on an older engine; scores are not comparable with newer scans">${esc(j.engine)} old</span></td>`;
+
 function jobRow(ctx: Ctx, j: Job, name = j.name): string {
   const c = ctx.jobs.candidates(j.id);
   const state = j.state === 'cancelled' ? 'stopped' : j.failed.length ? `${j.state}, ${j.failed.length} unread` : (j.noLidar ?? 0) >= j.tiles ? 'no 1 m lidar' : j.state;
   const report = link(ctx, ctx.jobs.folder(j.id), 'report.html', 'Report') || '<span class="hint">No report yet</span>';
-  return `<tr><td class="d">${day(j.created)}</td><td>${esc(name)}</td><td>${esc(state)}</td><td class="n">${j.done.length}/${j.tiles}</td><td class="n">${c.length}</td><td class="n">${c.length ? c[0].score : ''}</td><td class="n">${esc(j.engine)}</td><td>${report}</td></tr>`;
+  return `<tr><td class="d">${day(j.created)}</td><td>${esc(name)}</td><td>${esc(state)}</td><td class="n">${j.done.length}/${j.tiles}</td><td class="n">${c.length}</td><td class="n">${c.length ? c[0].score : ''}</td>${engineCell(j)}<td>${report}</td></tr>`;
 }
 
 const table = (rows: string[]) => `<div class="wrap"><table><colgroup><col class="d"><col><col class="s"><col class="t"><col class="p"><col class="b"><col class="e"><col class="r"></colgroup><thead><tr><th>Started</th><th>Name</th><th>State</th><th class="n">Tiles</th><th class="n">Possibilities</th><th class="n">Best</th><th class="n">Engine</th><th>Report</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
@@ -69,6 +75,7 @@ export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager): string
   const lone = jobs.list(true).filter((j) => !owned.has(j.id));
   const live = all.filter((s) => !s.archived), oldS = all.filter((s) => s.archived);
   const liveJ = lone.filter((j) => !j.archived), oldJ = lone.filter((j) => j.archived);
+  const stale = jobs.list(true).filter((j) => j.engine !== ENGINE_VERSION).length;
   const none = (t: string) => `<p class="hint">${t}</p>`;
   const archive = [...oldS.map((s) => surveyBlock(ctx, surveys, s)), oldJ.length ? table(oldJ.map((j) => jobRow(ctx, j))) : ''].join('');
   return `<!doctype html>
@@ -85,6 +92,8 @@ export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager): string
   <p class="cap">KLIDAR reports · saved on this Mac only</p>
   <h1>Scans and surveys</h1>
   <p class="lede">Everything listed here is a set of possibilities picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork. Keep this folder private, and do not dig or disturb the ground anywhere.</p>
+  <p class="hint mono">Current engine ${esc(ENGINE_VERSION)}</p>${stale ? `
+  <p class="note">${stale} scan${stale === 1 ? '' : 's'} ran on an older engine, marked "old" in the Engine column. Their scores were worked out differently and are not comparable with scans on engine ${esc(ENGINE_VERSION)}. Ask Claude to rescan one to bring it up to date; the old scan is kept.</p>` : ''}
 </header>
 <main>
   <section class="panel" id="surveys" aria-label="Surveys"><h2>Surveys</h2>${live.length ? live.map((s) => surveyBlock(ctx, surveys, s)).join('') : none('No surveys yet.')}</section>

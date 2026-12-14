@@ -38,7 +38,7 @@ async function scanned() {
 describe('MCP tools', () => {
   it('every tool is described, and none writes to Supabase', () => {
     const { tools } = setup();
-    expect(Object.keys(tools).sort()).toEqual(['cancel_scan', 'candidate_views', 'list_candidates', 'list_jobs', 'open_report', 'resume_scan', 'scan_area', 'scan_status', 'write_report']);
+    expect(Object.keys(tools).sort()).toEqual(['cancel_scan', 'candidate_views', 'list_candidates', 'list_jobs', 'open_report', 'rescan_area', 'resume_scan', 'scan_area', 'scan_status', 'write_report']);
     for (const t of Object.values(tools)) expect(t.description.length).toBeGreaterThan(20);
     const src = readFileSync(join(__dirname, '../../mcp/tools.ts'), 'utf8');
     expect(src).not.toMatch(/supabase/i);
@@ -297,6 +297,41 @@ describe('MCP tools', () => {
     await jobs.idle(id);
     expect(jobs.get(id)!.state).toBe('done');
     expect(jobs.get(id)!.done).toHaveLength(9);
+  });
+
+  it('rescan_area starts a new scan of the same ground on the current engine and keeps the old one', async () => {
+    const { tools, jobs, id } = await scanned();
+    jobs.get(id)!.engine = '0.7.0';
+    const r = await tools.rescan_area.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    const next = /job ([^\s:]+)/.exec(textOf(r))![1];
+    expect(next).not.toBe(id);
+    expect(textOf(r)).toContain('0.7.0');
+    await jobs.idle(next);
+    const a = jobs.get(id)!, b = jobs.get(next)!;
+    expect(b.area).toEqual(a.area);
+    expect(b.name).toBe(a.name);
+    expect(b.minScore).toBe(a.minScore);
+    expect(b.engine).not.toBe('0.7.0');
+    expect(a.engine).toBe('0.7.0');
+    expect(textOf(r)).not.toMatch(/\d{2}\.\d{4,}/);
+  });
+
+  it('rescan_area refuses a scan that is still running', async () => {
+    const { tools } = setup();
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    const again = await tools.rescan_area.handler({ job_id: id });
+    expect(again.isError).toBe(true);
+    expect(textOf(again)).toMatch(/still running/);
+  });
+
+  it('list_jobs and scan_status say when a scan ran on an older engine', async () => {
+    const { tools, jobs, id } = await scanned();
+    expect(textOf(await tools.list_jobs.handler({}))).not.toMatch(/older engine/);
+    jobs.get(id)!.engine = '0.7.0';
+    expect(textOf(await tools.list_jobs.handler({}))).toMatch(/engine 0\.7\.0 \(older\)/);
+    expect(textOf(await tools.scan_status.handler({ job_id: id }))).toMatch(/older engine.*rescan_area/);
   });
 
   it('unknown job ids are tool errors, not crashes', async () => {
