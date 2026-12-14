@@ -203,3 +203,9 @@ test('a lookup that dies or times out at the gateway is tried once more before g
   await expect(findTiles([0, 0, 1, 1], async () => { calls++; return new Response('busy', { status: 429 }); })).rejects.toMatchObject({ code: 'unavailable' });
   expect(calls).toBe(1);
 });
+
+test('an error answer from the index is a service failure, not "no lidar here"', async () => {
+  // Seen live on 2026-12-14: status 200 with an error body and no items list.
+  const broken = async () => new Response(JSON.stringify({ error: 'Expecting value: line 2 column 1 (char 1)', showToast: true }), { status: 200 });
+  await expect(findTiles([-94.6, 35.3, -94.5, 35.4], broken)).rejects.toMatchObject({ code: 'unavailable' });
+});

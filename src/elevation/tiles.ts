@@ -62,7 +62,10 @@ async function findUsTiles(bbox: [number, number, number, number], fetchFn: type
   } catch {
     throw new ElevationError('unavailable', 'Elevation service sent an answer that could not be read');
   }
-  const tiles = (body.items ?? [])
+  // The index has answered 200 with an error message and no items list. That is the service
+  // failing, not an area without lidar, so it must not be reported as "no lidar here".
+  if (!Array.isArray(body?.items)) throw new ElevationError('unavailable', 'Elevation service sent an error instead of an answer');
+  const tiles = body.items
     .filter((i) => i.downloadURL?.toLowerCase().endsWith('.tif'))
     .map((i) => ({
       url: i.downloadURL!,
