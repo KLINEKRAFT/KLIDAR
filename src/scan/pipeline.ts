@@ -56,7 +56,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.7.1';
+export const ENGINE_VERSION = '0.8.0';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -123,7 +123,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
     const ci = row * g.w + col;
     const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads));
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads, { r15: reliefs[1], r36: reliefs[2] }));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });

@@ -6,7 +6,7 @@ import type { WellUtm } from './wells.js';
 import { distanceToRing } from './ponds.js';
 import { distanceToLine, type RoadUtm } from './roads.js';
 
-export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside';
+export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside' | 'hollow' | 'rough-ground';
 /** note: a line for the candidate's evidence, such as the well record found. */
 export interface Penalty { kind: PenaltyKind; weight: number; note?: string }
 
@@ -51,6 +51,25 @@ export const FIELD_TALL_M = 0.65;
 export const ROAD_REACH_M = 40;
 export const ROAD_MAX_DIAM_M = 15;
 export const ROAD_WEIGHT = 0.25;
+/**
+ * A rise in a pit or hollow: the ground just outside it sits this far below its surroundings (the mean
+ * within 36 m), and by at least this share of the rise's own height. A tall mound pulls that mean up by
+ * itself, which is why the share is needed. Spoil left in a borrow pit is the usual cause.
+ */
+export const HOLLOW_MIN_M = 0.3;
+export const HOLLOW_SHARE = 0.4;
+export const HOLLOW_WEIGHT = 0.25;
+/**
+ * Pitted or broken ground: the share of ground within this reach that lies at least PIT_DEPTH_M below
+ * its surroundings (the mean within 15 m). From PIT_MIN_SHARE the rise loses 15 points, rising to 30 at
+ * PIT_FULL_SHARE. On the saved park grids known mounds sat under 2.5% and one borrow pit adds about 1%.
+ */
+export const PIT_REACH_M = 60;
+export const PIT_DEPTH_M = 0.8;
+export const PIT_MIN_SHARE = 0.05;
+export const PIT_FULL_SHARE = 0.15;
+/** Local relief at 15 m and 36 m, as the pipeline already computes it. */
+export interface ReliefContext { r15: Float32Array; r36: Float32Array }
 
 /**
  * D8 flow accumulation (upslope area in m2) on the depression-filled surface.
@@ -103,7 +122,7 @@ export function flowAccumulation(g: Grid): Float32Array {
 
 /** Context checks for the common things that look like mounds but are not. */
 /** field: every low rise in the scan (down to FIELD_RISE_M), for the crowd check; the candidates alone when left out. */
-export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}, field: Pick<Blob, 'cx' | 'cy' | 'diameterM' | 'heightM'>[] = all, roads: RoadUtm[] = []): Penalty[] {
+export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}, field: Pick<Blob, 'cx' | 'cy' | 'diameterM' | 'heightM'>[] = all, roads: RoadUtm[] = [], relief?: ReliefContext): Penalty[] {
   const out: Penalty[] = [];
 
   // Pond dam or spoil: a rise at the edge of a pond.
@@ -131,6 +150,29 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
   }
   const { w, h, cell } = g;
   const mx = (b.cx - g.x0) / cell - 0.5, my = (g.y0 - b.cy) / cell - 0.5;
+
+  if (relief) {
+    const rad = b.diameterM / 2 / cell, far = rad + PIT_REACH_M / cell;
+    const beside: number[] = [];
+    let ground = 0, pits = 0;
+    for (let y = Math.max(0, Math.floor(my - far)); y <= Math.min(h - 1, Math.ceil(my + far)); y++) {
+      for (let x = Math.max(0, Math.floor(mx - far)); x <= Math.min(w - 1, Math.ceil(mx + far)); x++) {
+        const d = Math.hypot(x - mx, y - my) - rad, i = y * w + x;
+        if (d >= 2 / cell && d <= 10 / cell) beside.push(relief.r36[i]);
+        if (d >= 8 / cell && d <= PIT_REACH_M / cell) { ground++; if (relief.r15[i] < -PIT_DEPTH_M) pits++; }
+      }
+    }
+    beside.sort((p, q) => p - q);
+    const sunk = beside.length ? -beside[beside.length >> 1] : 0;
+    if (sunk >= HOLLOW_MIN_M && sunk >= HOLLOW_SHARE * b.heightM) {
+      out.push({ kind: 'hollow', weight: HOLLOW_WEIGHT, note: `Ground beside it sits ${sunk.toFixed(1)} m below its surroundings` });
+    }
+    const share = ground ? pits / ground : 0;
+    if (share >= PIT_MIN_SHARE) {
+      const t = Math.min(1, (share - PIT_MIN_SHARE) / (PIT_FULL_SHARE - PIT_MIN_SHARE));
+      out.push({ kind: 'rough-ground', weight: 0.15 + 0.15 * t, note: `${Math.round(share * 100)}% of the ground within ${PIT_REACH_M} m is pitted or broken` });
+    }
+  }
   const rEdge = b.lengthM / 2 / cell;
   const reach = rEdge + CHANNEL_REACH_M / cell;
 

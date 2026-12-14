@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runPipeline, type ScanStep } from '../../src/scan/pipeline';
 import { flat, tilted, dome, ditch, ridge, damAcrossValley, loadSpiro } from './synth';
+import type { Grid } from '../../src/scan/grid';
 
 test('a flat field gives no candidates', () => {
   expect(runPipeline(flat(300, 300))).toEqual([]);
@@ -220,4 +221,43 @@ test('a dip all the way round a rise is noted but never adds to its score; a dip
   }
   const oneSide = runPipeline(half)[0];
   expect(oneSide.evidence.some((e) => /Dip all the way round/.test(e))).toBe(false);
+});
+
+/** Lower every cell within radiusM of a point by depthM: a dug pit or hollow with a flat floor. */
+function dig(g: Grid, cx: number, cy: number, radiusM: number, depthM: number): Grid {
+  for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) {
+    if (Math.hypot(c + 0.5 - cx, r + 0.5 - cy) <= radiusM) g.data[r * g.w + c] -= depthM;
+  }
+  return g;
+}
+
+test('a rise standing in a dug hollow is marked as a rise in a pit or hollow and scores lower', () => {
+  const plain = runPipeline(dome(flat(300, 300), 150, 150, 5, 0.7))[0];
+  const inPit = runPipeline(dome(dig(flat(300, 300), 150, 150, 14, 0.5), 150, 150, 5, 0.7))
+    .find((c) => Math.hypot(c.x - plain.x, c.y - plain.y) < 5)!;
+  expect(plain.alt).toBe('Unknown');
+  expect(inPit.alt).toBe('Rise in a pit or hollow');
+  expect(inPit.score).toBeLessThanOrEqual(plain.score - 20);
+  expect(inPit.evidence.join(' ')).toMatch(/Ground beside it sits 0\.\d m below its surroundings/);
+});
+
+test('a rise in pitted ground is marked down; one pit nearby or a ring ditch is not', () => {
+  const base = () => dome(flat(300, 300), 150, 150, 8, 1);
+  const at = (g: Grid, n: number) => {
+    for (let k = 0; k < n; k++) dig(g, 150 + 42 * Math.cos(k * Math.PI / 3), 150 + 42 * Math.sin(k * Math.PI / 3), 7, 1.5);
+    return g;
+  };
+  const centre = (cs: ReturnType<typeof runPipeline>) => cs.find((c) => Math.hypot(c.x - 150, c.y - (300 - 150)) < 6 || Math.hypot(c.x - plain.x, c.y - plain.y) < 6)!;
+  const plain = runPipeline(base())[0];
+  const pitted = centre(runPipeline(at(base(), 6)));
+  expect(pitted.alt).toBe('Pitted or broken ground');
+  expect(pitted.score).toBeLessThanOrEqual(plain.score - 12);
+  expect(pitted.evidence.join(' ')).toMatch(/\d+% of the ground within 60 m is pitted or broken/);
+  // A single borrow pit beside a mound is common and is not enough.
+  const one = centre(runPipeline(at(base(), 1)));
+  expect(one.alt).toBe('Unknown');
+  expect(one.score).toBe(plain.score);
+  // A ditch round the rise is neither a hollow nor pitted ground.
+  const ringed = centre(runPipeline(ditch(base(), 150, 150, 10, 13, 0.4)));
+  expect(ringed.alt).toBe('Unknown');
 });
