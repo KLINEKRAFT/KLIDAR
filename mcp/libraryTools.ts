@@ -25,8 +25,11 @@ type Target = { job: string } | { survey: string } | { error: string };
 export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, deps: LibraryDeps): Record<string, Tool> {
   const which = { job_id: z.string().optional().describe('A scan job id'), survey_id: z.string().optional().describe('A survey id') };
   /** Exactly one of a scan or a survey; an area scan is handled through its survey. */
-  const target = (a: { job_id?: string; survey_id?: string }, verb: string): Target => {
-    if (!!a.job_id === !!a.survey_id) return { error: 'Give either a job_id or a survey_id, not both.' };
+  const pick = (a: { job_id?: string; survey_id?: string }, also = ''): string | null =>
+    a.job_id && a.survey_id ? 'Give either a job_id or a survey_id, not both.' : !a.job_id && !a.survey_id ? `Give a job_id${also ? `, a survey_id or ${also}` : ' or a survey_id'}.` : null;
+  const target = (a: { job_id?: string; survey_id?: string }, verb: string, also = ''): Target => {
+    const bad = pick(a, also);
+    if (bad) return { error: bad };
     if (a.survey_id) return surveys.get(a.survey_id) ? { survey: a.survey_id } : { error: `No survey ${a.survey_id}.` };
     if (!jobs.get(a.job_id!)) return { error: `No scan job ${a.job_id}.` };
     const owner = surveys.owner(a.job_id!);
@@ -59,8 +62,9 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
           index();
           return ok([`Archived ${n} scan${n === 1 ? '' : 's'} and surveys started more than ${a.older_than_days} days ago.`, ...(left.length ? ['Left alone:', ...left] : [])].join('\n'));
         }
-        const t = target(a, 'Archive');
+        const t = target(a, 'Archive', 'older_than_days');
         if ('error' in t) return fail(t.error);
+        if ('job' in t ? jobs.get(t.job)!.archived : surveys.get(t.survey)!.archived) return ok(`${'job' in t ? t.job : t.survey} is already archived. Nothing was changed.`);
         const r = 'job' in t ? jobs.archive(t.job) : surveys.archive(t.survey);
         if ('error' in r) return fail(r.error);
         index();
@@ -76,6 +80,7 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
       async handler(a) {
         const t = target(a, 'Bring back');
         if ('error' in t) return fail(t.error);
+        if (!('job' in t ? jobs.get(t.job)!.archived : surveys.get(t.survey)!.archived)) return ok(`${'job' in t ? t.job : t.survey} is not archived. Nothing was changed.`);
         const r = 'job' in t ? jobs.unarchive(t.job) : surveys.unarchive(t.survey);
         if ('error' in r) return fail(r.error);
         index();
@@ -117,24 +122,27 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
 
     review_export: {
       title: 'Write a review file with no locations',
-      description: 'Write review.json for a scan (job_id) or survey (survey_id): engine, timings, tile counts, missed look-alike checks, and each possibility\'s rank, score, size, look-alike, score parts and evidence. It leaves out coordinates, outlines, area boxes, lidar project names and road and well names, and replaces area names with "Area 1", "Area 2" unless include_names is true. The file is only written to this Mac; nothing is sent anywhere.',
+      description: 'Write review.json (or review-named.json when include_names is true) for a scan (job_id) or survey (survey_id): engine, timings, tile counts, missed look-alike checks, and each possibility\'s rank, score, size, look-alike, score parts and evidence. It leaves out coordinates, outlines, area boxes, lidar project names and road and well names, and replaces area names with "Area 1", "Area 2" unless include_names is true. The file is only written to this Mac; nothing is sent anywhere.',
       inputSchema: { ...which, include_names: z.boolean().optional().describe('true to keep the scan and area names; they can give a place away') },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       async handler(a) {
-        if (!!a.job_id === !!a.survey_id) return fail('Give either a job_id or a survey_id, not both.');
+        const bad = pick(a);
+        if (bad) return fail(bad);
+        // The file with names is kept apart, so it never replaces the one that is safe to share.
+        const leaf = a.include_names ? 'review-named.json' : 'review.json';
         let file: string, body: unknown, n: number;
         if (a.survey_id) {
           const s = surveys.get(a.survey_id);
           if (!s) return fail(`No survey ${a.survey_id}.`);
           body = surveyReview(s, jobs, surveys, !!a.include_names);
-          file = join(surveys.folder(s.id), 'review.json');
+          file = join(surveys.folder(s.id), leaf);
           n = surveys.counts(s.id).candidates;
         } else {
           const j = jobs.get(a.job_id!);
           if (!j) return fail(`No scan job ${a.job_id}.`);
           const c = jobs.candidates(j.id);
           body = jobReview(j, c, a.include_names ? j.name : 'Scan');
-          file = join(jobs.folder(j.id), 'review.json');
+          file = join(jobs.folder(j.id), leaf);
           n = c.length;
         }
         try { writeFileSync(file, JSON.stringify(body, null, 2)); } catch (e) { return fail(`The review file could not be written: ${e instanceof Error ? e.message : 'unknown error'}`); }

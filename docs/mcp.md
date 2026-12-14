@@ -149,7 +149,7 @@ A survey's area scans are archived, restored and deleted with the survey, never 
 
 ## Review file
 
-"Write a review file for that survey" saves `review.json` in the scan's or survey's folder. It is for checking how the scanner did without saying where: engine, timings, tile counts, missed look-alike checks, and each possibility's rank, score, size, look-alike label, score parts and evidence. It leaves out coordinates, outlines, area boxes, lidar project names and the names of roads and wells, and it replaces scan and area names with "Area 1", "Area 2" unless you ask for names to be kept. Nothing is sent anywhere: the file is written to this Mac and sharing it is your choice.
+"Write a review file for that survey" saves `review.json` in the scan's or survey's folder. It is for checking how the scanner did without saying where: engine, timings, tile counts, missed look-alike checks, and each possibility's rank, score, size, look-alike label, score parts and evidence. It leaves out coordinates, outlines, area boxes, lidar project names and the names of roads and wells, and it replaces scan and area names with "Area 1", "Area 2" unless you ask for names to be kept; that version is saved as `review-named.json` beside it, so the one without names is never overwritten. Nothing is sent anywhere: the file is written to this Mac and sharing it is your choice.
 
 ## Settings
 

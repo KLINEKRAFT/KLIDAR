@@ -165,4 +165,25 @@ describe('library tools', () => {
     await tools.review_export.handler({ survey_id: survey });
     expect(JSON.parse(readFileSync(join(surveys.folder(survey), 'review.json'), 'utf8')).areas).toHaveLength(2);
   });
+
+  it('says so when there is nothing to do, and asks for the right thing', async () => {
+    const { jobs, tools, lone } = await setup();
+    expect(textOf(await tools.unarchive_scans.handler({ job_id: lone }))).toMatch(/not archived/);
+    await tools.archive_scans.handler({ job_id: lone });
+    expect(textOf(await tools.archive_scans.handler({ job_id: lone }))).toMatch(/already archived/);
+    expect(jobs.get(lone)!.archived).toBe(true);
+    expect(textOf(await tools.archive_scans.handler({}))).toMatch(/job_id, a survey_id or older_than_days/);
+    expect(textOf(await tools.unarchive_scans.handler({}))).toMatch(/Give a job_id or a survey_id/);
+    expect(textOf(await tools.archive_scans.handler({ job_id: lone, survey_id: 'x' }))).toMatch(/not both/);
+  });
+
+  it('keeps the named review file apart from the one without names', async () => {
+    const { surveys, tools, survey } = await setup();
+    await tools.review_export.handler({ survey_id: survey });
+    const named = await tools.review_export.handler({ survey_id: survey, include_names: true });
+    expect(textOf(named)).toContain('review-named.json');
+    const plain = readFileSync(join(surveys.folder(survey), 'review.json'), 'utf8');
+    expect(plain).not.toMatch(/Secret Farm/);
+    expect(readFileSync(join(surveys.folder(survey), 'review-named.json'), 'utf8')).toMatch(/Secret Farm/);
+  });
 });
