@@ -2,6 +2,7 @@
 // the network (no fonts, scripts, images or links out), so opening it sends nothing anywhere.
 // Every candidate is a possibility, and the page says so.
 import { areaKm2 } from '../src/hunt/tiles.js';
+import { fmtKm2 } from './report.js';
 import type { Job, JobCandidate } from './jobs.js';
 import { stateFor, STATE_NAME } from './laws.js';
 import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../src/pointcloud/colors.js';
@@ -37,7 +38,7 @@ export function buildReportHtml(job: Job, cands: JobCandidate[], parts: HtmlPart
   const state = stateFor([a.west, a.south, a.east, a.north]);
   const data = {
     job: {
-      name: job.name, area: a, km2: Math.round(areaKm2([[a.west, a.south], [a.east, a.south], [a.east, a.north], [a.west, a.north]])),
+      name: job.name, area: a, km2: fmtKm2(areaKm2([[a.west, a.south], [a.east, a.south], [a.east, a.north], [a.west, a.north]])),
       state: state ? STATE_NAME[state] : null, tiles: job.tiles, done: job.done.length, failed: job.failed.length,
       sources: job.sources, engine: job.engine, minScore: job.minScore, created: job.created, finished: job.finished ?? null, running: job.state === 'running',
     },

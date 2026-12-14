@@ -15,6 +15,9 @@ export function partsLine(c: Pick<JobCandidate, 'components'>): string {
   return `scales ${pc(k.persistence)}, dome ${pc(k.match)}, round ${pc(k.roundness)}, height ${pc(k.height)}${k.ditch ? `, ring ditch ${pc(k.ditch)}` : ''}${off.length ? `; taken off: ${off.join(', ')}` : ''}`;
 }
 
+/** Area for people: two decimals under 1 km2, one under 10, whole numbers above. */
+export const fmtKm2 = (k: number): string => (k < 1 ? k.toFixed(2) : k < 10 ? k.toFixed(1) : String(Math.round(k)));
+
 export function candidateLine(c: JobCandidate): string {
   const parts = partsLine(c);
   return `#${c.rank}  score ${c.score}  ${f5(c.lat)}, ${f5(c.lng)}  ${Math.round(c.diameter_m)} m across, ${c.height_m.toFixed(1)} m high  look-alike: ${c.alt}${parts ? `  score parts: ${parts}` : ''}  evidence: ${c.evidence.join('; ') || 'none listed'}`;
@@ -32,7 +35,7 @@ export function buildReport(job: Job, cands: JobCandidate[], opts: { top: number
   L.push(`# KLIDAR area scan: ${job.name}`, '');
   L.push('Every candidate below is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork. Treat this as a list of places worth a closer look in the imagery, nothing more.', '');
   L.push('## The scan', '');
-  L.push(`- Area: west ${f5(a.west)}, south ${f5(a.south)}, east ${f5(a.east)}, north ${f5(a.north)} (about ${Math.round(km2)} km2)`);
+  L.push(`- Area: west ${f5(a.west)}, south ${f5(a.south)}, east ${f5(a.east)}, north ${f5(a.north)} (about ${fmtKm2(km2)} km2)`);
   L.push(`- State: ${state ? `${STATE_NAME[state]} (by a rough boundary box; check near a state line)` : 'not one KLIDAR has notes for'}`);
   L.push(`- Tiles: ${job.done.length} of ${job.tiles} scanned${job.failed.length ? `, ${job.failed.length} could not be read (tiles ${job.failed.map((x) => x.idx).join(', ')})` : ''}`);
   L.push(`- Lidar: ${job.sources.length ? job.sources.join(', ') : 'none found'} (USGS 3DEP 1 m)`);

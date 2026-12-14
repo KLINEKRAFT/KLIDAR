@@ -122,7 +122,7 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         const j = need(a.job_id);
         if (!isJob(j)) return j;
         const c = jobs.candidates(j.id);
-        const lines = [`Job ${j.id} (${j.name}): ${j.state}, ${progress(j)}.`, `${c.length} possibilities so far; ${c.filter((x) => x.score >= 60).length} score 60 or more. ${POSSIBLE}`];
+        const lines = [`Job ${j.id} (${j.name}): ${j.state}, ${progress(j)}. Engine ${j.engine}.`, `${c.length} possibilities so far; ${c.filter((x) => x.score >= 60).length} score 60 or more. ${POSSIBLE}`];
         if (j.state === 'running') lines.push('Ranks can still change while the scan runs.');
         if (c.length) lines.push('', 'Top possibilities:', ...c.slice(0, 10).map(candidateLine));
         const content: Content[] = [text(lines.join('\n'))];
