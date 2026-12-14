@@ -8,6 +8,7 @@ import { encodePng, shrink, type Raster } from './png.js';
 import { composeOverview } from './overview.js';
 import { buildReport, candidateLine } from './report.js';
 import { buildReportHtml, type ReliefPatch } from './reportHtml.js';
+import type { PointPatch } from './lidarPoints.js';
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 export interface ToolResult { content: Content[]; isError?: boolean; [k: string]: unknown }
@@ -26,6 +27,10 @@ export interface ToolDeps {
   views(c: JobCandidate): Promise<Raster | null>;
   /** A small square of ground heights around one candidate, for the 3D view in the interactive report. */
   relief?(c: JobCandidate): Promise<ReliefPatch | null>;
+  /** The lidar points around one candidate, for the 3D view in the interactive report; null when there are none. */
+  points?(c: JobCandidate): Promise<PointPatch | null>;
+  /** Longest the report waits for all the points together before going on without the rest. */
+  pointsBudgetMs?: number;
   /** Open a file on this Mac in its default app (the browser, for report.html). */
   open?(path: string): Promise<void>;
 }
@@ -36,6 +41,32 @@ export const MAX_SHOWN = 6;
 export const CHAT_OVERVIEW_PX = 560;
 /** Most picture data (base64 characters) sent in one answer, so the chat can carry it. */
 export const CHAT_IMAGE_BUDGET = 800_000;
+
+/** Longest write_report waits for lidar points before finishing without the rest. */
+export const POINTS_BUDGET_MS = 40_000;
+const POINTS_AT_ONCE = 3;
+
+/** Read the points of several candidates, a few at a time, and stop waiting when the time is up. */
+async function gatherPoints(list: JobCandidate[], deps: ToolDeps): Promise<Map<number, PointPatch>> {
+  const got = new Map<number, PointPatch>();
+  if (!deps.points || !list.length) return got;
+  const queue = [...list];
+  let open = true;
+  const worker = async () => {
+    for (let x = queue.shift(); x && open; x = queue.shift()) {
+      const p = await deps.points!(x).catch(() => null);
+      if (p && open) got.set(x.rank, p);
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all(Array.from({ length: Math.min(POINTS_AT_ONCE, list.length) }, worker)),
+    new Promise<void>((done) => { timer = setTimeout(done, deps.pointsBudgetMs ?? POINTS_BUDGET_MS); }),
+  ]);
+  open = false;
+  clearTimeout(timer);
+  return got;
+}
 
 const text = (t: string): Content => ({ type: 'text', text: t });
 const image = (r: Raster): Content => ({ type: 'image', data: Buffer.from(encodePng(r)).toString('base64'), mimeType: 'image/png' });
@@ -148,7 +179,7 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
 
     write_report: {
       title: 'Write the report',
-      description: 'Write the report for a scan and show it in the chat: the report text, the overview map and the top candidate sheets (hillshade, openness and contours). Also saves report.md, an interactive report.html (ranked list with score bars and a turning 3D view of each top possibility), overview.png and the sheets in the job folder on this Mac. Nothing is uploaded. Use open_report to open the interactive page.',
+      description: 'Write the report for a scan and show it in the chat: the report text, the overview map and the top candidate sheets (hillshade, openness and contours). Also saves report.md, an interactive report.html (ranked list with score bars and a 3D view of the lidar points around each top possibility, as on the phone), overview.png and the sheets in the job folder on this Mac. Nothing is uploaded. Use open_report to open the interactive page.',
       inputSchema: {
         ...jobId,
         top: z.number().int().min(0).max(30).optional().describe('How many candidate sheets to draw and save (default 10)'),
@@ -167,6 +198,8 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         const relief = new Map<number, ReliefPatch>();
         const want = Math.min(a.top ?? 10, c.length);
         if (want) mkdirSync(join(folder, 'sheets'), { recursive: true });
+        // The points are read while the sheets are drawn.
+        const reading = gatherPoints(c.slice(0, want), deps);
         for (const x of c.slice(0, want)) {
           const img = await deps.views(x);
           if (img) {
@@ -177,10 +210,11 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
           const r = await deps.relief?.(x).catch(() => null);
           if (r) relief.set(x.rank, r);
         }
+        const points = await reading;
         const ranks = [...sheets.keys()];
         const md = buildReport(j, c, { top: Math.max(want, Math.min(20, c.length)), sheets: ranks });
         writeFileSync(join(folder, 'report.md'), md);
-        writeFileSync(join(folder, 'report.html'), buildReportHtml(j, c, { overview: ovPng, sheets, relief }));
+        writeFileSync(join(folder, 'report.html'), buildReportHtml(j, c, { overview: ovPng, sheets, relief, points }));
         const note = j.state === 'running' ? ' The scan is still running, so this report is partial.' : '';
         const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
         const small = b64(encodePng(shrink(ov, CHAT_OVERVIEW_PX)));
@@ -204,7 +238,7 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
 
     open_report: {
       title: 'Open the interactive report',
-      description: 'Open a scan\'s interactive report (report.html) in the default browser on this Mac: a ranked, sortable list with score bars, the overview map and a turning 3D view of each top possibility. The page is a local file and loads nothing from the internet. Run write_report first.',
+      description: 'Open a scan\'s interactive report (report.html) in the default browser on this Mac: a ranked, sortable list with score bars, the overview map and a 3D view of the lidar points around each top possibility. The page is a local file and loads nothing from the internet. Run write_report first.',
       inputSchema: jobId,
       annotations: { readOnlyHint: true, openWorldHint: false },
       async handler(a) {

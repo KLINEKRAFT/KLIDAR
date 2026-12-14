@@ -6,6 +6,8 @@ const { version } = JSON.parse(readFileSync(new URL('../package.json', import.me
 const common = {
   bundle: true, platform: 'node', format: 'esm', target: 'node20', logLevel: 'info',
   define: { __KLIDAR_VERSION__: JSON.stringify(version) },
+  // laz-perf reads its .wasm from its own folder, so it stays in node_modules.
+  external: ['laz-perf'],
   // Some dependencies still call require(); give the ESM bundle one.
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 };
