@@ -19,15 +19,24 @@ export interface SurveyToolDeps {
   readFile?(path: string): Promise<string>;
 }
 
-/** Read a .json or .geojson file from this Mac, up to 20 MB. */
+/** What to tell the person when a file cannot be opened: the path tried, and whether it is missing or blocked. */
+export function readFailure(p: string, e: unknown): string {
+  const code = (e as { code?: string } | null)?.code;
+  if (code === 'ENOENT' || code === 'ENOTDIR') return `No file at ${p}. Check the folder and the file name, including the ending.`;
+  if (code === 'EPERM' || code === 'EACCES') return `macOS did not allow the connector to read ${p}. Move the file into the KLIDAR Reports folder in Documents and give that path, or allow Claude to use this folder under System Settings, Privacy & Security, Files and Folders.`;
+  return `The file at ${p} could not be read.`;
+}
+
+/** Read a .json or .geojson file from this Mac, up to 20 MB. A leading ~ means the home folder. */
 export async function readSurveyFile(path: string): Promise<string> {
-  const p = path.startsWith('~/') ? join(homedir(), path.slice(2)) : path;
+  const t = path.trim();
+  const p = t === '~' || t.startsWith('~/') ? join(homedir(), t.slice(1)) : t;
   if (!isAbsolute(p)) throw new Error('Give the full path to the file, for example ~/Documents/areas.json.');
   if (!['.json', '.geojson'].includes(extname(p).toLowerCase())) throw new Error('The file must end in .json or .geojson.');
   let size: number;
-  try { size = statSync(p).size; } catch { throw new Error('That file could not be found or read on this Mac.'); }
+  try { size = statSync(p).size; } catch (e) { throw new Error(readFailure(p, e)); }
   if (size > MAX_FILE_BYTES) throw new Error('The file is over 20 MB; split it into smaller files.');
-  try { return readFileSync(p, 'utf8'); } catch { throw new Error('That file could not be found or read on this Mac.'); }
+  try { return readFileSync(p, 'utf8'); } catch (e) { throw new Error(readFailure(p, e)); }
 }
 
 const text = (t: string) => ({ type: 'text' as const, text: t });
@@ -56,7 +65,7 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
       title: 'Import a bulk survey file',
       description: 'Read one JSON or GeoJSON file on this Mac that lists many areas (each a centre with radius_m, a west/south/east/north box, or an outline), check it, and queue every area for a lidar scan. Without start it only previews: how many areas are usable, which were rejected and why, how many tiles and roughly how long. Call again with start true to begin. The file never leaves this Mac.',
       inputSchema: {
-        path: z.string().describe('Full path to the .json or .geojson file on this Mac'),
+        path: z.string().describe('Full path to the .json or .geojson file on this Mac; ~/ at the start means the home folder'),
         name: z.string().optional().describe('A short name for the survey'),
         min_score: z.number().min(0).max(100).optional().describe('Lowest score kept (default 50, or the file\'s min_score)'),
         start: z.boolean().optional().describe('true to queue and begin scanning; leave out to preview only'),
