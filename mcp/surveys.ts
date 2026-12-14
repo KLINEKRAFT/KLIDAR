@@ -1,9 +1,9 @@
 // A bulk survey: many areas from one file, each scanned as an ordinary job, a few at a time.
 // Everything is kept in the reports folder on this Mac, so a survey carries on after a restart.
-import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Ring } from '../src/hunt/tiles.js';
-import { DEFAULT_MIN_SCORE, type Area, type Job, type JobCandidate, type JobManager } from './jobs.js';
+import { ARCHIVE_DIR, DEFAULT_MIN_SCORE, type Area, type Job, type JobCandidate, type JobManager } from './jobs.js';
 import type { ParsedSurvey } from './surveyFile.js';
 
 /** Areas scanned at the same time; each one's tiles still share the scan workers. */
@@ -27,7 +27,11 @@ export interface Survey {
   minScore: number;
   state: 'running' | 'done' | 'cancelled';
   areas: SurveyAreaState[];
+  /** Put out of sight in the Archive folder with its area scans; still readable, never resumed. */
+  archived?: true;
 }
+
+type Outcome = { data: true } | { error: string };
 
 export type AreaStatus = 'waiting' | 'running' | 'done' | 'failed' | 'no-lidar' | 'stopped';
 
@@ -52,28 +56,101 @@ export class SurveyManager {
   private again = new Set<string>();
   private readonly areasAtOnce: number;
   private readonly root: string;
+  private readonly archiveRoot: string;
 
   constructor(dir: string, private readonly jobs: JobManager, opts: { areasAtOnce?: number } = {}) {
     this.areasAtOnce = Math.max(1, opts.areasAtOnce ?? AREAS_AT_ONCE);
     this.root = join(dir, 'surveys');
+    this.archiveRoot = join(dir, ARCHIVE_DIR, 'surveys');
     mkdirSync(this.root, { recursive: true });
-    for (const name of readdirSync(this.root)) {
-      const f = join(this.root, name, 'survey.json');
-      if (!existsSync(f)) continue;
-      try { const s = JSON.parse(readFileSync(f, 'utf8')) as Survey; this.surveys.set(s.id, s); } catch { /* a damaged folder is skipped */ }
+    for (const [root, archived] of [[this.root, false], [this.archiveRoot, true]] as const) {
+      if (!existsSync(root)) continue;
+      for (const name of readdirSync(root)) {
+        const f = join(root, name, 'survey.json');
+        if (!existsSync(f)) continue;
+        try {
+          const s = JSON.parse(readFileSync(f, 'utf8')) as Survey;
+          if (archived) s.archived = true; else delete s.archived;
+          this.surveys.set(s.id, s);
+        } catch { /* a damaged folder is skipped */ }
+      }
     }
     jobs.onStop((jobId) => {
       for (const s of this.surveys.values()) if (s.areas.some((a) => a.jobId === jobId)) this.pump(s);
     });
   }
 
-  folder(id: string): string { return join(this.root, id); }
+  folder(id: string): string { return join(this.surveys.get(id)?.archived ? this.archiveRoot : this.root, id); }
+
+  /** The survey an area scan belongs to, if any. */
+  owner(jobId: string): Survey | undefined {
+    for (const s of this.surveys.values()) if (s.areas.some((a) => a.jobId === jobId)) return s;
+    return undefined;
+  }
+
+  private busy(id: string): string | null {
+    const s = this.surveys.get(id);
+    if (!s) return `No survey ${id}.`;
+    if (s.state === 'running' || s.areas.some((a) => a.jobId && this.jobs.get(a.jobId)?.state === 'running')) return 'That survey is still running; stop it first.';
+    return null;
+  }
+
+  private move(s: Survey, to: boolean): Outcome {
+    for (const a of s.areas) {
+      if (!a.jobId || !this.jobs.get(a.jobId)) continue;
+      const r = to ? this.jobs.archive(a.jobId) : this.jobs.unarchive(a.jobId);
+      if ('error' in r) return r;
+    }
+    const from = this.folder(s.id);
+    if (to) s.archived = true; else delete s.archived;
+    try {
+      mkdirSync(to ? this.archiveRoot : this.root, { recursive: true });
+      renameSync(from, this.folder(s.id));
+    } catch (e) {
+      if (to) delete s.archived; else s.archived = true;
+      return { error: `The survey folder could not be moved: ${e instanceof Error ? e.message : 'unknown error'}` };
+    }
+    this.save(s);
+    return { data: true };
+  }
+
+  /** Move a stopped survey and its area scans into Archive. */
+  archive(id: string): Outcome {
+    const bad = this.busy(id);
+    if (bad) return { error: bad };
+    const s = this.surveys.get(id)!;
+    return s.archived ? { data: true } : this.move(s, true);
+  }
+
+  /** Bring an archived survey and its area scans back. */
+  unarchive(id: string): Outcome {
+    const bad = this.busy(id);
+    if (bad) return { error: bad };
+    const s = this.surveys.get(id)!;
+    return s.archived ? this.move(s, false) : { data: true };
+  }
+
+  /** Delete a stopped survey, its area scans and their folders for good. */
+  remove(id: string): Outcome {
+    const bad = this.busy(id);
+    if (bad) return { error: bad };
+    const s = this.surveys.get(id)!;
+    for (const a of s.areas) {
+      if (!a.jobId || !this.jobs.get(a.jobId)) continue;
+      const r = this.jobs.remove(a.jobId);
+      if ('error' in r) return r;
+    }
+    try { rmSync(this.folder(id), { recursive: true, force: true }); }
+    catch (e) { return { error: `The survey folder could not be deleted: ${e instanceof Error ? e.message : 'unknown error'}` }; }
+    this.surveys.delete(id);
+    return { data: true };
+  }
 
   start(p: ParsedSurvey, o: { name?: string; minScore?: number } = {}): Survey {
     const now = new Date();
     const name = o.name?.trim() || p.name || 'Survey';
     let id = `${stamp(now)}-${slug(name) || 'survey'}`;
-    for (let k = 2; this.surveys.has(id) || existsSync(this.folder(id)); k++) id = `${stamp(now)}-${slug(name) || 'survey'}-${k}`;
+    for (let k = 2; this.surveys.has(id) || existsSync(join(this.root, id)) || existsSync(join(this.archiveRoot, id)); k++) id = `${stamp(now)}-${slug(name) || 'survey'}-${k}`;
     const s: Survey = {
       id, name, created: now.toISOString(), minScore: o.minScore ?? p.minScore ?? DEFAULT_MIN_SCORE, state: 'running',
       areas: p.areas.map((a) => ({ name: a.name, ring: a.ring, box: a.box, tiles: a.tiles })),
@@ -86,7 +163,8 @@ export class SurveyManager {
 
   get(id: string): Survey | undefined { return this.surveys.get(id); }
 
-  list(): Survey[] { return [...this.surveys.values()].sort((a, b) => b.created.localeCompare(a.created)); }
+  /** Surveys newest first; archived ones only when asked for. */
+  list(includeArchived = false): Survey[] { return [...this.surveys.values()].filter((s) => includeArchived || !s.archived).sort((a, b) => b.created.localeCompare(a.created)); }
 
   status(a: SurveyAreaState): AreaStatus {
     if (a.error) return 'failed';
@@ -147,7 +225,7 @@ export class SurveyManager {
   /** Carry on: stopped and failed areas are tried again, waiting areas start in turn. */
   resume(id: string): boolean {
     const s = this.surveys.get(id);
-    if (!s) return false;
+    if (!s || s.archived) return false;
     s.state = 'running';
     delete s.finished;
     for (const a of s.areas) {
