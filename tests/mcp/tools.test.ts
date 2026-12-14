@@ -196,6 +196,49 @@ describe('MCP tools', () => {
     expect(data.candidates[0].relief.n).toBe(4);
   });
 
+  it('sheets are drawn a few at a time, not one after the other', async () => {
+    const s = setup();
+    let now = 0, most = 0;
+    const views = vi.fn(async () => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 15)); now--; return raster(12, 6, [90, 90, 90]); });
+    const tools = createTools(s.jobs, { views, relief: s.relief });
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await s.jobs.idle(id);
+    await tools.write_report.handler({ job_id: id, top: 6 });
+    expect(views).toHaveBeenCalledTimes(6);
+    expect(most).toBe(3);
+    expect(readdirSync(join(s.d, id, 'sheets')).sort()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `candidate-${n}.png`));
+  });
+
+  it('a sheet that never arrives is left out and the report is still written', async () => {
+    const s = setup();
+    const views = vi.fn((c: { rank: number }) => (c.rank === 2 ? new Promise<null>(() => {}) : Promise.resolve(raster(12, 6, [90, 90, 90]))));
+    const tools = createTools(s.jobs, { views, relief: s.relief, sheetTimeoutMs: 40 });
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await s.jobs.idle(id);
+    const t0 = Date.now();
+    const out = await tools.write_report.handler({ job_id: id, top: 3 });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(readdirSync(join(s.d, id, 'sheets')).sort()).toEqual(['candidate-1.png', 'candidate-3.png']);
+    expect(existsSync(join(s.d, id, 'report.html'))).toBe(true);
+    expect(textOf(out)).toMatch(/1 sheet could not be drawn in time/);
+    // The relief is not asked for when the lidar for that spot did not arrive.
+    expect(s.relief).toHaveBeenCalledTimes(2);
+  });
+
+  it('when every sheet stalls, the report stops asking after two rounds', async () => {
+    const s = setup();
+    const views = vi.fn(() => new Promise<null>(() => {}));
+    const tools = createTools(s.jobs, { views, relief: s.relief, sheetTimeoutMs: 30 });
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await s.jobs.idle(id);
+    const out = await tools.write_report.handler({ job_id: id, top: 9 });
+    expect(views.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(textOf(out)).toMatch(/9 sheets could not be drawn in time/);
+  });
+
   it('the interactive page has no laws panel; the written report keeps the laws', async () => {
     const { tools, id, d } = await scanned();
     await tools.write_report.handler({ job_id: id, top: 1 });

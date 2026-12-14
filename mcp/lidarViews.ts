@@ -1,5 +1,5 @@
 // Read the lidar again around one candidate, for its three panels and its 3D relief.
-import { findTiles } from '../src/elevation/tiles.js';
+import { findTiles, type TileRef } from '../src/elevation/tiles.js';
 import { readWindow, windowBounds, windowForView } from '../src/elevation/read.js';
 import { fillNoData, type Grid } from '../src/scan/grid.js';
 import { toUtm } from '../src/geo/utm.js';
@@ -7,6 +7,31 @@ import type { JobCandidate } from './jobs.js';
 import { candidatePanels, VIEW_HALF_M } from './views.js';
 import type { Raster } from './png.js';
 import type { ReliefPatch } from './reportHtml.js';
+
+type Box = [number, number, number, number];
+/** Side of the square the index is asked about, degrees: about 5 km, well inside one 10 km lidar file. */
+const LOOKUP_CELL = 0.05;
+
+/**
+ * A lookup that asks the index about the whole cell a window sits in and keeps the answer, so
+ * candidates near each other share one question. The index is the slow, unreliable step.
+ */
+export function sharedLookup(find: (b: Box) => Promise<TileRef[]>): (b: Box) => Promise<TileRef[]> {
+  const kept = new Map<string, Promise<TileRef[]>>();
+  const snap = (v: number, up: boolean) => Math.round((up ? Math.ceil(v / LOOKUP_CELL - 1e-9) : Math.floor(v / LOOKUP_CELL + 1e-9)) * LOOKUP_CELL * 1e6) / 1e6;
+  return (b) => {
+    const cell: Box = [snap(b[0], false), snap(b[1], false), snap(b[2], true), snap(b[3], true)];
+    const key = cell.join(',');
+    let p = kept.get(key);
+    if (!p) {
+      p = find(cell);
+      kept.set(key, p);
+      p.catch(() => kept.delete(key));
+    }
+    return p;
+  };
+}
+const lookup = sharedLookup((b) => findTiles(b));
 
 type Spot = Pick<JobCandidate, 'lat' | 'lng' | 'diameter_m'>;
 interface Around { g: Grid; cx: number; cy: number }
@@ -24,7 +49,7 @@ function around(c: Spot): Promise<Around> {
     const half = Math.max(VIEW_HALF_M, c.diameter_m * 2);
     const dLat = half / 111000, dLng = half / (111000 * Math.cos((c.lat * Math.PI) / 180));
     const win = windowForView([c.lng - dLng, c.lat - dLat, c.lng + dLng, c.lat + dLat]);
-    const g = fillNoData(await readWindow(await findTiles(windowBounds(win)), win));
+    const g = fillNoData(await readWindow(await lookup(windowBounds(win)), win));
     const [x, y] = toUtm(c.lng, c.lat, win.zone);
     return { g, cx: (x - g.x0) / g.cell - 0.5, cy: (g.y0 - y) / g.cell - 0.5 };
   })();

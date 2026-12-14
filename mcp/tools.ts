@@ -27,6 +27,8 @@ export interface ToolDeps {
   views(c: JobCandidate): Promise<Raster | null>;
   /** A small square of ground heights around one candidate, for the 3D view in the interactive report. */
   relief?(c: JobCandidate): Promise<ReliefPatch | null>;
+  /** Longest one sheet may take before it is left out. */
+  sheetTimeoutMs?: number;
   /** The lidar points around one candidate, for the 3D view in the interactive report; null when there are none. */
   points?(c: JobCandidate): Promise<PointPatch | null>;
   /** Longest the report waits for all the points together before going on without the rest. */
@@ -41,6 +43,16 @@ export const MAX_SHOWN = 6;
 export const CHAT_OVERVIEW_PX = 560;
 /** Most picture data (base64 characters) sent in one answer, so the chat can carry it. */
 export const CHAT_IMAGE_BUDGET = 800_000;
+
+/** Longest one candidate sheet may take; the lidar index sometimes stalls for a minute. */
+export const SHEET_TIMEOUT_MS = 25_000;
+const SHEETS_AT_ONCE = 3;
+
+/** The work's result, or null once ms have passed. */
+const orNull = <T>(work: Promise<T | null>, ms: number): Promise<T | null> => new Promise((done) => {
+  const timer = setTimeout(() => done(null), ms);
+  work.then((v) => { clearTimeout(timer); done(v); }, () => { clearTimeout(timer); done(null); });
+});
 
 /** Longest write_report waits for lidar points before finishing without the rest. */
 export const POINTS_BUDGET_MS = 40_000;
@@ -200,22 +212,35 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         if (want) mkdirSync(join(folder, 'sheets'), { recursive: true });
         // The points are read while the sheets are drawn.
         const reading = gatherPoints(c.slice(0, want), deps);
-        for (const x of c.slice(0, want)) {
-          const img = await deps.views(x);
-          if (img) {
+        // Sheets are drawn a few at a time, and one that stalls is left out, so the report always arrives.
+        const queue = c.slice(0, want);
+        const drawn = new Map<number, Uint8Array>();
+        let late = 0;
+        const limit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
+        let stalled = 0;
+        await Promise.all(Array.from({ length: Math.min(SHEETS_AT_ONCE, queue.length) }, async () => {
+          for (let x = queue.shift(); x; x = queue.shift()) {
+            // Once more than a full round has stalled in a row the service is plainly down; the rest are left for another try.
+            if (stalled > SHEETS_AT_ONCE) { late++; continue; }
+            const t0 = Date.now();
+            const img = await orNull(deps.views(x), limit);
+            if (!img) { if (Date.now() - t0 >= limit - 5) { late++; stalled++; } continue; }
+            stalled = 0;
             const png = encodePng(img);
             writeFileSync(join(folder, 'sheets', `candidate-${x.rank}.png`), png);
-            sheets.set(x.rank, png);
+            drawn.set(x.rank, png);
+            const r = deps.relief ? await orNull(deps.relief(x), limit) : null;
+            if (r) relief.set(x.rank, r);
           }
-          const r = await deps.relief?.(x).catch(() => null);
-          if (r) relief.set(x.rank, r);
-        }
+        }));
+        for (const x of c.slice(0, want)) if (drawn.has(x.rank)) sheets.set(x.rank, drawn.get(x.rank)!);
         const points = await reading;
         const ranks = [...sheets.keys()];
         const md = buildReport(j, c, { top: Math.max(want, Math.min(20, c.length)), sheets: ranks });
         writeFileSync(join(folder, 'report.md'), md);
         writeFileSync(join(folder, 'report.html'), buildReportHtml(j, c, { overview: ovPng, sheets, relief, points }));
-        const note = j.state === 'running' ? ' The scan is still running, so this report is partial.' : '';
+        const note = (j.state === 'running' ? ' The scan is still running, so this report is partial.' : '')
+          + (late ? ` ${late} sheet${late > 1 ? 's' : ''} could not be drawn in time because the lidar service was slow; ask for the report again to add ${late > 1 ? 'them' : 'it'}.` : '');
         const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
         const small = b64(encodePng(shrink(ov, CHAT_OVERVIEW_PX)));
         const content: Content[] = [

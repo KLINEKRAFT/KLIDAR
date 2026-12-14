@@ -32,6 +32,9 @@ export function flankSlope(g: Grid, rise: Float32Array, b: Blob): number {
   return n ? sum / n : 0;
 }
 
+/** Shown where a look-alike would be: a large rise has no flag against it, but its size alone says nothing about who made it. */
+export const LARGE_ALT = 'Large rise, natural or built';
+
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** In a large rise a nearby channel is as likely a borrow pit or drain as a dam, so it counts for less. */
 const LARGE_WEIGHT: Partial<Record<PenaltyKind, number>> = { drainage: 0.2 };
@@ -49,11 +52,12 @@ export function scoreLarge(b: Blob, slope: number, match: number, pens: Penalty[
   const evidence = [
     `Rises ${b.heightM.toFixed(1)} m`,
     `${Math.round(b.diameterM)} m across, larger than the usual 8 to 60 m target`,
+    'Too large to judge by shape alone: a natural knoll and a large built mound look alike here',
     `Steep sides: ${Math.round(slope * 100)}% average slope`,
     `Dome match ${Math.round(match * 100)}%`,
   ];
   if (b.flatTop > 0.3) evidence.push('Flat top');
   for (const p of kept) if (p.note) evidence.push(p.note);
   const top = [...kept].sort((a, c) => c.weight - a.weight)[0];
-  return { score: Math.round(clamp(pos - neg) * 100), evidence, alt: top ? ALT[top.kind] : 'Natural hill or knoll' };
+  return { score: Math.round(clamp(pos - neg) * 100), evidence, alt: top ? ALT[top.kind] : LARGE_ALT };
 }

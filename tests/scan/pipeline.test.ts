@@ -141,6 +141,8 @@ test('a tall, steep rise wider than 60 m is reported as a large rise', () => {
   expect(c.diameterM).toBeGreaterThan(60);
   expect(c.score).toBeGreaterThanOrEqual(70);
   expect(c.evidence.some((e) => /larger than the usual 8 to 60 m/.test(e))).toBe(true);
+  // Its size alone does not say who made it, so the label does not call it natural.
+  expect(c.alt).toBe('Large rise, natural or built');
   expect(c.evidence.some((e) => /Steep sides/.test(e))).toBe(true);
   expect(c.components).toBeUndefined();
 });
