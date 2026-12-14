@@ -184,7 +184,7 @@ var o=el('option','','All');o.value='';altSel.appendChild(o);altKeys.forEach(fun
 var rows={},spins=[];
 
 function parts(c){var box=el('div');box.appendChild(el('h4','','Score parts'));
-  if(c.parts){var p=c.parts;box.appendChild(bar('Seen across scales',p.persistence,pct(p.persistence)+'%'));box.appendChild(bar('Dome match',p.match,pct(p.match)+'%'));box.appendChild(bar('Roundness',p.roundness,pct(p.roundness)+'%'));box.appendChild(bar('Height in range',p.height,pct(p.height)+'%'));
+  if(c.parts){var p=c.parts;box.appendChild(bar('Seen across scales',p.persistence,pct(p.persistence)+'%'));box.appendChild(bar('Dome match',p.match,pct(p.match)+'%'));box.appendChild(bar('Roundness',p.roundness,pct(p.roundness)+'%'));box.appendChild(bar('Height in range',p.height,pct(p.height)+'%'));if(p.ditch)box.appendChild(bar('Ring ditch',p.ditch,pct(p.ditch)+'%'));
     (p.penalties||[]).forEach(function(q){box.appendChild(bar(q.label,q.weight,'-'+Math.round(q.weight*100),true));});}
   else box.appendChild(el('p','hint','Scored as a large rise: on steep sides, height, compact shape and dome match. See the evidence.'));
   return box;}

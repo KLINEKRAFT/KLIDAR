@@ -6,6 +6,7 @@ import { runPipeline } from './pipeline';
 import { fetchFlowlines, NHD_TIMEOUT_MS } from './nhd';
 import { fetchWells } from './wells';
 import { fetchWaterbodies } from './ponds';
+import { fetchRoads, ROADS_TIMEOUT_MS } from './roads';
 import { createWindowCache } from '../elevation/windowCache';
 import { candidateDetail } from './detail';
 import { covers, lineSection } from './profile';
@@ -111,9 +112,10 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     // NHD flowlines join the D8 flow for the drainage check; a failed lookup gives none.
     // State well records (Oklahoma only) mark rises on mapped oil and gas wells as likely pads.
     // NHD pond and reservoir outlines back up the lidar's own pond check; a slow lookup gives none.
+    // Mapped roads (US Census) mark small rises beside a road as likely fill or spoil; a failed lookup gives none.
     const box = windowBounds(win);
-    const [{ grid, tiles }, streams, wells, ponds] = await Promise.all([
-      windows.get(win), fetchFlowlines(box, timed(NHD_TIMEOUT_MS)), fetchWells(box, timed(8000)), fetchWaterbodies(box, timed(NHD_TIMEOUT_MS)),
+    const [{ grid, tiles }, streams, wells, ponds, roads] = await Promise.all([
+      windows.get(win), fetchFlowlines(box, timed(NHD_TIMEOUT_MS)), fetchWells(box, timed(8000)), fetchWaterbodies(box, timed(NHD_TIMEOUT_MS)), fetchRoads(box, timed(ROADS_TIMEOUT_MS)),
     ]);
     if (currentScan !== scanId) return;
     assertCoverage(grid);
@@ -121,7 +123,7 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
       const [x, y] = toUtm(k.lng, k.lat, win.zone);
       return { id: k.id, x, y, radiusM: k.radiusM };
     });
-    const candidates = runPipeline(grid, { known: knownPts, minScore, streams, wells, ponds, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', scanId, step, pct }) });
+    const candidates = runPipeline(grid, { known: knownPts, minScore, streams, wells, ponds, roads, onGrid: (g) => { last = g; renderer.setScanGrid(g); }, onStep: (step, pct) => post({ type: 'step', scanId, step, pct }) });
     post({ type: 'done', scanId, candidates, zone: win.zone, sources: [...new Set(tiles.map((t) => t.project))] });
   } catch (err) {
     if (currentScan !== scanId) return;

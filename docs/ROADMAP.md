@@ -239,3 +239,16 @@ A connector scan over Spiro Mounds put natural pimple mounds at the top and left
 - **Tile cap:** whole-tile scans (hunts and the connector) keep up to 50 per tile instead of the phone list of 20.
 - **Report:** the connector's `write_report` shows the report, a reduced overview and the top sheets in the chat, and saves `report.html`, a self-contained page with a ranked, filterable list, score bars in percent, a clickable overview and a turning 3D relief per top possibility. `open_report` opens it. The page loads nothing from the network.
 - **Not done:** rises in a line along a road (three of the Spiro top scores) are not screened. The thresholds come from one area and need checking elsewhere.
+
+## Roads, ring ditches, mound groups and a faster report (2026-12-14)
+
+Follow-up to the Spiro check. Engine 0.7.0.
+
+- **Report speed:** the connector draws sheets three at a time, gives each 25 seconds, shares one lidar index lookup between nearby candidates and stops asking once the service keeps stalling. The answer says how many sheets were left out. A real 41-candidate report went from 281 s (one stalled lookup) to 20 to 25 s.
+- **Large rises:** the label is now "Large rise, natural or built" instead of "Natural hill or knoll". Shape alone cannot tell them apart at that size.
+- **Roadside:** a rise under 15 m across within 40 m of a road mapped by the US Census (TIGERweb primary, secondary and local roads) is marked "Roadside fill or spoil" and loses 25 points. The phone scan, hunts and the connector all ask for roads in the scanned box only; a failed lookup changes nothing. A straight-line detector on the relief itself was tried and dropped: it missed the Spiro road and fired on a known enclosure wall.
+- **Ring ditch:** the ditch is measured from inside the footprint outward in eight sectors. A ditch of 0.15 m or more on at least six of eight sides of a round rise, no deeper than the rise is high, adds up to 12 points and shows as its own bar on the phone and in the report.
+- **Mound groups:** the pimple-field penalty fades out when the neighbouring rises have a median height above 0.5 to 0.65 m, so a group of taller built mounds is not treated as a pimple field.
+- **Checked on public parks other than Spiro** (saved 1 m lidar; grids and coordinates stay out of git): Mound City group's enclosure mounds went from 55 to 67 with a pimple flag to 87 to 96 with none; Moundville's platform mounds come through the large pass at 92 to 97; the Spiro road bumps fell from 93, 90 and 76 to 68, 65 and 51; the Spiro pimple fields stay down.
+- **Not done:** rows of low uniform mounds (Effigy Mounds) still read like a pimple field. Bumps beside private or facility drives that the Census does not map are not caught. The thresholds come from five parks, not a labelled test set.
+

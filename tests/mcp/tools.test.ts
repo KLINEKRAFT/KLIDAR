@@ -196,6 +196,49 @@ describe('MCP tools', () => {
     expect(data.candidates[0].relief.n).toBe(4);
   });
 
+  it('sheets are drawn a few at a time, not one after the other', async () => {
+    const s = setup();
+    let now = 0, most = 0;
+    const views = vi.fn(async () => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 15)); now--; return raster(12, 6, [90, 90, 90]); });
+    const tools = createTools(s.jobs, { views, relief: s.relief });
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await s.jobs.idle(id);
+    await tools.write_report.handler({ job_id: id, top: 6 });
+    expect(views).toHaveBeenCalledTimes(6);
+    expect(most).toBe(3);
+    expect(readdirSync(join(s.d, id, 'sheets')).sort()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `candidate-${n}.png`));
+  });
+
+  it('a sheet that never arrives is left out and the report is still written', async () => {
+    const s = setup();
+    const views = vi.fn((c: { rank: number }) => (c.rank === 2 ? new Promise<null>(() => {}) : Promise.resolve(raster(12, 6, [90, 90, 90]))));
+    const tools = createTools(s.jobs, { views, relief: s.relief, sheetTimeoutMs: 40 });
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await s.jobs.idle(id);
+    const t0 = Date.now();
+    const out = await tools.write_report.handler({ job_id: id, top: 3 });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(readdirSync(join(s.d, id, 'sheets')).sort()).toEqual(['candidate-1.png', 'candidate-3.png']);
+    expect(existsSync(join(s.d, id, 'report.html'))).toBe(true);
+    expect(textOf(out)).toMatch(/1 sheet could not be drawn in time/);
+    // The relief is not asked for when the lidar for that spot did not arrive.
+    expect(s.relief).toHaveBeenCalledTimes(2);
+  });
+
+  it('when every sheet stalls, the report stops asking after two rounds', async () => {
+    const s = setup();
+    const views = vi.fn(() => new Promise<null>(() => {}));
+    const tools = createTools(s.jobs, { views, relief: s.relief, sheetTimeoutMs: 30 });
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await s.jobs.idle(id);
+    const out = await tools.write_report.handler({ job_id: id, top: 9 });
+    expect(views.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(textOf(out)).toMatch(/9 sheets could not be drawn in time/);
+  });
+
   it('the interactive page has no laws panel; the written report keeps the laws', async () => {
     const { tools, id, d } = await scanned();
     await tools.write_report.handler({ job_id: id, top: 1 });
@@ -220,7 +263,7 @@ describe('MCP tools', () => {
     const d = mkdtempSync(join(tmpdir(), 'klidar-tools-'));
     const parts: TileRunner = async (tile) => ({
       candidates: [{ lat: (tile.core[1] + tile.core[3]) / 2, lng: (tile.core[0] + tile.core[2]) / 2, outline: [], score: 71, height_m: 0.9, diameter_m: 18, evidence: [], alt: 'Unknown',
-        components: { persistence: 1, match: 0.91, roundness: 0.8, height: 1, penalties: [{ label: 'Pimple mound field', weight: 0.25 }] } }],
+        components: { persistence: 1, match: 0.91, roundness: 0.8, height: 1, ditch: 0.5, penalties: [{ label: 'Pimple mound field', weight: 0.25 }] } }],
       sources: [],
     });
     const jobs = new JobManager(d, parts, { concurrency: 3, retries: 0 });
@@ -228,7 +271,7 @@ describe('MCP tools', () => {
     const id = /job ([^\s:]+)/.exec(textOf(await tools.scan_area.handler({ ...AREA })))![1];
     await jobs.idle(id);
     const t = textOf(await tools.list_candidates.handler({ job_id: id }));
-    expect(t).toMatch(/scales 100%, dome 91%, round 80%, height 100%/);
+    expect(t).toMatch(/scales 100%, dome 91%, round 80%, height 100%, ring ditch 50%/);
     expect(t).toMatch(/Pimple mound field -25/);
   });
 

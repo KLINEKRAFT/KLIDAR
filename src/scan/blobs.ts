@@ -21,8 +21,10 @@ export interface Blob {
   elongation: number;
   /** Share of cells at 80 % of peak height or more. */
   flatTop: number;
-  /** How much lower a narrow ring just outside the rise sits than the ground beyond it, in metres. */
+  /** How far the lowest ring of ground around the rise sits below the ground beyond it, in metres. */
   ditch: number;
+  /** Share of the eight directions in which that ring dips at least 0.1 m: 1 is a ditch all the way round. */
+  ditchRing: number;
   /** UTM outline (convex hull), at most 48 points. */
   outline: [number, number][];
 }
@@ -32,6 +34,8 @@ const EDGE_M = 0.02;
 export const MIN_DIAM_M = 8;
 export const MAX_DIAM_M = 60;
 const MAX_OUTLINE = 48;
+/** A direction counts toward a ring ditch when the near ring sits this far below the ground beyond it. */
+const DITCH_DIP_M = 0.1;
 
 /**
  * Connected rises from a rise-height raster. A footprint is every 4-connected
@@ -102,19 +106,36 @@ function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, 
   }
   const boxArea = (a1 - a0 + 1) * (b1 - b0 + 1);
 
-  // Ditch: ring 1-4 cells outside the footprint against a ring 8-15 cells out.
-  let near = 0, nn = 0, far = 0, nf = 0;
+  // Ditch: the lowest ring of ground around the rise against the ground 8 to 15 cells beyond its
+  // edge. The rings start inside the footprint, because a rise standing in its own ditch is
+  // traced from the ditch floor and so its footprint takes the ditch in.
+  const r0 = Math.floor(rmax * 0.5), nr = Math.ceil(rmax) + 16 - r0;
+  const sum = new Float64Array(9 * nr), cnt = new Float64Array(9 * nr);
   const R = Math.ceil(rmax + 16);
   for (let y = Math.max(0, Math.floor(my - R)); y <= Math.min(h - 1, Math.ceil(my + R)); y++) {
     for (let x = Math.max(0, Math.floor(mx - R)); x <= Math.min(w - 1, Math.ceil(mx + R)); x++) {
-      const i = y * w + x;
-      if (label[i] === id) continue;
-      const d = Math.hypot(x - mx, y - my) - rmax;
-      if (d >= 1 && d <= 4) { near += g.data[i]; nn++; }
-      else if (d >= 8 && d <= 15) { far += g.data[i]; nf++; }
+      const k = Math.floor(Math.hypot(x - mx, y - my)) - r0;
+      if (k < 0 || k >= nr) continue;
+      const sector = Math.floor(((Math.atan2(y - my, x - mx) + Math.PI) / (2 * Math.PI)) * 8) % 8;
+      const v = g.data[y * w + x];
+      sum[sector * nr + k] += v; cnt[sector * nr + k]++;
+      sum[8 * nr + k] += v; cnt[8 * nr + k]++;
     }
   }
-  const ditch = nn && nf ? Math.max(0, far / nf - near / nn) : 0;
+  // For one sector (or 8, the whole ring): how far the lowest ring sits below the ground beyond.
+  const dip = (sector: number): number => {
+    const o = sector * nr, edge = Math.ceil(rmax) - r0;
+    let far = 0, nf = 0, low = Infinity;
+    for (let k = 0; k < nr; k++) {
+      if (cnt[o + k] < 2) continue;
+      if (k >= edge + 8) { far += sum[o + k]; nf += cnt[o + k]; }
+      else if (k <= edge + 6) low = Math.min(low, sum[o + k] / cnt[o + k]);
+    }
+    return nf && Number.isFinite(low) ? far / nf - low : 0;
+  };
+  const ditch = Math.max(0, dip(8));
+  let dips = 0;
+  for (let k = 0; k < 8; k++) if (dip(k) >= DITCH_DIP_M) dips++;
 
   const area = n * cell * cell;
   return {
@@ -131,6 +152,7 @@ function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, 
     elongation: Math.sqrt(l1 / l2),
     flatTop: flat / n,
     ditch,
+    ditchRing: dips / 8,
     outline: hull(g, cells),
   };
 }

@@ -8,6 +8,7 @@ import { burnStreams, linesToUtm } from './nhd.js';
 import { scoreBlob, type ScoreComponents } from './score.js';
 import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 import { pondsToUtm, waterMask } from './ponds.js';
+import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -46,12 +47,16 @@ export interface PipelineOptions {
   wellsUtm?: WellUtm[];
   /** USGS NHD lake, pond and reservoir outlines (lng/lat rings); pond surfaces are also found in the lidar. */
   ponds?: [number, number][][];
+  /** Mapped roads (lng/lat lines) for the roadside check. */
+  roads?: Road[];
+  /** The same, already in the grid's UTM metres. */
+  roadsUtm?: RoadUtm[];
   /** Most candidates returned; defaults to MAX_CANDIDATES, the phone's list. Whole-tile scans ask for more. */
   maxCandidates?: number;
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.6.0';
+export const ENGINE_VERSION = '0.7.0';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -75,6 +80,7 @@ const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'Abort
 export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandidate[] {
   const { signal, onStep = () => {}, known = [], onGrid, minScore = MIN_SCORE, streams = [] } = opts;
   const wells = [...(opts.wellsUtm ?? []), ...wellsToUtm(opts.wells ?? [], input.zone)];
+  const roads = [...(opts.roadsUtm ?? []), ...roadsToUtm(opts.roads ?? [], input.zone)];
   const check = () => { if (signal?.aborted) throw abortError(); };
   check();
 
@@ -117,7 +123,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
     const ci = row * g.w + col;
     const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field));
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });

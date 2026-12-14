@@ -82,6 +82,7 @@ function evidenceRows(c: Candidate): HTMLElement[] {
     row('Dome match', k.match),
     row('Roundness', k.roundness),
     row('Height in range', k.height),
+    ...(k.ditch ? [row('Ring ditch', k.ditch)] : []),
     ...k.penalties.map((p) => row(p.label, p.weight, true)),
   ];
 }

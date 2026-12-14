@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { reliefPatch } from '../../mcp/lidarViews';
+import { reliefPatch, sharedLookup } from '../../mcp/lidarViews';
 import { openCommand } from '../../mcp/openFile';
 import { dome, flat } from '../scan/synth';
 
@@ -28,4 +28,26 @@ test('missing lidar cells do not break the relief', () => {
 test('files are opened by the system opener with the path as a single argument', () => {
   expect(openCommand('darwin', '/Users/x/KLIDAR Reports/a b/report.html')).toEqual(['open', ['/Users/x/KLIDAR Reports/a b/report.html']]);
   expect(openCommand('linux', '/tmp/r.html')[0]).toBe('xdg-open');
+});
+
+describe('the lidar file lookup is shared between nearby spots', () => {
+  const tiles = [{ url: 'https://x/a.tif', project: 'P', published: '2020' }];
+  it('asks the index once for two windows in the same 5 km cell, and again for one far away', async () => {
+    const find = vi.fn(async (_b: number[]) => tiles);
+    const look = sharedLookup(find);
+    expect(await look([-94.571, 35.311, -94.569, 35.313])).toBe(tiles);
+    await look([-94.561, 35.321, -94.559, 35.323]);
+    expect(find).toHaveBeenCalledTimes(1);
+    // The question asked covers the whole cell, so the answer holds for every window inside it.
+    expect(find.mock.calls[0][0]).toEqual([-94.6, 35.3, -94.55, 35.35]);
+    await look([-94.371, 35.311, -94.369, 35.313]);
+    expect(find).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed lookup is asked again next time', async () => {
+    const find = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(tiles);
+    const look = sharedLookup(find);
+    await expect(look([-94.571, 35.311, -94.569, 35.313])).rejects.toThrow('down');
+    expect(await look([-94.571, 35.311, -94.569, 35.313])).toBe(tiles);
+  });
 });

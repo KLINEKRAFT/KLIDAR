@@ -83,9 +83,9 @@ describe('candidateDetail', () => {
 describe('score components and the worker detail request', () => {
   it('scoreBlob reports each component and the penalties it applied', async () => {
     const { scoreBlob } = await import('../../src/scan/score');
-    const b = { heightM: 1.5, diameterM: 20, circularity: 0.9, ditch: 0 } as never;
+    const b = { heightM: 1.5, diameterM: 20, circularity: 0.9, ditch: 0, ditchRing: 0 } as never;
     const r = scoreBlob(b, 2, 0.7, [{ kind: 'tree-throw', weight: 0.1 } as never]);
-    expect(r.components).toEqual({ persistence: 2 / 3, match: 0.7, roundness: 0.9, height: 1, penalties: [{ label: 'Tree throw', weight: 0.1 }] });
+    expect(r.components).toEqual({ persistence: 2 / 3, match: 0.7, roundness: 0.9, height: 1, ditch: 0, penalties: [{ label: 'Tree throw', weight: 0.1 }] });
   });
 
   it('the client keeps the worker after a scan and asks it for one candidate detail', async () => {

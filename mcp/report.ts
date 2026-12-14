@@ -12,7 +12,7 @@ export function partsLine(c: Pick<JobCandidate, 'components'>): string {
   const k = c.components;
   if (!k) return '';
   const off = k.penalties.map((p) => `${p.label} -${Math.round(p.weight * 100)}`);
-  return `scales ${pc(k.persistence)}, dome ${pc(k.match)}, round ${pc(k.roundness)}, height ${pc(k.height)}${off.length ? `; taken off: ${off.join(', ')}` : ''}`;
+  return `scales ${pc(k.persistence)}, dome ${pc(k.match)}, round ${pc(k.roundness)}, height ${pc(k.height)}${k.ditch ? `, ring ditch ${pc(k.ditch)}` : ''}${off.length ? `; taken off: ${off.join(', ')}` : ''}`;
 }
 
 export function candidateLine(c: JobCandidate): string {
