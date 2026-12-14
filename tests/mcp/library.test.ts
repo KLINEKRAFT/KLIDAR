@@ -1,0 +1,168 @@
+// @vitest-environment node
+import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it, expect, vi } from 'vitest';
+import { JobManager, type TileRunner } from '../../mcp/jobs';
+import { SurveyManager } from '../../mcp/surveys';
+import { parseSurvey } from '../../mcp/surveyFile';
+import { buildIndexHtml } from '../../mcp/indexHtml';
+import { jobReview, scrubEvidence, surveyReview } from '../../mcp/review';
+import { createLibraryTools } from '../../mcp/libraryTools';
+
+// Nine tiles, so candidates at tile centres fall inside the box.
+const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+const cand = (lat: number, lng: number) => ({
+  lat, lng, outline: [[lng, lat]] as [number, number][], score: 71, height_m: 1.2, diameter_m: 22, alt: 'Roadside fill or spoil',
+  evidence: ['Rises 1.2 m', 'Mapped road 12 m away (County Road 5)', 'State well record 30 m away: Oil well, active, ACME #1'],
+  components: { persistence: 1, match: 0.8, roundness: 0.9, height: 1, penalties: [{ label: 'Roadside fill or spoil', weight: 0.25 }] },
+});
+/** One candidate at the tile's centre (inside a big box) and one 300 m in from its north-west corner (inside a small survey circle). */
+const runner: TileRunner = async (tile) => ({
+  candidates: [
+    cand((tile.core[1] + tile.core[3]) / 2, (tile.core[0] + tile.core[2]) / 2),
+    cand(tile.core[3] - 300 / 111000, tile.core[0] + 300 / (111000 * Math.cos((tile.core[3] * Math.PI) / 180))),
+  ],
+  sources: ['OK_Secret_Project_2019'], skipped: ['wells'],
+});
+const FILE = { name: 'River bends', areas: [{ name: 'Secret Farm', lat: 35.3, lng: -94.6, radius_m: 300 }, { name: 'Bend B', lat: 35.4, lng: -94.6, radius_m: 300 }] };
+
+async function setup() {
+  const d = mkdtempSync(join(tmpdir(), 'klidar-lib-'));
+  const jobs = new JobManager(d, runner, { concurrency: 2, retries: 0 });
+  const surveys = new SurveyManager(d, jobs);
+  const lone = jobs.start(AREA, { name: 'Lone scan' });
+  if ('error' in lone) throw new Error(lone.error);
+  await jobs.idle(lone.data.id);
+  const p = parseSurvey(JSON.stringify(FILE));
+  if ('error' in p) throw new Error(p.error);
+  const s = surveys.start(p.data);
+  await surveys.idle(s.id);
+  const open = vi.fn(async () => {});
+  return { d, jobs, surveys, lone: lone.data.id, survey: s.id, open, tools: createLibraryTools(jobs, surveys, { open }) };
+}
+const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? '').join('\n');
+const COORD = /\d{2}\.\d{4,}/;
+
+describe('index page', () => {
+  it('lists surveys with their areas, lone scans apart, and links reports', async () => {
+    const { d, jobs, surveys, lone } = await setup();
+    writeFileSync(join(jobs.folder(lone), 'report.html'), '<html></html>');
+    const html = buildIndexHtml(jobs, surveys);
+    expect(html).toContain('River bends');
+    expect(html).toContain('Secret Farm');
+    expect(html).toContain(`href="${lone}/report.html"`);
+    // A survey's area scans are shown under the survey, not again among the lone scans.
+    const scans = html.slice(html.indexOf('id="scans"'), html.indexOf('id="archive"'));
+    expect(scans).toContain('Lone scan');
+    expect(scans).not.toContain('Secret Farm');
+    expect(html).not.toMatch(COORD);
+    expect(html).not.toMatch(/https?:/);
+    expect(html).toMatch(/possibilit/i);
+    expect(d).toBeTruthy();
+  });
+
+  it('puts archived scans in the archive section with a link that still works', async () => {
+    const { jobs, surveys, lone } = await setup();
+    writeFileSync(join(jobs.folder(lone), 'report.html'), '<html></html>');
+    jobs.archive(lone);
+    const html = buildIndexHtml(jobs, surveys);
+    const archive = html.slice(html.indexOf('id="archive"'));
+    expect(archive).toContain('Lone scan');
+    expect(archive).toContain(`href="Archive/${lone}/report.html"`);
+    expect(html.slice(html.indexOf('id="scans"'), html.indexOf('id="archive"'))).not.toContain('Lone scan');
+  });
+});
+
+describe('review export', () => {
+  it('takes road and well names out of evidence', () => {
+    expect(scrubEvidence('Mapped road 12 m away (County Road 5)')).toBe('Mapped road 12 m away');
+    expect(scrubEvidence('State well record 30 m away: Oil well, active, ACME #1')).toBe('State well record 30 m away');
+    expect(scrubEvidence('Rises 1.2 m')).toBe('Rises 1.2 m');
+  });
+
+  it('carries scores and timings and no locations or names', async () => {
+    const { jobs, surveys, lone, survey } = await setup();
+    const one = JSON.stringify(jobReview(jobs.get(lone)!, jobs.candidates(lone), 'Scan'));
+    const all = JSON.stringify(surveyReview(surveys.get(survey)!, jobs, surveys, false));
+    for (const t of [one, all]) {
+      expect(t).not.toMatch(COORD);
+      expect(t).not.toMatch(/"lat"|"lng"|"outline"|"west"|"sources"|"ring"|"box"/);
+      expect(t).not.toMatch(/County Road|ACME|OK_Secret|Secret Farm|Lone scan|lone-scan|secret-farm/);
+      expect(t).toMatch(/"score":71/);
+      expect(t).toMatch(/"engine"/);
+      expect(t).toMatch(/"skipped":\{"wells":\d+\}/);
+      expect(t).toMatch(/private/i);
+    }
+    expect(all).toMatch(/"Area 1"/);
+    expect(JSON.stringify(surveyReview(surveys.get(survey)!, jobs, surveys, true))).toMatch(/Secret Farm/);
+    const r = jobReview(jobs.get(lone)!, jobs.candidates(lone), 'Scan');
+    expect(r.area_km2).toBeGreaterThan(0);
+    expect(r.candidates[0]).toMatchObject({ rank: 1, score: 71, diameter_m: 22, height_m: 1.2, alt: 'Roadside fill or spoil' });
+  });
+});
+
+describe('library tools', () => {
+  it('archives one scan, hides it, and brings it back', async () => {
+    const { d, jobs, tools, lone } = await setup();
+    expect(textOf(await tools.archive_scans.handler({ job_id: lone }))).toMatch(/Archived/);
+    expect(jobs.get(lone)!.archived).toBe(true);
+    expect(existsSync(join(d, 'index.html'))).toBe(true);
+    expect(textOf(await tools.unarchive_scans.handler({ job_id: lone }))).toMatch(/back/i);
+    expect(jobs.get(lone)!.archived).toBeUndefined();
+  });
+
+  it('will not archive or delete an area scan apart from its survey', async () => {
+    const { surveys, tools, survey } = await setup();
+    const id = surveys.get(survey)!.areas[0].jobId!;
+    const a = await tools.archive_scans.handler({ job_id: id });
+    expect(a.isError).toBe(true);
+    expect(textOf(a)).toContain(survey);
+    expect((await tools.delete_scans.handler({ job_id: id, confirm: true })).isError).toBe(true);
+  });
+
+  it('archives everything finished before a cut-off and leaves the rest', async () => {
+    const { jobs, surveys, tools, lone, survey } = await setup();
+    jobs.get(lone)!.created = new Date(Date.now() - 40 * 86400000).toISOString();
+    const t = textOf(await tools.archive_scans.handler({ older_than_days: 30 }));
+    expect(t).toMatch(/Archived 1/);
+    expect(jobs.get(lone)!.archived).toBe(true);
+    expect(surveys.get(survey)!.archived).toBeUndefined();
+  });
+
+  it('deletes only after confirm', async () => {
+    const { jobs, surveys, tools, lone, survey } = await setup();
+    const ask = await tools.delete_scans.handler({ job_id: lone });
+    expect(textOf(ask)).toMatch(/confirm/i);
+    expect(jobs.get(lone)).toBeTruthy();
+    expect(textOf(await tools.delete_scans.handler({ job_id: lone, confirm: true }))).toMatch(/Deleted/);
+    expect(jobs.get(lone)).toBeUndefined();
+    await tools.delete_scans.handler({ survey_id: survey, confirm: true });
+    expect(surveys.get(survey)).toBeUndefined();
+  });
+
+  it('needs exactly one thing to act on', async () => {
+    const { tools, lone, survey } = await setup();
+    expect((await tools.archive_scans.handler({})).isError).toBe(true);
+    expect((await tools.archive_scans.handler({ job_id: lone, survey_id: survey })).isError).toBe(true);
+    expect((await tools.review_export.handler({ job_id: 'nope' })).isError).toBe(true);
+  });
+
+  it('writes the index and opens it', async () => {
+    const { d, tools, open } = await setup();
+    await tools.open_index.handler({});
+    expect(open).toHaveBeenCalledWith(join(d, 'index.html'));
+  });
+
+  it('writes review.json with a privacy note and no upload', async () => {
+    const { jobs, surveys, tools, lone, survey } = await setup();
+    const r = await tools.review_export.handler({ job_id: lone });
+    expect(textOf(r)).toMatch(/private|privacy/i);
+    expect(textOf(r)).toMatch(/not sent|nothing is sent|stays on this Mac/i);
+    const f = join(jobs.folder(lone), 'review.json');
+    expect(JSON.parse(readFileSync(f, 'utf8')).candidates).toHaveLength(jobs.candidates(lone).length);
+    expect(jobs.candidates(lone).length).toBeGreaterThan(0);
+    await tools.review_export.handler({ survey_id: survey });
+    expect(JSON.parse(readFileSync(join(surveys.folder(survey), 'review.json'), 'utf8')).areas).toHaveLength(2);
+  });
+});

@@ -140,12 +140,12 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
 
     list_jobs: {
       title: 'Scan jobs on this Mac',
-      description: 'The KLIDAR scan jobs saved on this Mac, newest first.',
-      inputSchema: {},
+      description: 'The KLIDAR scan jobs saved on this Mac, newest first. Archived jobs are left out unless archived is true.',
+      inputSchema: { archived: z.boolean().optional().describe('true to list the archived jobs instead') },
       annotations: { readOnlyHint: true },
-      async handler() {
-        const list = jobs.list();
-        if (!list.length) return { content: [text('No scan jobs yet. Start one with scan_area.')] };
+      async handler(a) {
+        const list = a?.archived ? jobs.list(true).filter((j) => j.archived) : jobs.list();
+        if (!list.length) return { content: [text(a?.archived ? 'Nothing is archived.' : 'No scan jobs yet. Start one with scan_area.')] };
         return { content: [text(list.map((j) => `${j.id}  ${j.name}  ${j.state}  ${progress(j)}  ${jobs.candidates(j.id).length} possibilities`).join('\n'))] };
       },
     },

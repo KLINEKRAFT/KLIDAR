@@ -277,3 +277,9 @@ Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: 
 - `survey_candidates` gives one ranked list across all areas and saves `survey.md`.
 - The file is only read on the Mac. Nothing changed in the phone app or the database.
 - **Not done:** the phone app cannot import a file. 1 m lidar coverage is not checked before scanning. There is no combined interactive report or overview map across areas, only per area.
+
+## Reports library (2026-12-14)
+
+The connector keeps the reports folder in order: an index page, archive, restore and delete tools, and a review file with no locations. Design in `docs/superpowers/specs/2026-12-14-reports-library-design.md`.
+
+- Not done: a survey's area scans still sit beside the other scan folders on disk (the index groups them); the review file is written on request, never sent.

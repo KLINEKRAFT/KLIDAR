@@ -12,6 +12,8 @@ import { openFile } from './openFile.js';
 import { lidarPoints } from './lidarPoints.js';
 import { SurveyManager } from './surveys.js';
 import { createSurveyTools } from './surveyTools.js';
+import { createLibraryTools } from './libraryTools.js';
+import { writeIndex } from './indexHtml.js';
 
 declare const __KLIDAR_VERSION__: string;
 
@@ -20,7 +22,10 @@ const size = Math.max(1, Number(process.env.KLIDAR_CONCURRENCY) || Math.min(4, c
 const pool = workerPool(new URL('./scan-worker.mjs', import.meta.url), size);
 const jobs = new JobManager(dir, pool, { concurrency: size });
 const surveys = new SurveyManager(dir, jobs);
-const tools = { ...createTools(jobs, { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile }), ...createSurveyTools(surveys, jobs) };
+const tools = { ...createTools(jobs, { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile }), ...createSurveyTools(surveys, jobs), ...createLibraryTools(jobs, surveys, { open: openFile }) };
+// The index page follows the folder: rewritten when a scan stops and once at start.
+const reindex = () => { try { writeIndex(jobs, surveys); } catch (e) { console.error(`klidar: index not written: ${e instanceof Error ? e.message : e}`); } };
+jobs.onStop(reindex);
 
 const server = new McpServer({ name: 'klidar', version: typeof __KLIDAR_VERSION__ === 'string' ? __KLIDAR_VERSION__ : 'dev' });
 for (const [name, t] of Object.entries(tools)) {
@@ -28,6 +33,7 @@ for (const [name, t] of Object.entries(tools)) {
 }
 
 const resumed = [...jobs.resumeInterrupted(), ...surveys.resumeInterrupted()];
+reindex();
 // stdout carries the protocol, so notes go to stderr (Claude Desktop keeps them in its MCP log).
 console.error(`klidar: reports in ${dir}, ${size} scan workers${resumed.length ? `, resumed ${resumed.join(', ')}` : ''}`);
 const transport = new StdioServerTransport();

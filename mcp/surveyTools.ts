@@ -173,6 +173,7 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
       inputSchema: surveyId,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       async handler(a) {
+        if (surveys.get(a.survey_id)?.archived) return fail('That survey is archived; bring it back with unarchive_scans first.');
         if (!surveys.resume(a.survey_id)) return fail(`No survey ${a.survey_id}.`);
         return { content: [text(`Resumed. ${summary(surveys.get(a.survey_id)!)}`)] };
       },

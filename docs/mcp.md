@@ -68,6 +68,11 @@ The tools:
 | `open_report` | Opens the interactive report in your browser. |
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
+| `open_index` | Rewrites `index.html` at the top of the reports folder and opens it: every survey and scan with a link to its report. |
+| `archive_scans` | Moves one scan, one survey, or everything older than N days into the `Archive` folder. Nothing is deleted. |
+| `unarchive_scans` | Brings an archived scan or survey back. |
+| `delete_scans` | Deletes one scan or survey for good, only after `confirm: true`. |
+| `review_export` | Writes `review.json` for a scan or survey: scores, sizes, evidence and timings, with no locations. |
 | `import_survey` | Reads one file listing many areas, checks it, and (with `start: true`) queues every area. Without `start` it only previews. |
 | `survey_status` | Progress of a bulk survey, or the list of surveys when no id is given. |
 | `survey_candidates` | One ranked list across every area of a survey; also saves `survey.md` in the survey folder. |
@@ -129,6 +134,22 @@ Pictures sent to the chat are kept small so the chat can carry them: the overvie
 - Since engine 0.8.0, a rise whose surrounding ground sits in a dug hollow is marked "Rise in a pit or hollow" and loses 25 points, and a rise with 5% or more of the ground within 60 m pitted or broken is marked "Pitted or broken ground" and loses 15 to 30 points. One borrow pit beside a rise is not enough to trigger it.
 - Large rises are labelled "Large rise, natural or built": at that size the shape alone cannot tell a natural knoll from a large built mound.
 - Since engine 0.8.1, a large rise scores at most 70. It gets far fewer checks than a small rise, so it no longer ranks above a strong small one. When the limit applies the evidence says "Score held at 70".
+
+## Keeping the reports folder in order
+
+`index.html` at the top of the reports folder lists every survey and scan with its date, state, counts and a link to its report. The connector rewrites it when a scan stops and when it starts; "Open the KLIDAR index" opens it. It shows no coordinates and loads nothing from the internet.
+
+Do not move or rename the scan folders by hand: the connector finds each scan by where its folder lies. Ask Claude instead:
+
+- "Archive everything older than 30 days" moves stopped scans and surveys into `Archive/`. Their reports still open, and they are left out of the lists.
+- "Bring that survey back" restores one.
+- "Delete the test survey" removes it for good. Claude is told to ask first, and the tool does nothing without `confirm: true`.
+
+A survey's area scans are archived, restored and deleted with the survey, never one at a time. A running scan or survey is never moved or deleted.
+
+## Review file
+
+"Write a review file for that survey" saves `review.json` in the scan's or survey's folder. It is for checking how the scanner did without saying where: engine, timings, tile counts, missed look-alike checks, and each possibility's rank, score, size, look-alike label, score parts and evidence. It leaves out coordinates, outlines, area boxes, lidar project names and the names of roads and wells, and it replaces scan and area names with "Area 1", "Area 2" unless you ask for names to be kept. Nothing is sent anywhere: the file is written to this Mac and sharing it is your choice.
 
 ## Settings
 
