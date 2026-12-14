@@ -67,6 +67,42 @@ describe('MCP tools', () => {
     expect(t).toMatch(/possib/i);
   });
 
+  it('scan_status spells out the tile counts and says the look-alike checks were reached', async () => {
+    const { tools, id } = await scanned();
+    const t = textOf(await tools.scan_status.handler({ job_id: id }));
+    expect(t).toMatch(/Tiles: 9 scanned, 0 with no 1 m lidar, 0 could not be read, 0 to go/);
+    expect(t).toMatch(/Look-alike checks: all reached/);
+  });
+
+  it('scan_status says nothing about look-alike checks on a scan saved before they were tracked', async () => {
+    const { tools, jobs, id } = await scanned();
+    delete jobs.get(id)!.skipped;
+    const t = textOf(await tools.scan_status.handler({ job_id: id }));
+    expect(t).not.toMatch(/Look-alike checks/);
+  });
+
+  it('scan_status gives the measured pace and time left while a scan runs', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-pace-'));
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    let n = 0;
+    const slow: TileRunner = async (tile, o) => { if (++n > 3) await gate; else await new Promise((r) => setTimeout(r, 30)); return runner(tile, o); };
+    const jobs = new JobManager(d, slow, { concurrency: 3, retries: 0 });
+    const tools = createTools(jobs, { views: vi.fn(), relief: vi.fn(), open: vi.fn(), points: vi.fn() } as never);
+    const r = await tools.scan_area.handler({ ...AREA });
+    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+    await new Promise((res) => setTimeout(res, 80));
+    const t = textOf(await tools.scan_status.handler({ job_id: id }));
+    expect(t).toMatch(/Tiles: 3 scanned, 0 with no 1 m lidar, 0 could not be read, 6 to go/);
+    expect(t).toMatch(/Pace so far: [\d.]+ tiles a minute, about \d+ min left/);
+    const pace = jobs.pace(id)!;
+    expect(pace.perMin).toBeGreaterThan(0);
+    release();
+    await jobs.idle(id);
+    expect(jobs.pace(id)).toBeNull();
+    expect(textOf(await tools.scan_status.handler({ job_id: id }))).not.toMatch(/Pace so far/);
+  });
+
   it('list_candidates filters by score and keeps the possibility wording', async () => {
     const { tools, id } = await scanned();
     const t = textOf(await tools.list_candidates.handler({ job_id: id, min_score: 65 }));

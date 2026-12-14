@@ -130,9 +130,14 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         if (!isJob(j)) return j;
         const c = jobs.candidates(j.id);
         const lines = [`Job ${j.id} (${j.name}): ${j.state}, ${progress(j)}. Engine ${j.engine}.`, `${c.length} possibilities so far; ${c.filter((x) => x.score >= 60).length} score 60 or more. ${POSSIBLE}`];
+        const none = j.noLidar ?? 0;
+        lines.push(`Tiles: ${j.done.length - none} scanned, ${none} with no 1 m lidar, ${j.failed.length} could not be read, ${j.tiles - j.done.length - j.failed.length} to go.`);
+        const pace = jobs.pace(j.id);
+        if (pace) lines.push(`Pace so far: ${pace.perMin < 10 ? pace.perMin.toFixed(1) : Math.round(pace.perMin)} tiles a minute, about ${pace.minLeft} min left at that pace.`);
         if (j.state === 'running') lines.push('Ranks can still change while the scan runs.');
         else if (j.engine !== ENGINE_VERSION) lines.push(`This scan ran on an older engine (current is ${ENGINE_VERSION}), so its scores are not comparable with newer scans. rescan_area scans the same ground again on the current engine.`);
         if (checksLine(j.skipped)) lines.push(checksLine(j.skipped));
+        else if (j.skipped) lines.push(`Look-alike checks: all reached${j.state === 'running' ? ' so far' : ''}. A look-alike of "Unknown" means none of them matched.`);
         if (c.length) lines.push('', 'Top possibilities:', ...c.slice(0, 10).map(candidateLine));
         const content: Content[] = [text(lines.join('\n'))];
         if (j.state !== 'running' && c.length) content.push(image(shrink(composeOverview(j, c, (i) => jobs.overview(j.id, i)), CHAT_OVERVIEW_PX)));
