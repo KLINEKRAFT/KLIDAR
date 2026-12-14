@@ -52,6 +52,14 @@ test('when the scan grid is gone, says so instead of the tiles', async () => {
   await vi.waitFor(() => expect(root.textContent).toContain('Scan again to see the sun-angle views'));
 });
 
+test('a ring ditch gets its own evidence bar when the scan found one', () => {
+  const store = createStore<AppState>({ ...initialState(), candidates: [{ ...C, components: { ...C.components!, ditch: 0.75 } }], candidateId: 'C-01', sheet: 'candidate' });
+  const root = document.createElement('div');
+  mountCandidateSheet(root, store, { svc: fakeFinds(), detail: vi.fn(async () => DETAIL) });
+  const labels = [...root.querySelectorAll('.ev-row')].map((r) => r.querySelector('.ev-label')!.textContent);
+  expect(labels).toEqual(['Seen across scales', 'Dome match', 'Roundness', 'Height in range', 'Ring ditch', 'Tree throw']);
+});
+
 test('evidence bars show each score component and penalties', () => {
   const { root } = setup();
   const rows = [...root.querySelectorAll('.ev-row')];

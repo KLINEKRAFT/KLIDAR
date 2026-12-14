@@ -74,6 +74,27 @@ test('mapped ponds reach the scan; a failed pond lookup changes nothing', async 
   expect(p.evidence.join(' ')).toMatch(/Mapped pond or reservoir/);
 });
 
+test('a mapped road beside a small rise marks it as likely roadside fill; a failed road lookup changes nothing', async () => {
+  const small = (win: UtmWindow): Grid => {
+    const g: Grid = { w: 300, h: 300, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data: new Float32Array(300 * 300).fill(200) };
+    return dome(g, 230, 200, 5, 0.7);
+  };
+  const readWindow = vi.fn(async (_t: unknown, win: UtmWindow) => small(win));
+  const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
+  const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], roads: async () => { throw new Error('down'); } });
+  if (!('candidates' in base)) throw new Error('expected candidates');
+  const c = base.candidates[0];
+  expect(c.alt).toBe('Unknown');
+  // A road running east to west about 22 m north of the rise.
+  const road = { name: 'Co Rd 18', line: [[c.lng - 0.002, c.lat + 0.0002], [c.lng + 0.002, c.lat + 0.0002]] as [number, number][] };
+  const withRoad = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], roads: async () => [road] });
+  if (!('candidates' in withRoad)) throw new Error('expected candidates');
+  const r = withRoad.candidates.find((x) => Math.abs(x.lng - c.lng) < 1e-5)!;
+  expect(r.score).toBeLessThan(c.score);
+  expect(r.alt).toBe('Roadside fill or spoil');
+  expect(r.evidence.join(' ')).toMatch(/Mapped road \d+ m away \(Co Rd 18\)/);
+});
+
 test('a whole tile keeps more than the phone list of 20', async () => {
   const many = (win: UtmWindow): Grid => {
     const g: Grid = { w: 900, h: 900, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data: new Float32Array(900 * 900).fill(200) };

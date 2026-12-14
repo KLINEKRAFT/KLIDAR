@@ -12,6 +12,8 @@ vi.mock('../../src/elevation/read', async (orig) => ({
 vi.mock('../../src/scan/nhd', () => ({ fetchFlowlines: async () => [], NHD_TIMEOUT_MS: 1 }));
 vi.mock('../../src/scan/wells', () => ({ fetchWells: async () => [] }));
 vi.mock('../../src/scan/ponds', () => ({ fetchWaterbodies: async () => [] }));
+const ROAD = { name: 'Co Rd 18', line: [[-96, 36], [-95.99, 36]] };
+vi.mock('../../src/scan/roads', () => ({ fetchRoads: async () => [ROAD], ROADS_TIMEOUT_MS: 1 }));
 const detailThrows = { on: false };
 vi.mock('../../src/scan/detail', async (orig) => {
   const real = await orig<typeof import('../../src/scan/detail')>();
@@ -53,6 +55,8 @@ test('a scan that was replaced while it downloaded stops without answering or sc
   reads[1].resolve();
   await second;
   expect(ran).toHaveBeenCalledTimes(1);
+  // Mapped roads are looked up with the scan and handed to it for the roadside check.
+  expect((ran.mock.calls[0][1] as { roads?: unknown }).roads).toEqual([ROAD]);
   expect(out.filter((m) => m.type === 'done')).toEqual([expect.objectContaining({ scanId: 9 })]);
 });
 

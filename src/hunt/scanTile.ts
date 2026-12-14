@@ -4,6 +4,7 @@ import { assertCoverage, readWindow as readCog, windowBounds, windowForView, typ
 import { fetchFlowlines, NHD_TIMEOUT_MS } from '../scan/nhd.js';
 import { fetchWells, type Well } from '../scan/wells.js';
 import { fetchWaterbodies } from '../scan/ponds.js';
+import { fetchRoads, ROADS_TIMEOUT_MS, type Road } from '../scan/roads.js';
 import { runPipeline } from '../scan/pipeline.js';
 import { toCandidates } from '../scan/candidates.js';
 import type { Grid } from '../scan/grid.js';
@@ -36,6 +37,8 @@ export interface TileDeps {
   wells?(b: [number, number, number, number]): Promise<Well[]>;
   /** USGS NHD pond and reservoir outlines (lng/lat rings). */
   ponds?(b: [number, number, number, number]): Promise<[number, number][][]>;
+  /** Mapped roads (US Census), for the roadside check. */
+  roads?(b: [number, number, number, number]): Promise<Road[]>;
 }
 
 export const defaultTileDeps: TileDeps = {
@@ -44,6 +47,7 @@ export const defaultTileDeps: TileDeps = {
   flowlines: (b) => fetchFlowlines(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) })),
   wells: (b) => fetchWells(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(WELLS_TIMEOUT_MS) })),
   ponds: (b) => fetchWaterbodies(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) })),
+  roads: (b) => fetchRoads(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(ROADS_TIMEOUT_MS) })),
 };
 
 export type TileResult = { candidates: HuntCandidateRow[]; sources: string[] } | { error: string };
@@ -54,13 +58,14 @@ export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: 
     const win = windowForView(tile.bbox);
     const box = windowBounds(win);
     const tiles = await deps.findTiles(box);
-    const [grid, streams, wells, ponds] = await Promise.all([
+    const [grid, streams, wells, ponds, roads] = await Promise.all([
       deps.readWindow(tiles, win), deps.flowlines(box).catch(() => []), deps.wells?.(box).catch(() => []) ?? Promise.resolve([]),
       deps.ponds?.(box).catch(() => []) ?? Promise.resolve([]),
+      deps.roads?.(box).catch(() => []) ?? Promise.resolve([]),
     ]);
     assertCoverage(grid);
     // Known sites are matched on the phone when the queue is shown, so none are sent here.
-    const found = toCandidates(runPipeline(grid, { minScore, streams, wells, ponds, maxCandidates: TILE_MAX_CANDIDATES }), win.zone);
+    const found = toCandidates(runPipeline(grid, { minScore, streams, wells, ponds, roads, maxCandidates: TILE_MAX_CANDIDATES }), win.zone);
     const candidates = found.filter((c) => inCore(c.lng, c.lat, tile.core)).map((c) => ({
       lat: c.lat, lng: c.lng, outline: c.outline, score: c.score, height_m: c.riseM, diameter_m: c.diameterM,
       evidence: c.evidence, alt: c.alt, components: c.components,

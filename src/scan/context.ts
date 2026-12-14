@@ -4,8 +4,9 @@ import { Heap } from './relief.js';
 
 import type { WellUtm } from './wells.js';
 import { distanceToRing } from './ponds.js';
+import { distanceToLine, type RoadUtm } from './roads.js';
 
-export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond';
+export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside';
 /** note: a line for the candidate's evidence, such as the well record found. */
 export interface Penalty { kind: PenaltyKind; weight: number; note?: string }
 
@@ -38,6 +39,18 @@ export const FIELD_RADIUS_M = 150;
 export const FIELD_MAX_DIAM_M = 30;
 /** Small rises within FIELD_RADIUS_M at which a rise counts as part of a field. */
 export const FIELD_MIN_NEIGHBOURS = 8;
+/**
+ * Pimple mounds are low and alike. Where the neighbours' middle height is at or below the first
+ * figure the crowd counts in full; at or above the second it does not count at all. Measured on
+ * 2026-12-14: 0.31 to 0.56 m in the Spiro fields, 0.61 to 1.07 m in the Mound City mound group.
+ */
+export const FIELD_LOW_M = 0.5;
+export const FIELD_TALL_M = 0.65;
+
+/** A rise this small, this close to a mapped road's centre line, is marked as likely fill or spoil. */
+export const ROAD_REACH_M = 40;
+export const ROAD_MAX_DIAM_M = 15;
+export const ROAD_WEIGHT = 0.25;
 
 /**
  * D8 flow accumulation (upslope area in m2) on the depression-filled surface.
@@ -90,7 +103,7 @@ export function flowAccumulation(g: Grid): Float32Array {
 
 /** Context checks for the common things that look like mounds but are not. */
 /** field: every low rise in the scan (down to FIELD_RISE_M), for the crowd check; the candidates alone when left out. */
-export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}, field: Pick<Blob, 'cx' | 'cy' | 'diameterM'>[] = all): Penalty[] {
+export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}, field: Pick<Blob, 'cx' | 'cy' | 'diameterM' | 'heightM'>[] = all, roads: RoadUtm[] = []): Penalty[] {
   const out: Penalty[] = [];
 
   // Pond dam or spoil: a rise at the edge of a pond.
@@ -106,6 +119,15 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
   if (nearest && nearestD <= b.diameterM / 2 + WELL_REACH_M) {
     const who = nearest.name ? ` (${nearest.name})` : '';
     out.push({ kind: 'mapped-well', weight: WELL_WEIGHT, note: `State well record ${Math.round(nearestD)} m away: ${nearest.label}${who}` });
+  }
+  // Roadside fill or spoil: a small rise close to a mapped road.
+  if (b.diameterM <= ROAD_MAX_DIAM_M) {
+    let road: RoadUtm | null = null, roadD = Infinity;
+    for (const r of roads) {
+      const d = distanceToLine(b.cx, b.cy, r.line);
+      if (d < roadD) { road = r; roadD = d; }
+    }
+    if (road && roadD <= ROAD_REACH_M) out.push({ kind: 'roadside', weight: ROAD_WEIGHT, note: `Mapped road ${Math.round(roadD)} m away${road.name ? ` (${road.name})` : ''}` });
   }
   const { w, h, cell } = g;
   const mx = (b.cx - g.x0) / cell - 0.5, my = (g.y0 - b.cy) / cell - 0.5;
@@ -136,13 +158,18 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
     && Math.abs(o.diameterM - b.diameterM) <= 0.6 * b.diameterM
     && Math.abs(o.heightM - b.heightM) <= 0.6 * b.heightM).length;
   let crowd = 0;
+  const heights: number[] = [];
   if (b.diameterM <= FIELD_MAX_DIAM_M) for (const o of field) {
     const d = Math.hypot(o.cx - b.cx, o.cy - b.cy);
-    if (d > 1 && d <= FIELD_RADIUS_M && o.diameterM <= FIELD_MAX_DIAM_M) crowd++;
+    if (d > 1 && d <= FIELD_RADIUS_M && o.diameterM <= FIELD_MAX_DIAM_M) { crowd++; heights.push(o.heightM); }
   }
+  heights.sort((x, y) => x - y);
+  const middle = heights.length ? heights[heights.length >> 1] : 0;
+  // 1 for a crowd of low rises, fading to 0 where the neighbours are taller: a mound group, not a field.
+  const low = Math.max(0, Math.min(1, (FIELD_TALL_M - middle) / (FIELD_TALL_M - FIELD_LOW_M)));
   const twinWeight = twins >= MIMA_MIN_NEIGHBOURS ? Math.min(0.6, 0.25 + 0.05 * twins) : 0;
   // 0.25 at eight neighbours, rising to 0.4 at twenty or more.
-  const crowdWeight = crowd >= FIELD_MIN_NEIGHBOURS ? Math.min(0.4, 0.25 + 0.0125 * (crowd - FIELD_MIN_NEIGHBOURS)) : 0;
+  const crowdWeight = crowd >= FIELD_MIN_NEIGHBOURS ? low * Math.min(0.4, 0.25 + 0.0125 * (crowd - FIELD_MIN_NEIGHBOURS)) : 0;
   if (twinWeight || crowdWeight) out.push({
     kind: 'mima-field', weight: Math.max(twinWeight, crowdWeight),
     ...(crowdWeight ? { note: `${crowd} similar low rises within ${FIELD_RADIUS_M} m` } : {}),

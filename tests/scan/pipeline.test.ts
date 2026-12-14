@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runPipeline, type ScanStep } from '../../src/scan/pipeline';
-import { flat, tilted, dome, ridge, damAcrossValley, loadSpiro } from './synth';
+import { flat, tilted, dome, ditch, ridge, damAcrossValley, loadSpiro } from './synth';
 
 test('a flat field gives no candidates', () => {
   expect(runPipeline(flat(300, 300))).toEqual([]);
@@ -164,4 +164,62 @@ test('large rises do not push small ones out of the list', () => {
   const c = runPipeline(g);
   expect(c.some((k) => k.diameterM > 60)).toBe(true);
   expect(c.some((k) => k.diameterM < 40 && k.score >= 70)).toBe(true);
+});
+
+// Seen at Mound City (Ohio) on 2026-12-14: the mounds inside the enclosure are a cluster of rises
+// under 30 m, so the crowd check called them a pimple mound field. Pimple mounds measured at
+// Spiro were low and alike (neighbours' middle height 0.31 to 0.56 m); the mound group's
+// neighbours were taller and uneven (0.61 to 1.07 m).
+test('a group of taller, uneven mounds is not called a pimple mound field', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 8, 1.2);
+  const spots: [number, number, number, number][] = [[110, 150, 8, 0.9], [140, 250, 9, 1.4], [165, 120, 7, 0.7], [230, 110, 10, 2.0], [280, 150, 8, 1.1],
+    [300, 220, 9, 0.8], [270, 290, 7, 1.6], [215, 300, 8, 0.9], [150, 310, 10, 1.3], [95, 215, 8, 0.7]];
+  for (const [x, y, r, h] of spots) dome(g, x, y, r, h);
+  const c = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 200), k.y - (g.y0 - 200)) < 10)!;
+  expect(c.alt).toBe('Unknown');
+  expect(c.evidence.some((e) => /similar low rises/.test(e))).toBe(false);
+});
+
+// Seen at Spiro on 2026-12-14: the top two scores were 9 m bumps about 25 m from a county road,
+// most likely fill or spoil.
+test('a small rise beside a mapped road is marked as likely roadside fill', () => {
+  const g = dome(flat(300, 300), 150, 150, 5, 0.7);
+  const at = (c: ReturnType<typeof runPipeline>) => c.find((k) => Math.hypot(k.x - (g.x0 + 150), k.y - (g.y0 - 150)) < 10)!;
+  const plain = at(runPipeline(g));
+  // A road running east to west 25 m north of the rise.
+  const road = { name: 'Co Rd E1175', line: [[g.x0, g.y0 - 125], [g.x0 + 300, g.y0 - 125]] as [number, number][] };
+  const near = at(runPipeline(g, { roadsUtm: [road] }));
+  expect(plain.alt).toBe('Unknown');
+  expect(near.alt).toBe('Roadside fill or spoil');
+  expect(near.score).toBeLessThanOrEqual(plain.score - 20);
+  expect(near.evidence.some((e) => /Mapped road \d+ m away \(Co Rd E1175\)/.test(e))).toBe(true);
+});
+
+test('a road does not count against a rise far from it, or against a larger mound', () => {
+  const small = dome(flat(300, 300), 150, 150, 5, 0.7);
+  const far = { name: '', line: [[small.x0, small.y0 - 60], [small.x0 + 300, small.y0 - 60]] as [number, number][] };
+  expect(runPipeline(small, { roadsUtm: [far] })[0].alt).toBe('Unknown');
+  const big = dome(flat(300, 300), 150, 150, 14, 1.5);
+  const close = { name: '', line: [[big.x0, big.y0 - 125], [big.x0 + 300, big.y0 - 125]] as [number, number][] };
+  expect(runPipeline(big, { roadsUtm: [close] })[0].alt).toBe('Unknown');
+});
+
+test('a ditch all the way round a rise adds to its score; a dip on one side does not', () => {
+  const base = () => dome(flat(300, 300), 150, 150, 9, 0.5);
+  const plain = runPipeline(base())[0];
+  const ringed = runPipeline(ditch(base(), 150, 150, 10, 13, 0.4))[0];
+  expect(ringed.score).toBeGreaterThanOrEqual(plain.score + 4);
+  expect(ringed.evidence.some((e) => /Ring ditch all round, 0\.\d m/.test(e))).toBe(true);
+  expect(ringed.components!.ditch).toBeGreaterThan(0.5);
+  expect(plain.components!.ditch).toBe(0);
+  // The same dip, but only on the west side.
+  const half = base();
+  for (let r = 0; r < half.h; r++) for (let c = 0; c < 150; c++) {
+    const d = Math.hypot(c + 0.5 - 150, r + 0.5 - 150);
+    if (d >= 10 && d <= 13) half.data[r * half.w + c] -= 0.4;
+  }
+  const oneSide = runPipeline(half)[0];
+  expect(oneSide.components!.ditch).toBe(0);
+  expect(oneSide.evidence.some((e) => /Ring ditch all round/.test(e))).toBe(false);
 });

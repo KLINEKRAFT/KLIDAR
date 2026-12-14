@@ -263,7 +263,7 @@ describe('MCP tools', () => {
     const d = mkdtempSync(join(tmpdir(), 'klidar-tools-'));
     const parts: TileRunner = async (tile) => ({
       candidates: [{ lat: (tile.core[1] + tile.core[3]) / 2, lng: (tile.core[0] + tile.core[2]) / 2, outline: [], score: 71, height_m: 0.9, diameter_m: 18, evidence: [], alt: 'Unknown',
-        components: { persistence: 1, match: 0.91, roundness: 0.8, height: 1, penalties: [{ label: 'Pimple mound field', weight: 0.25 }] } }],
+        components: { persistence: 1, match: 0.91, roundness: 0.8, height: 1, ditch: 0.5, penalties: [{ label: 'Pimple mound field', weight: 0.25 }] } }],
       sources: [],
     });
     const jobs = new JobManager(d, parts, { concurrency: 3, retries: 0 });
@@ -271,7 +271,7 @@ describe('MCP tools', () => {
     const id = /job ([^\s:]+)/.exec(textOf(await tools.scan_area.handler({ ...AREA })))![1];
     await jobs.idle(id);
     const t = textOf(await tools.list_candidates.handler({ job_id: id }));
-    expect(t).toMatch(/scales 100%, dome 91%, round 80%, height 100%/);
+    expect(t).toMatch(/scales 100%, dome 91%, round 80%, height 100%, ring ditch 50%/);
     expect(t).toMatch(/Pimple mound field -25/);
   });
 

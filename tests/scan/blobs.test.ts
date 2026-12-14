@@ -44,6 +44,8 @@ test('a ring ditch is measured', () => {
   const g = ditch(dome(flat(200, 200), 100, 100, 15, 1.5), 100, 100, 15, 19, 0.4);
   const [b] = blobsOf(g);
   expect(b.ditch).toBeGreaterThan(0.3);
+  // The dip is there in every direction.
+  expect(b.ditchRing).toBeGreaterThanOrEqual(0.9);
   const [plain] = blobsOf(dome(flat(200, 200), 100, 100, 15, 1.5));
   expect(plain.ditch).toBeLessThan(0.05);
 });
