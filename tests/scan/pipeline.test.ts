@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runPipeline, type ScanStep } from '../../src/scan/pipeline';
-import { flat, tilted, dome, damAcrossValley, loadSpiro } from './synth';
+import { flat, tilted, dome, ridge, damAcrossValley, loadSpiro } from './synth';
 
 test('a flat field gives no candidates', () => {
   expect(runPipeline(flat(300, 300))).toEqual([]);
@@ -129,4 +129,37 @@ test('the candidate cap can be raised for whole-tile scans', () => {
   for (let i = 0; i < 30; i++) dome(g, 100 + (i % 6) * 140, 100 + Math.floor(i / 6) * 160, 12 + (i % 5) * 3, 1 + (i % 4) * 0.4);
   expect(runPipeline(g)).toHaveLength(20);
   expect(runPipeline(g, { maxCandidates: 60 })).toHaveLength(30);
+});
+
+// The large pass. Seen at Spiro on 2026-12-14: Craig Mound (9.8 m high, 86 m across, sides
+// averaging 42% slope) and Brown Mound (4.0 m, 68 m, 16%) were dropped by the 60 m limit,
+// while the natural swells around them were under 2.4 m with sides under 11%.
+test('a tall, steep rise wider than 60 m is reported as a large rise', () => {
+  const g = dome(flat(500, 500), 250, 250, 42, 6);
+  const c = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 250), k.y - (g.y0 - 250)) < 15)!;
+  expect(c).toBeTruthy();
+  expect(c.diameterM).toBeGreaterThan(60);
+  expect(c.score).toBeGreaterThanOrEqual(70);
+  expect(c.evidence.some((e) => /larger than the usual 8 to 60 m/.test(e))).toBe(true);
+  expect(c.evidence.some((e) => /Steep sides/.test(e))).toBe(true);
+  expect(c.components).toBeUndefined();
+});
+
+test('a broad gentle swell is not reported as a large rise', () => {
+  const g = dome(flat(500, 500), 250, 250, 75, 2);
+  expect(runPipeline(g).filter((k) => k.diameterM > 60)).toEqual([]);
+});
+
+test('a long embankment scores low as a large rise', () => {
+  const g = ridge(flat(600, 600), 300, 300, 260, 50, 4);
+  const big = runPipeline(g, { minScore: 0 }).filter((k) => k.diameterM > 60);
+  for (const k of big) { expect(k.score).toBeLessThan(50); expect(k.alt).toBe('Terrace or berm'); }
+});
+
+test('large rises do not push small ones out of the list', () => {
+  const g = dome(flat(500, 500), 150, 250, 42, 6);
+  dome(g, 380, 250, 12, 1.5);
+  const c = runPipeline(g);
+  expect(c.some((k) => k.diameterM > 60)).toBe(true);
+  expect(c.some((k) => k.diameterM < 40 && k.score >= 70)).toBe(true);
 });

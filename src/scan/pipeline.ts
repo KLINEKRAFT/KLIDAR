@@ -1,6 +1,7 @@
 import { fillNoData, smooth3, type Grid } from './grid.js';
 import { localRelief, riseHeight } from './relief.js';
-import { findBlobs } from './blobs.js';
+import { findBlobs, MAX_DIAM_M, type Blob } from './blobs.js';
+import { flankSlope, scoreLarge, LARGE_MAX_DIAM_M, LARGE_MIN_RISE_M, LARGE_MIN_SLOPE } from './large.js';
 import { domeMatch } from './template.js';
 import { flowAccumulation, penalties } from './context.js';
 import { burnStreams, linesToUtm } from './nhd.js';
@@ -25,7 +26,8 @@ export interface ScanCandidate {
   evidence: string[];
   alt: string;
   recorded: boolean;
-  components: ScoreComponents;
+  /** The parts of a small rise's score. Large rises (over 60 m) are scored differently and have none. */
+  components?: ScoreComponents;
 }
 
 export interface PipelineOptions {
@@ -56,6 +58,8 @@ export const RELIEF_RADII = [5, 15, 36] as const;
 export const PERSIST_M = 0.25;
 export const MIN_SCORE = 30;
 export const MAX_CANDIDATES = 20;
+/** Most large rises (over 60 m) added to a scan's list. */
+export const MAX_LARGE = 5;
 /** Lowest peak height that becomes a candidate (target is 0.5 to 4 m). */
 export const MIN_RISE_M = 0.4;
 /** Lowest rise counted as a neighbour by the pimple mound crowd check. */
@@ -89,7 +93,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   check();
 
   onStep('shapes', 55);
-  const blobs = findBlobs(g, rise, MIN_RISE_M).filter((b) => {
+  const whole = (b: Blob) => {
     let bad = 0, edge = false;
     for (const i of b.cells) {
       bad += nodata[i];
@@ -98,7 +102,9 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     }
     // Rises cut by the scan edge are unmeasurable; pan to see them whole.
     return !edge && bad / b.cells.length <= MAX_NODATA_SHARE;
-  });
+  };
+  const blobs = findBlobs(g, rise, MIN_RISE_M).filter(whole);
+  const large = findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M).filter(whole);
   const field = findBlobs(g, rise, FIELD_RISE_M);
   const flow = flowAccumulation(g);
   if (streams.length) burnStreams(flow, g, linesToUtm(streams, g.zone));
@@ -117,6 +123,18 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });
   }
   out.sort((a, b) => b.score - a.score);
+  // Large rises are few and are judged on their own scale, so they are added after the cut
+  // and never take a small rise's place in the list.
+  const big: ScanCandidate[] = [];
+  for (const b of large) {
+    const slope = flankSlope(g, rise, b);
+    if (slope < LARGE_MIN_SLOPE) continue;
+    const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, []));
+    if (score < minScore) continue;
+    const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
+    big.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded });
+  }
+  big.sort((a, b) => b.score - a.score);
   onStep('rank', 100);
-  return out.slice(0, opts.maxCandidates ?? MAX_CANDIDATES);
+  return [...out.slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...big.slice(0, MAX_LARGE)].sort((a, b) => b.score - a.score);
 }

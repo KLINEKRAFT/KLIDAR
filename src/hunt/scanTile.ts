@@ -13,8 +13,8 @@ import { inCore, type HuntTile } from './tiles.js';
 export { NHD_TIMEOUT_MS };
 /** The state well records; without them the scan still judges pads by shape. */
 export const WELLS_TIMEOUT_MS = 8000;
-/** A 2 km tile can hold far more than the phone list of 20, and a busy field must not crowd out the rest. */
-export const TILE_MAX_CANDIDATES = 60;
+/** A 2 km tile can hold far more than the phone list of 20, and a busy field must not crowd out the rest. The hunt queue stores at most 50 per tile. */
+export const TILE_MAX_CANDIDATES = 50;
 
 /** A candidate as the worker submits it (the hunt_candidates columns). */
 export interface HuntCandidateRow {
