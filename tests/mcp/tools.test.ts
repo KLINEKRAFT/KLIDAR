@@ -307,3 +307,36 @@ describe('MCP tools', () => {
     }
   });
 });
+
+describe('small report details', () => {
+  it('shows the engine version in scan_status', async () => {
+    const { jobs, tools } = setup();
+    const r = jobs.start(AREA, { name: 'Engine' });
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const { ENGINE_VERSION } = await import('../../src/scan/pipeline');
+    expect(textOf(await tools.scan_status.handler({ job_id: r.data.id }))).toContain(`Engine ${ENGINE_VERSION}.`);
+  });
+
+  it('gives a small area its size with decimals, not "about 0 km2"', async () => {
+    const { fmtKm2 } = await import('../../mcp/report');
+    expect(fmtKm2(0.2449)).toBe('0.24');
+    expect(fmtKm2(3.26)).toBe('3.3');
+    expect(fmtKm2(41.6)).toBe('42');
+  });
+
+  it('keeps rank labels whole when possibilities sit by the edge of the overview', async () => {
+    const { composeOverview } = await import('../../mcp/overview');
+    const job = { area: { west: -83.01, south: 39.37, east: -83.0, north: 39.38 }, overviewFactor: 2 } as never;
+    const ink = (lng0: number, lat0: number) => {
+      const cands = [1, 2, 3].map((rank) => ({ rank, lng: lng0, lat: lat0 - rank * 0.0006 })) as never;
+      const img = composeOverview(job, cands, () => null);
+      let n = 0;
+      for (let i = 0; i < img.rgb.length; i += 3) if (img.rgb[i] === 255 && img.rgb[i + 1] === 140 && img.rgb[i + 2] === 60) n++;
+      return n;
+    };
+    // The same three, once in the middle and once hard against the right edge, where a label to the right would be cut off.
+    const middle = ink(-83.005, 39.376), edge = ink(-83.0002, 39.376);
+    expect(edge).toBeGreaterThanOrEqual(middle * 0.97);
+  });
+});

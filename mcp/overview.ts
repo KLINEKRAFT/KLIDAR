@@ -7,6 +7,9 @@ import { raster, circle, line, text, setPx, type Raster, type Rgb } from './png.
 const MARK: Rgb = [255, 140, 60];
 const DOT: Rgb = [255, 220, 120];
 const EDGE: Rgb = [217, 232, 255];
+/** Size of a rank label at text scale 3: each character is 3 cells plus a gap, 5 cells high. */
+const LABEL_CHAR_PX = 12;
+const LABEL_H_PX = 15;
 
 export function composeOverview(job: Job, cands: JobCandidate[], tileImage: (idx: number) => TileOverview | null, numbered = 30): Raster {
   const { west, south, east, north } = job.area;
@@ -40,12 +43,21 @@ export function composeOverview(job: Job, cands: JobCandidate[], tileImage: (idx
 
   line(out, 0, 0, W - 1, 0, EDGE); line(out, 0, H - 1, W - 1, H - 1, EDGE);
   line(out, 0, 0, 0, H - 1, EDGE); line(out, W - 1, 0, W - 1, H - 1, EDGE);
+  const placed: [number, number, number, number][] = [];
   // Lower ranks first so the best sit on top.
   for (const c of [...cands].reverse()) {
     const x = px(c.lng), y = py(c.lat);
     if (c.rank <= numbered) {
       circle(out, x, y, 7, MARK, 2);
-      text(out, x + 10, y - 7, String(c.rank), MARK, 3);
+      // Right of the ring by default; another side when that would run off the picture or over a label already drawn.
+      const label = String(c.rank), lw = label.length * LABEL_CHAR_PX, lh = LABEL_H_PX;
+      const spots: [number, number][] = [[x + 10, y - 7], [x - 10 - lw, y - 7], [x - lw / 2, y - 12 - lh], [x - lw / 2, y + 12]];
+      const fits = ([lx, ly]: [number, number]) => lx >= 1 && ly >= 1 && lx + lw <= W - 1 && ly + lh <= H - 1;
+      const clear = ([lx, ly]: [number, number]) => placed.every(([px0, py0, pw, ph]) => lx + lw < px0 || px0 + pw < lx || ly + lh < py0 || py0 + ph < ly);
+      const [lx, ly] = spots.find((p) => fits(p) && clear(p)) ?? spots.find(fits)
+        ?? [Math.max(1, Math.min(W - 1 - lw, x + 10)), Math.max(1, Math.min(H - 1 - lh, y - 7))];
+      placed.push([lx, ly, lw, lh]);
+      text(out, lx, ly, label, MARK, 3);
     } else {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) setPx(out, x + dx, y + dy, DOT);
     }

@@ -98,3 +98,12 @@ describe('readSurveyFile', () => {
     expect(existsSync(join(d, 'a.json'))).toBe(true);
   });
 });
+
+describe('status details', () => {
+  it('says how long a finished survey took', async () => {
+    const { tools, surveys } = setup();
+    const id = /Started survey (\S+)\./.exec(textOf(await tools.import_survey.handler({ path: '/x/areas.json', start: true })))![1];
+    await surveys.idle(id);
+    expect(textOf(await tools.survey_status.handler({ survey_id: id }))).toMatch(/possibilities so far\. Took \d+ s\./);
+  });
+});

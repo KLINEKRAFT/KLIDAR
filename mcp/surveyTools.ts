@@ -41,9 +41,14 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
   const need = (id: string): Survey | ToolResult => surveys.get(id) ?? fail(`No survey ${id}. Use survey_status with no id to see the surveys on this Mac.`);
   const isSurvey = (x: Survey | ToolResult): x is Survey => 'areas' in x;
   const minutes = (tiles: number, areas: number) => Math.max(jobs.estimateMin(tiles), Math.ceil((areas * 15) / AREAS_AT_ONCE / 60));
+  const took = (s: Survey) => {
+    const sec = Math.max(0, Math.round(((s.finished ? Date.parse(s.finished) : Date.now()) - Date.parse(s.created)) / 1000));
+    const t = sec < 90 ? `${sec} s` : `${Math.round(sec / 60)} min`;
+    return s.state === 'done' ? `Took ${t}.` : s.state === 'running' ? `Running for ${t}.` : '';
+  };
   const summary = (s: Survey) => {
     const c = surveys.counts(s.id);
-    return `${s.id} (${s.name}): ${s.state}. ${c.areas} areas: ${c.done} done, ${c.running} running, ${c.waiting} waiting, ${c.failed} with tiles that could not be read, ${c.noLidar} with no 1 m lidar. ${c.tilesRead} of ${c.tiles} tiles read. ${c.candidates} possibilities so far.`;
+    return `${s.id} (${s.name}): ${s.state}. ${c.areas} areas: ${c.done} done, ${c.running} running, ${c.waiting} waiting, ${c.failed} with tiles that could not be read, ${c.noLidar} with no 1 m lidar. ${c.tilesRead} of ${c.tiles} tiles read. ${c.candidates} possibilities so far. ${took(s)}`.trim();
   };
 
   return {
