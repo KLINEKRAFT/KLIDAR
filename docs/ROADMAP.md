@@ -254,6 +254,15 @@ Follow-up to the Spiro check. Engine 0.7.0.
 - **Ring ditch taken back out of the score (engine 0.7.1):** Colin's 0.7.0 rescan of Spiro put the two ring-ditch rises first and second, and the sheets show a lump in pitted ground by the river bank and a knob in a dug hollow. Across the six saved grids those were the only two rises the bonus lifted, and no known mound gained from it. The dip is still measured and noted in the evidence, without points. Still open: screening rises that sit in pits or rough, dug ground.
 
 
+## Pits and rough ground (engine 0.8.0, 2026-12-14)
+
+The two poor picks left near the top of the Spiro scan were a knob in a dug hollow and a lump in pitted ground by the river bank.
+
+- **Rise in a pit or hollow:** the ground just outside the rise sits 0.3 m or more below the mean within 36 m, and by at least 40% of the rise's height. Loses 25 points.
+- **Pitted or broken ground:** 5% or more of the ground within 60 m lies 0.8 m or more below the mean within 15 m. Loses 15 points, rising to 30 at 15%. One borrow pit beside a rise adds about 1%.
+- **On the saved grids:** the two Spiro picks fell from 83 to 58 and 63. Nothing at Mound City, Plum Bayou or among Moundville's platform mounds was marked. At Moundville and Effigy Mounds the rises that were marked sit on ravine and bluff edges; what they are was not checked.
+- **Not done:** steep natural ground (ravines, bluff edges) counts as broken ground, so a real mound on a bluff edge would be marked down.
+
 ## Next: bulk survey import (asked for 2026-12-14; Ask first)
 
 Not started. Take this up once Colin is happy with the scan reports.

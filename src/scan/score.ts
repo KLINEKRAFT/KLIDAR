@@ -28,6 +28,8 @@ export const ALT: Record<PenaltyKind, string> = {
   'mapped-well': 'Oil or gas well pad',
   pond: 'Pond dam or spoil',
   roadside: 'Roadside fill or spoil',
+  hollow: 'Rise in a pit or hollow',
+  'rough-ground': 'Pitted or broken ground',
 };
 
 /** 1 inside the 0.5 to 4 m target, fading outside it. */
