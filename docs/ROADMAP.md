@@ -263,6 +263,11 @@ The two poor picks left near the top of the Spiro scan were a knob in a dug holl
 - **On the saved grids:** the two Spiro picks fell from 83 to 58 and 63. Nothing at Mound City, Plum Bayou or among Moundville's platform mounds was marked. At Moundville and Effigy Mounds the rises that were marked sit on ravine and bluff edges; what they are was not checked.
 - **Not done:** steep natural ground (ravines, bluff edges) counts as broken ground, so a real mound on a bluff edge would be marked down.
 
+
+## Large rises held at 70 (engine 0.8.1, 2026-12-14)
+
+In the bulk survey test a 120 m rise scored 92 and ranked fifth, above most small rises, with no score parts to explain it. Large rises (60 to 200 m) skip most of the small-rise checks, so their score now stops at 70 and the evidence says so. Their order among themselves below 70 is unchanged. Not done: a real breakdown or look-alike checks for large rises.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.

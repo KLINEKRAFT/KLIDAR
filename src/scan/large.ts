@@ -38,6 +38,8 @@ export const LARGE_ALT = 'Large rise, natural or built';
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** In a large rise a nearby channel is as likely a borrow pit or drain as a dam, so it counts for less. */
 const LARGE_WEIGHT: Partial<Record<PenaltyKind, number>> = { drainage: 0.2 };
+/** Highest score a large rise can get. It passes far fewer checks than a small rise, so it never outranks a strong small one. */
+export const LARGE_MAX_SCORE = 70;
 /** Checks that only make sense for small rises. */
 const SKIP: PenaltyKind[] = ['mima-field', 'tree-throw'];
 
@@ -59,5 +61,7 @@ export function scoreLarge(b: Blob, slope: number, match: number, pens: Penalty[
   if (b.flatTop > 0.3) evidence.push('Flat top');
   for (const p of kept) if (p.note) evidence.push(p.note);
   const top = [...kept].sort((a, c) => c.weight - a.weight)[0];
-  return { score: Math.round(clamp(pos - neg) * 100), evidence, alt: top ? ALT[top.kind] : LARGE_ALT };
+  const raw = Math.round(clamp(pos - neg) * 100);
+  if (raw > LARGE_MAX_SCORE) evidence.push(`Score held at ${LARGE_MAX_SCORE}: large rises get fewer checks than small ones`);
+  return { score: Math.min(raw, LARGE_MAX_SCORE), evidence, alt: top ? ALT[top.kind] : LARGE_ALT };
 }
