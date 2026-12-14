@@ -28,6 +28,16 @@ export const CHANNEL_M2 = 20000;
 export const CHANNEL_REACH_M = 5;
 export const MIMA_RADIUS_M = 80;
 export const MIMA_MIN_NEIGHBOURS = 4;
+/**
+ * The crowd check. Most pimple mounds are lower than a candidate has to be, so the twin check
+ * above, which only sees other candidates, finds a flagged one standing alone. This one counts
+ * every small low rise around it instead.
+ */
+export const FIELD_RADIUS_M = 150;
+/** Rises wider than this are not pimple mounds, as neighbours or as the rise being judged. */
+export const FIELD_MAX_DIAM_M = 30;
+/** Small rises within FIELD_RADIUS_M at which a rise counts as part of a field. */
+export const FIELD_MIN_NEIGHBOURS = 8;
 
 /**
  * D8 flow accumulation (upslope area in m2) on the depression-filled surface.
@@ -79,7 +89,8 @@ export function flowAccumulation(g: Grid): Float32Array {
 }
 
 /** Context checks for the common things that look like mounds but are not. */
-export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}): Penalty[] {
+/** field: every low rise in the scan (down to FIELD_RISE_M), for the crowd check; the candidates alone when left out. */
+export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}, field: Pick<Blob, 'cx' | 'cy' | 'diameterM'>[] = all): Penalty[] {
   const out: Penalty[] = [];
 
   // Pond dam or spoil: a rise at the edge of a pond.
@@ -124,7 +135,18 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
     && Math.hypot(o.cx - b.cx, o.cy - b.cy) <= MIMA_RADIUS_M
     && Math.abs(o.diameterM - b.diameterM) <= 0.6 * b.diameterM
     && Math.abs(o.heightM - b.heightM) <= 0.6 * b.heightM).length;
-  if (twins >= MIMA_MIN_NEIGHBOURS) out.push({ kind: 'mima-field', weight: Math.min(0.6, 0.25 + 0.05 * twins) });
+  let crowd = 0;
+  if (b.diameterM <= FIELD_MAX_DIAM_M) for (const o of field) {
+    const d = Math.hypot(o.cx - b.cx, o.cy - b.cy);
+    if (d > 1 && d <= FIELD_RADIUS_M && o.diameterM <= FIELD_MAX_DIAM_M) crowd++;
+  }
+  const twinWeight = twins >= MIMA_MIN_NEIGHBOURS ? Math.min(0.6, 0.25 + 0.05 * twins) : 0;
+  // 0.25 at eight neighbours, rising to 0.4 at twenty or more.
+  const crowdWeight = crowd >= FIELD_MIN_NEIGHBOURS ? Math.min(0.4, 0.25 + 0.0125 * (crowd - FIELD_MIN_NEIGHBOURS)) : 0;
+  if (twinWeight || crowdWeight) out.push({
+    kind: 'mima-field', weight: Math.max(twinWeight, crowdWeight),
+    ...(crowdWeight ? { note: `${crowd} similar low rises within ${FIELD_RADIUS_M} m` } : {}),
+  });
 
   // House or well pad: square sides and a flat top.
   if (b.rectangularity > 0.85 && b.flatTop > 0.5) out.push({ kind: 'flat-pad', weight: 0.35 });

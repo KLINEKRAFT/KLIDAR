@@ -31,3 +31,12 @@ describe('encodePng', () => {
     expect(lit).toBeGreaterThan(20);
   });
 });
+
+test('shrink scales a picture down to fit a longest side and leaves small ones alone', async () => {
+  const { shrink, raster: mk } = await import('../../mcp/png');
+  const big = mk(400, 200, [200, 100, 50]);
+  const s = shrink(big, 100);
+  expect([s.w, s.h]).toEqual([100, 50]);
+  expect([s.rgb[0], s.rgb[1], s.rgb[2]]).toEqual([200, 100, 50]);
+  expect(shrink(mk(80, 40), 100)).toMatchObject({ w: 80, h: 40 });
+});

@@ -13,6 +13,8 @@ import { inCore, type HuntTile } from './tiles.js';
 export { NHD_TIMEOUT_MS };
 /** The state well records; without them the scan still judges pads by shape. */
 export const WELLS_TIMEOUT_MS = 8000;
+/** A 2 km tile can hold far more than the phone list of 20, and a busy field must not crowd out the rest. The hunt queue stores at most 50 per tile. */
+export const TILE_MAX_CANDIDATES = 50;
 
 /** A candidate as the worker submits it (the hunt_candidates columns). */
 export interface HuntCandidateRow {
@@ -58,7 +60,7 @@ export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: 
     ]);
     assertCoverage(grid);
     // Known sites are matched on the phone when the queue is shown, so none are sent here.
-    const found = toCandidates(runPipeline(grid, { minScore, streams, wells, ponds }), win.zone);
+    const found = toCandidates(runPipeline(grid, { minScore, streams, wells, ponds, maxCandidates: TILE_MAX_CANDIDATES }), win.zone);
     const candidates = found.filter((c) => inCore(c.lng, c.lat, tile.core)).map((c) => ({
       lat: c.lat, lng: c.lng, outline: c.outline, score: c.score, height_m: c.riseM, diameter_m: c.diameterM,
       evidence: c.evidence, alt: c.alt, components: c.components,

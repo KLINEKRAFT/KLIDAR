@@ -73,3 +73,14 @@ test('mapped ponds reach the scan; a failed pond lookup changes nothing', async 
   expect(p.alt).toBe('Pond dam or spoil');
   expect(p.evidence.join(' ')).toMatch(/Mapped pond or reservoir/);
 });
+
+test('a whole tile keeps more than the phone list of 20', async () => {
+  const many = (win: UtmWindow): Grid => {
+    const g: Grid = { w: 900, h: 900, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data: new Float32Array(900 * 900).fill(200) };
+    for (let i = 0; i < 30; i++) dome(g, 200 + (i % 6) * 110, 100 + Math.floor(i / 6) * 150, 12 + (i % 5) * 3, 1 + (i % 4) * 0.4);
+    return g;
+  };
+  const out = await scanTile(tile, 30, { findTiles: async () => [{ url: 'u', project: 'P', published: '' }], readWindow: async (_t, win) => many(win), flowlines: async () => [] });
+  if (!('candidates' in out)) throw new Error('scan failed');
+  expect(out.candidates.length).toBeGreaterThan(20);
+});

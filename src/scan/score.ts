@@ -10,7 +10,7 @@ export const W_MATCH = 0.3;
 export const W_ROUND = 0.2;
 export const W_HEIGHT = 0.2;
 
-const ALT: Record<PenaltyKind, string> = {
+export const ALT: Record<PenaltyKind, string> = {
   drainage: 'Pond dam',
   'mima-field': 'Pimple mound field',
   'flat-pad': 'House or well pad',

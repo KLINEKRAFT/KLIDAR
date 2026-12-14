@@ -53,6 +53,7 @@ Ask in plain words, for example:
 - "How is the Ocala scan going?"
 - "Show me the top 5 possibilities."
 - "Write the report with sheets for the top 10."
+- "Open the interactive report."
 
 The tools:
 
@@ -63,11 +64,29 @@ The tools:
 | `list_jobs` | The scans saved on this Mac. |
 | `list_candidates` | Possibilities best first, with score, position, size, look-alike and evidence. |
 | `candidate_views` | Pictures of up to 6 possibilities: hillshade, openness and 0.25 m contours. |
-| `write_report` | Saves `report.md`, `overview.png` and candidate sheets in the job folder. |
+| `write_report` | Shows the report, the overview map and the top candidate sheets in the chat, and saves `report.md`, the interactive `report.html`, `overview.png` and the sheets in the job folder. |
+| `open_report` | Opens the interactive report in your browser. |
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
 
 About 15 seconds per 2 km tile, several at a time: 25 km2 takes about a minute, a county a few hours. A scan keeps going while Claude Desktop is open (the chat does not have to wait) and picks up where it left off the next time Claude Desktop starts.
+
+## The interactive report
+
+`report.html` is one file in the job folder. It opens in your browser, loads nothing from the internet, and is never uploaded.
+
+- A ranked list you can filter by lowest score and by look-alike, and sort by score, width or height.
+- Each score as bars in percent: seen across scales, dome match, roundness, height in range, and what was taken off.
+- The overview map with a marker on each of the top 30; select one to jump to it.
+- For each of the top possibilities, the three-view sheet and a 3D relief that turns; drag it to turn it yourself.
+
+Pictures sent to the chat are kept small so the chat can carry them: the overview is a reduced copy, and the sheets stop when the limit is reached. The full-size files are always in the folder.
+
+## What the scan looks for
+
+- Rises 8 to 60 m across and 0.4 m or more high, scored on shape.
+- Since engine 0.6.0, also large rises 60 to 200 m across that are at least 1.5 m high with steep sides. These are listed with the note "larger than the usual 8 to 60 m target" and have no score-part bars.
+- A small rise with eight or more other small rises within 150 m is marked "Pimple mound field" and scores 25 to 40 points lower.
 
 ## Settings
 

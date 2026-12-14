@@ -1,12 +1,13 @@
 // The connector's tools as plain handlers, so tests can call them without a transport.
 // Read-only toward KLIDAR's data: nothing here touches the app's database, and every file stays on this Mac.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { JobManager, Job, JobCandidate } from './jobs.js';
-import { encodePng, type Raster } from './png.js';
+import { encodePng, shrink, type Raster } from './png.js';
 import { composeOverview } from './overview.js';
 import { buildReport, candidateLine } from './report.js';
+import { buildReportHtml, type ReliefPatch } from './reportHtml.js';
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 export interface ToolResult { content: Content[]; isError?: boolean; [k: string]: unknown }
@@ -23,7 +24,18 @@ export interface Tool {
 export interface ToolDeps {
   /** Hillshade, openness and contours around one candidate; null when the lidar cannot be read. */
   views(c: JobCandidate): Promise<Raster | null>;
+  /** A small square of ground heights around one candidate, for the 3D view in the interactive report. */
+  relief?(c: JobCandidate): Promise<ReliefPatch | null>;
+  /** Open a file on this Mac in its default app (the browser, for report.html). */
+  open?(path: string): Promise<void>;
 }
+
+/** Most candidate sheets put in the chat by write_report; the rest are in the folder. */
+export const MAX_SHOWN = 6;
+/** Longest side of the overview copy sent to the chat; the saved overview.png keeps full size. */
+export const CHAT_OVERVIEW_PX = 560;
+/** Most picture data (base64 characters) sent in one answer, so the chat can carry it. */
+export const CHAT_IMAGE_BUDGET = 800_000;
 
 const text = (t: string): Content => ({ type: 'text', text: t });
 const image = (r: Raster): Content => ({ type: 'image', data: Buffer.from(encodePng(r)).toString('base64'), mimeType: 'image/png' });
@@ -71,7 +83,7 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         if (j.state === 'running') lines.push('Ranks can still change while the scan runs.');
         if (c.length) lines.push('', 'Top possibilities:', ...c.slice(0, 10).map(candidateLine));
         const content: Content[] = [text(lines.join('\n'))];
-        if (j.state !== 'running' && c.length) content.push(image(composeOverview(j, c, (i) => jobs.overview(j.id, i))));
+        if (j.state !== 'running' && c.length) content.push(image(shrink(composeOverview(j, c, (i) => jobs.overview(j.id, i)), CHAT_OVERVIEW_PX)));
         return { content };
       },
     },
@@ -116,21 +128,32 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         if (a.ranks.length > 6) return fail('Ask for at most 6 at a time.');
         const all = jobs.candidates(j.id);
         const content: Content[] = [text(`Left to right: hillshade, openness, 0.25 m contours. ${POSSIBLE}`)];
+        let used = 0;
+        const left: number[] = [];
         for (const r of a.ranks as number[]) {
           const c = all[r - 1];
           if (!c) { content.push(text(`#${r}: no such rank.`)); continue; }
-          content.push(text(candidateLine(c)));
+          if (left.length) { left.push(r); continue; }
           const img = await deps.views(c);
-          content.push(img ? image(img) : text(`#${r}: the lidar could not be read just now.`));
+          const shot = img ? image(img) : null;
+          // One picture always goes through; after that the chat's picture budget decides.
+          if (shot && shot.type === 'image' && used && used + shot.data.length > CHAT_IMAGE_BUDGET) { left.push(r); continue; }
+          if (shot && shot.type === 'image') used += shot.data.length;
+          content.push(text(candidateLine(c)), shot ?? text(`#${r}: the lidar could not be read just now.`));
         }
+        if (left.length) content.push(text(`These pictures filled the chat's limit. Ask again for rank${left.length > 1 ? 's' : ''} ${left.join(', ')}.`));
         return { content };
       },
     },
 
     write_report: {
       title: 'Write the report',
-      description: 'Write report.md, overview.png and candidate sheets for the top possibilities into the job folder on this Mac. Returns the folder path and the overview image. Nothing is uploaded.',
-      inputSchema: { ...jobId, top: z.number().int().min(0).max(30).optional().describe('How many candidate sheets to draw (default 10)') },
+      description: 'Write the report for a scan and show it in the chat: the report text, the overview map and the top candidate sheets (hillshade, openness and contours). Also saves report.md, an interactive report.html (ranked list with score bars and a turning 3D view of each top possibility), overview.png and the sheets in the job folder on this Mac. Nothing is uploaded. Use open_report to open the interactive page.',
+      inputSchema: {
+        ...jobId,
+        top: z.number().int().min(0).max(30).optional().describe('How many candidate sheets to draw and save (default 10)'),
+        show: z.number().int().min(0).max(MAX_SHOWN).optional().describe(`How many of those sheets to show in the chat (default 5, at most ${MAX_SHOWN})`),
+      },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       async handler(a) {
         const j = need(a.job_id);
@@ -138,19 +161,60 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         const c = jobs.candidates(j.id);
         const folder = jobs.folder(j.id);
         const ov = composeOverview(j, c, (i) => jobs.overview(j.id, i));
-        writeFileSync(join(folder, 'overview.png'), encodePng(ov));
-        const sheets: number[] = [];
+        const ovPng = encodePng(ov);
+        writeFileSync(join(folder, 'overview.png'), ovPng);
+        const sheets = new Map<number, Uint8Array>();
+        const relief = new Map<number, ReliefPatch>();
         const want = Math.min(a.top ?? 10, c.length);
         if (want) mkdirSync(join(folder, 'sheets'), { recursive: true });
         for (const x of c.slice(0, want)) {
           const img = await deps.views(x);
-          if (!img) continue;
-          writeFileSync(join(folder, 'sheets', `candidate-${x.rank}.png`), encodePng(img));
-          sheets.push(x.rank);
+          if (img) {
+            const png = encodePng(img);
+            writeFileSync(join(folder, 'sheets', `candidate-${x.rank}.png`), png);
+            sheets.set(x.rank, png);
+          }
+          const r = await deps.relief?.(x).catch(() => null);
+          if (r) relief.set(x.rank, r);
         }
-        writeFileSync(join(folder, 'report.md'), buildReport(j, c, { top: Math.max(want, Math.min(20, c.length)), sheets }));
+        const ranks = [...sheets.keys()];
+        const md = buildReport(j, c, { top: Math.max(want, Math.min(20, c.length)), sheets: ranks });
+        writeFileSync(join(folder, 'report.md'), md);
+        writeFileSync(join(folder, 'report.html'), buildReportHtml(j, c, { overview: ovPng, sheets, relief }));
         const note = j.state === 'running' ? ' The scan is still running, so this report is partial.' : '';
-        return { content: [text(`Report written to ${folder} (report.md, overview.png, ${sheets.length} candidate sheets).${note} ${POSSIBLE}`), image(ov)] };
+        const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
+        const small = b64(encodePng(shrink(ov, CHAT_OVERVIEW_PX)));
+        const content: Content[] = [
+          text(`Report written to ${folder}: report.md, report.html (interactive), overview.png and ${sheets.size} candidate sheets.${note} ${POSSIBLE} Show the user the report below and the images that follow; open_report opens the interactive page in the browser.`),
+          text(md),
+          { type: 'image', data: small, mimeType: 'image/png' },
+        ];
+        // Sheets go in best first until the chat's picture budget is used.
+        let used = small.length, shown = 0;
+        for (const r of ranks.slice(0, Math.min(a.show ?? 5, MAX_SHOWN))) {
+          const data = b64(sheets.get(r)!);
+          if (used + data.length > CHAT_IMAGE_BUDGET) break;
+          used += data.length; shown++;
+          content.push(text(`Possibility #${r}: hillshade, openness, 0.25 m contours.`), { type: 'image', data, mimeType: 'image/png' });
+        }
+        if (ranks.length > shown) content.push(text(`${ranks.length - shown} more sheets are in ${join(folder, 'sheets')}; candidate_views shows any rank here.`));
+        return { content };
+      },
+    },
+
+    open_report: {
+      title: 'Open the interactive report',
+      description: 'Open a scan\'s interactive report (report.html) in the default browser on this Mac: a ranked, sortable list with score bars, the overview map and a turning 3D view of each top possibility. The page is a local file and loads nothing from the internet. Run write_report first.',
+      inputSchema: jobId,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      async handler(a) {
+        const j = need(a.job_id);
+        if (!isJob(j)) return j;
+        const file = join(jobs.folder(j.id), 'report.html');
+        if (!existsSync(file)) return fail('There is no interactive report for this scan yet. Run write_report first.');
+        if (!deps.open) return fail(`This connector cannot open files here. The report is at ${file}.`);
+        try { await deps.open(file); } catch { return fail(`Could not open the report. It is at ${file}.`); }
+        return { content: [text(`Opened ${file} in the browser. ${POSSIBLE}`)] };
       },
     },
 

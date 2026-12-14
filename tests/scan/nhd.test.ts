@@ -37,9 +37,9 @@ test('an NHD stream through a rise adds the drainage penalty', () => {
   const g = dome(flat(200, 200), 100, 100, 15, 1.5);
   g.x0 = 500000; g.y0 = 4000000;
   const [clean] = runPipeline(g);
-  expect(clean.components.penalties.map((p) => p.label)).not.toContain('Pond dam');
+  expect(clean.components!.penalties.map((p) => p.label)).not.toContain('Pond dam');
   const line = [[g.x0 + 60, g.y0 - 100], [g.x0 + 140, g.y0 - 100]].map(([x, y]) => fromUtm(x, y, g.zone) as [number, number]);
   const [wet] = runPipeline(g, { streams: [line] });
-  expect(wet.components.penalties.map((p) => p.label)).toContain('Pond dam');
+  expect(wet.components!.penalties.map((p) => p.label)).toContain('Pond dam');
   expect(wet.score).toBeLessThan(clean.score);
 });

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runPipeline, type ScanStep } from '../../src/scan/pipeline';
-import { flat, tilted, dome, damAcrossValley, loadSpiro } from './synth';
+import { flat, tilted, dome, ridge, damAcrossValley, loadSpiro } from './synth';
 
 test('a flat field gives no candidates', () => {
   expect(runPipeline(flat(300, 300))).toEqual([]);
@@ -88,4 +88,78 @@ test('rough ground with no real mounds gives no candidates', () => {
   for (let i = 0; i < g.data.length; i++) g.data[i] += rnd() * 0.6;
   const c = runPipeline(g);
   expect(c).toEqual([]);
+});
+
+// Seen at Spiro on 2026-12-14: the top scores sat in fields of low natural domes. Most of those
+// domes are under the 0.4 m candidate height, so the old check, which only counted other
+// candidates within 80 m, saw each flagged one as standing alone.
+test('a small rise in a crowd of lower rises is marked as a likely pimple mound field', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 7, 0.7);
+  // Twelve lower domes scattered unevenly within 150 m, each too low to be a candidate.
+  const spots = [[110, 150], [140, 250], [165, 120], [230, 110], [280, 150], [300, 220], [270, 290], [215, 300], [150, 310], [95, 215], [250, 190], [175, 255]];
+  for (const [x, y] of spots) dome(g, x, y, 6, 0.3);
+  const crowded = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 200), k.y - (g.y0 - 200)) < 10)!;
+  const alone = runPipeline(dome(flat(400, 400), 200, 200, 7, 0.7))[0];
+  expect(alone.alt).toBe('Unknown');
+  expect(crowded.alt).toBe('Pimple mound field');
+  expect(crowded.score).toBeLessThanOrEqual(alone.score - 20);
+  expect(crowded.evidence.some((e) => /similar low rises within 150 m/.test(e))).toBe(true);
+});
+
+test('a few low rises nearby do not mark a rise as a field', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 7, 0.7);
+  for (const [x, y] of [[110, 150], [280, 150], [215, 300], [95, 215]]) dome(g, x, y, 6, 0.3);
+  const c = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 200), k.y - (g.y0 - 200)) < 10)!;
+  expect(c.alt).toBe('Unknown');
+});
+
+test('a larger mound among low rises is not called a pimple mound', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 20, 1.5);
+  const spots = [[110, 150], [140, 250], [165, 120], [230, 110], [280, 150], [300, 220], [270, 290], [215, 300], [150, 310], [95, 215]];
+  for (const [x, y] of spots) dome(g, x, y, 6, 0.3);
+  const c = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 200), k.y - (g.y0 - 200)) < 10)!;
+  expect(c.alt).toBe('Unknown');
+});
+
+test('the candidate cap can be raised for whole-tile scans', () => {
+  const g = flat(900, 900);
+  for (let i = 0; i < 30; i++) dome(g, 100 + (i % 6) * 140, 100 + Math.floor(i / 6) * 160, 12 + (i % 5) * 3, 1 + (i % 4) * 0.4);
+  expect(runPipeline(g)).toHaveLength(20);
+  expect(runPipeline(g, { maxCandidates: 60 })).toHaveLength(30);
+});
+
+// The large pass. Seen at Spiro on 2026-12-14: Craig Mound (9.8 m high, 86 m across, sides
+// averaging 42% slope) and Brown Mound (4.0 m, 68 m, 16%) were dropped by the 60 m limit,
+// while the natural swells around them were under 2.4 m with sides under 11%.
+test('a tall, steep rise wider than 60 m is reported as a large rise', () => {
+  const g = dome(flat(500, 500), 250, 250, 42, 6);
+  const c = runPipeline(g).find((k) => Math.hypot(k.x - (g.x0 + 250), k.y - (g.y0 - 250)) < 15)!;
+  expect(c).toBeTruthy();
+  expect(c.diameterM).toBeGreaterThan(60);
+  expect(c.score).toBeGreaterThanOrEqual(70);
+  expect(c.evidence.some((e) => /larger than the usual 8 to 60 m/.test(e))).toBe(true);
+  expect(c.evidence.some((e) => /Steep sides/.test(e))).toBe(true);
+  expect(c.components).toBeUndefined();
+});
+
+test('a broad gentle swell is not reported as a large rise', () => {
+  const g = dome(flat(500, 500), 250, 250, 75, 2);
+  expect(runPipeline(g).filter((k) => k.diameterM > 60)).toEqual([]);
+});
+
+test('a long embankment scores low as a large rise', () => {
+  const g = ridge(flat(600, 600), 300, 300, 260, 50, 4);
+  const big = runPipeline(g, { minScore: 0 }).filter((k) => k.diameterM > 60);
+  for (const k of big) { expect(k.score).toBeLessThan(50); expect(k.alt).toBe('Terrace or berm'); }
+});
+
+test('large rises do not push small ones out of the list', () => {
+  const g = dome(flat(500, 500), 150, 250, 42, 6);
+  dome(g, 380, 250, 12, 1.5);
+  const c = runPipeline(g);
+  expect(c.some((k) => k.diameterM > 60)).toBe(true);
+  expect(c.some((k) => k.diameterM < 40 && k.score >= 70)).toBe(true);
 });

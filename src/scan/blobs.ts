@@ -29,8 +29,8 @@ export interface Blob {
 
 /** Rise below this counts as ground when tracing a footprint. */
 const EDGE_M = 0.02;
-const MIN_DIAM_M = 8;
-const MAX_DIAM_M = 60;
+export const MIN_DIAM_M = 8;
+export const MAX_DIAM_M = 60;
 const MAX_OUTLINE = 48;
 
 /**
@@ -38,7 +38,7 @@ const MAX_OUTLINE = 48;
  * cell above EDGE_M; it is kept when its peak reaches minHeightM and its
  * equivalent diameter is 8 to 60 m.
  */
-export function findBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3): Blob[] {
+export function findBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3, minDiamM = MIN_DIAM_M, maxDiamM = MAX_DIAM_M): Blob[] {
   const { w, h, cell } = g;
   const label = new Int32Array(w * h);
   const blobs: Blob[] = [];
@@ -61,7 +61,7 @@ export function findBlobs(g: Grid, rise: Float32Array, minHeightM = 0.3): Blob[]
     if (peak < minHeightM) continue;
     const area = cells.length * cell * cell;
     const diameter = 2 * Math.sqrt(area / Math.PI);
-    if (diameter < MIN_DIAM_M || diameter > MAX_DIAM_M) continue;
+    if (diameter < minDiamM || diameter > maxDiamM) continue;
     blobs.push(measure(g, rise, Uint32Array.from(cells), peak, next, label));
   }
   return blobs;
