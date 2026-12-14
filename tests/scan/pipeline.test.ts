@@ -205,14 +205,13 @@ test('a road does not count against a rise far from it, or against a larger moun
   expect(runPipeline(big, { roadsUtm: [close] })[0].alt).toBe('Unknown');
 });
 
-test('a ditch all the way round a rise adds to its score; a dip on one side does not', () => {
+test('a dip all the way round a rise is noted but never adds to its score; a dip on one side is not noted', () => {
   const base = () => dome(flat(300, 300), 150, 150, 9, 0.5);
   const plain = runPipeline(base())[0];
   const ringed = runPipeline(ditch(base(), 150, 150, 10, 13, 0.4))[0];
-  expect(ringed.score).toBeGreaterThanOrEqual(plain.score + 4);
-  expect(ringed.evidence.some((e) => /Ring ditch all round, 0\.\d m/.test(e))).toBe(true);
-  expect(ringed.components!.ditch).toBeGreaterThan(0.5);
-  expect(plain.components!.ditch).toBe(0);
+  expect(ringed.score).toBeLessThanOrEqual(plain.score);
+  expect(ringed.evidence.some((e) => /Dip all the way round, 0\.\d m \(noted, not scored\)/.test(e))).toBe(true);
+  expect(ringed.components!.ditch).toBeUndefined();
   // The same dip, but only on the west side.
   const half = base();
   for (let r = 0; r < half.h; r++) for (let c = 0; c < 150; c++) {
@@ -220,6 +219,5 @@ test('a ditch all the way round a rise adds to its score; a dip on one side does
     if (d >= 10 && d <= 13) half.data[r * half.w + c] -= 0.4;
   }
   const oneSide = runPipeline(half)[0];
-  expect(oneSide.components!.ditch).toBe(0);
-  expect(oneSide.evidence.some((e) => /Ring ditch all round/.test(e))).toBe(false);
+  expect(oneSide.evidence.some((e) => /Dip all the way round/.test(e))).toBe(false);
 });

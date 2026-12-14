@@ -89,7 +89,7 @@ Pictures sent to the chat are kept small so the chat can carry them: the overvie
 - Since engine 0.6.0, also large rises 60 to 200 m across that are at least 1.5 m high with steep sides. These are listed with the note "larger than the usual 8 to 60 m target" and have no score-part bars.
 - A small rise with eight or more other small rises within 150 m is marked "Pimple mound field" and scores 25 to 40 points lower. Since engine 0.7.0 this only applies when the neighbours are low (typically under about 0.5 m), so a group of taller built mounds is not marked down.
 - Since engine 0.7.0, a rise under 15 m across within 40 m of a mapped road (US Census TIGERweb) is marked "Roadside fill or spoil" and scores 25 points lower. The scan asks the Census service for the roads in the scanned box; if that fails, the scan carries on without the check.
-- Since engine 0.7.0, a ditch running at least three quarters of the way round a round rise adds up to 12 points and gets its own "Ring ditch" bar.
+- A dip all the way round a round rise is noted in the evidence ("Dip all the way round, N m") but does not change the score. Engine 0.7.0 added up to 12 points for it; engine 0.7.1 took that out after it lifted a knob in a borrow pit and a lump in pitted ground to the top of a Spiro scan.
 - Large rises are labelled "Large rise, natural or built": at that size the shape alone cannot tell a natural knoll from a large built mound.
 
 ## Settings
