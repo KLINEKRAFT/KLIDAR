@@ -278,6 +278,14 @@ The first benchmark run (`docs/bench.md`) showed engine 0.8.1 finding only 17 of
 - **Tried and dropped:** sparing tall look-alike groups from the pimple mound penalty brought back five more Mound City mounds but raised background by 1.1 to 9 per km2 depending on the band.
 - **Not done:** eleven labelled mounds are still missed. Three at Mound City are marked down as look-alikes or a pond dam, one is joined to the enclosure wall, and most of the rest are Moundville platforms held back by the large-rise limit of five per scan or marked as pond dams.
 
+## Height ramp to 1 m (engine 0.9.1, 2026-12-14)
+
+A 1,000 km2 scan on 0.8.1 gave 74 possibilities at 90 or more, nearly all 5 to 15 m across and under 1 m high with no look-alike flag. On the benchmark the clearest difference between labelled mounds and background rises is height: background rises sit mostly at 0.4 to 0.7 m, labelled mounds at 0.8 m and up.
+
+- **Change:** the height part of the score reaches full marks at 1 m instead of 0.5 m.
+- **On the benchmark:** all 31 labelled mounds that scored 70 or more still do; background at 70+ falls from 3.3 to 1.7 per km2 and at 80+ from 1.0 to 0.3.
+- **The cost:** a real mound under 1 m scores up to 10 points lower. The labels are mounds picked by eye at public parks, which are taller and better kept than a ploughed-down mound, so the benchmark cannot show how many low mounds this pushes down.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.

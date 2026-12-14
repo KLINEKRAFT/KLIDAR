@@ -68,3 +68,14 @@ test('a plain dome on flat ground is not a tree throw', () => {
   const [r] = judge(dome(flat(200, 200), 100, 100, 5, 0.7));
   expect(r.kinds).not.toContain('tree-throw');
 });
+
+test('height earns full marks from 1 m: a 0.5 m dome scores about 10 points under a 1 m one', () => {
+  const [low] = judge(dome(flat(200, 200), 100, 100, 10, 0.5));
+  const [full] = judge(dome(flat(200, 200), 100, 100, 10, 1));
+  const [tall] = judge(dome(flat(200, 200), 100, 100, 10, 2));
+  expect(low.components.height).toBeCloseTo(0.5, 1);
+  expect(full.components.height).toBeCloseTo(1, 1);
+  expect(tall.components.height).toBe(1);
+  expect(full.score - low.score).toBeGreaterThanOrEqual(8);
+  expect(full.score - low.score).toBeLessThanOrEqual(12);
+});
