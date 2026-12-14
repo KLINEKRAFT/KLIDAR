@@ -49,8 +49,8 @@ export interface JobCandidate extends HuntCandidateRow { tile: number; rank: num
 
 export interface JobOptions { concurrency?: number; retries?: number; retryDelayMs?: number }
 
-/** Seconds per tile seen on the area scans (download plus scan). */
-export const SECONDS_PER_TILE = 15;
+/** Seconds one worker spends on a tile (download, look-alike lookups, scan). Runs on the Mac measured about 40 and about 70, so this is a rough middle; scan_status gives the measured pace once a scan is under way. */
+export const SECONDS_PER_TILE = 45;
 export const DEFAULT_MIN_SCORE = 50;
 /** Widest overview image, in pixels. */
 export const OVERVIEW_MAX_PX = 1800;
@@ -78,7 +78,7 @@ export function checkArea(a: Area): string | null {
 export class JobManager {
   private jobs = new Map<string, Job>();
   private cands = new Map<string, JobCandidate[]>();
-  private running = new Map<string, { stop: boolean; done: Promise<void> }>();
+  private running = new Map<string, { stop: boolean; done: Promise<void>; started: number; doneAtStart: number }>();
   private stopped: ((id: string) => void)[] = [];
   private readonly concurrency: number;
   private readonly retries: number;
@@ -173,7 +173,7 @@ export class JobManager {
     const cols = Math.ceil(((area.east - area.west) * 111000 * Math.cos(((area.south + area.north) / 2) * Math.PI / 180)) / TILE_CORE_M);
     const job: Job = {
       id, name, created: now.toISOString(), area, ...(opts.ring ? { ring: opts.ring } : {}), minScore: opts.minScore ?? DEFAULT_MIN_SCORE, engine: ENGINE_VERSION,
-      state: 'running', tiles: tiles.length, done: [], failed: [], sources: [],
+      state: 'running', tiles: tiles.length, done: [], failed: [], sources: [], skipped: {},
       overviewFactor: Math.max(2, Math.ceil((cols * TILE_CORE_M) / OVERVIEW_MAX_PX)),
     };
     this.jobs.set(id, job);
@@ -186,6 +186,17 @@ export class JobManager {
 
   estimateMin(tiles: number): number {
     return Math.max(1, Math.ceil((tiles * SECONDS_PER_TILE) / this.concurrency / 60));
+  }
+
+  /** Measured speed of a running scan since it last started, and the time left at that speed. Null when it is not running or no tile has finished yet. */
+  pace(id: string): { perMin: number; minLeft: number } | null {
+    const job = this.jobs.get(id), ctl = this.running.get(id);
+    if (!job || !ctl) return null;
+    const finished = job.done.length + job.failed.length;
+    const made = finished - ctl.doneAtStart, ms = Date.now() - ctl.started;
+    if (made < 1 || ms <= 0) return null;
+    const perMin = made / (ms / 60000);
+    return { perMin, minLeft: Math.max(1, Math.ceil((job.tiles - finished) / perMin)) };
   }
 
   get(id: string): Job | undefined { return this.jobs.get(id); }
@@ -246,7 +257,7 @@ export class JobManager {
     const tiles = tilesOf(job);
     const seen = new Set([...job.done, ...job.failed.map((f) => f.idx)]);
     const queue = tiles.filter((t) => !seen.has(t.idx));
-    const ctl = { stop: false, done: Promise.resolve() };
+    const ctl = { stop: false, done: Promise.resolve(), started: Date.now(), doneAtStart: seen.size };
     const worker = async () => {
       for (let t = queue.shift(); t && !ctl.stop; t = queue.shift()) await this.scanOne(job, t, ctl);
     };

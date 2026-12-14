@@ -60,7 +60,7 @@ The tools:
 | Tool | What it does |
 | --- | --- |
 | `scan_area` | Starts a background scan of a box (up to 3000 km2) and returns a job id and an estimate. |
-| `scan_status` | Progress and the best possibilities so far; the overview map once it is done. |
+| `scan_status` | Progress, tile counts (scanned, no lidar, unread, to go), the measured pace and time left while it runs, whether the look-alike checks were reached, and the best possibilities so far; the overview map once it is done. |
 | `list_jobs` | The scans saved on this Mac. |
 | `list_candidates` | Possibilities best first, with score, position, size, look-alike and evidence. |
 | `candidate_views` | Pictures of up to 6 possibilities: hillshade, openness and 0.25 m contours. |
