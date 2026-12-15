@@ -65,12 +65,14 @@ ${file ? `<meta http-equiv="Content-Security-Policy" content="${POLICY}">\n` : '
     </div>
     <div class="listcol">
       <div class="lhead"><h2 class="cap">RANKED</h2><span id="count" class="cap count"></span></div>
+      <p id="tally" class="cap tally"></p>
       <div class="controls">
         <div class="fl"><span class="cap">ORDER</span><div id="sort" class="seg" role="group" aria-label="Order">
           <button type="button" data-sort="score" aria-pressed="true">SCORE</button><button type="button" data-sort="size" aria-pressed="false">SIZE</button><button type="button" data-sort="height" aria-pressed="false">HEIGHT</button>
         </div></div>
         <label class="fl"><span class="cap">LOWEST SCORE</span><input id="min" type="number" min="0" max="100" step="1" value="0" inputmode="numeric"></label>
         <label class="fl"><span class="cap">LOOK-ALIKE</span><select id="alt"><option value="">All</option></select></label>
+        <label class="fl"><span class="cap">DECISION</span><select id="dec"><option value="">All</option><option value="review">To review</option><option value="keep">Kept</option><option value="unsure">Not sure</option><option value="reject">Rejected</option></select></label>
       </div>
       <div id="rows" class="rows" tabindex="-1"><div id="pad-top" class="pad"></div><div id="list" role="list"></div><div id="pad-bot" class="pad"></div></div>
     </div>
@@ -119,9 +121,14 @@ main{max-width:1240px;margin:0 auto;padding:28px 40px 56px}
 .ring.strong{width:20px;height:20px;opacity:1}
 .ring:hover,.ring:focus-visible{border-color:var(--accent);outline:none;opacity:1}
 .ring.on{width:34px;height:34px;border:2px solid var(--text);opacity:1;z-index:2;box-shadow:0 0 0 1px rgba(11,15,20,.7)}
+.ring.kept{border-color:var(--accent);opacity:1;box-shadow:0 0 0 2px rgba(11,15,20,.75),0 0 0 3.5px var(--accent)}
+.ring.unsure{border-style:dashed}
+.ring.rejected{border-color:var(--dim);opacity:.32}
+.ring.rejected.on{opacity:.75}
 .listcol{background:var(--panel);border:1px solid var(--line);padding:16px 0 0;clip-path:var(--cut9);min-width:0}
 .lhead{display:flex;align-items:baseline;justify-content:space-between;padding:0 16px}
 .count{font-variant-numeric:tabular-nums}
+.tally{padding:8px 16px 0;font-variant-numeric:tabular-nums;letter-spacing:.1em}
 .controls{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:flex-end;padding:14px 16px 14px;border-bottom:1px solid var(--line)}
 .seg{display:flex;gap:6px}
 .seg button,.controls select,#min,.chip{font:11px/1 var(--mono);letter-spacing:.1em;color:var(--dim);background:transparent;border:1px solid var(--line);height:30px;padding:0 10px;clip-path:var(--cut5);cursor:pointer}
@@ -144,6 +151,11 @@ select option{background:#0E131A;color:var(--text)}
 .al{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc{font:300 20px/1 var(--mono);text-align:right;font-variant-numeric:tabular-nums}
 .row.strong .sc{color:var(--cand)}
+.sz{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm{margin-left:10px;font:10px var(--mono);letter-spacing:.12em;color:var(--dim);white-space:nowrap}
+.row.kept .rk,.row.kept .dm{color:var(--accent)}
+.row.rejected{opacity:.42}
+.row.rejected[aria-pressed=true]{opacity:.7}
 .sbar{position:absolute;left:16px;bottom:-1px;height:1px;background:rgba(230,236,243,.45)}
 .li{display:block}
 .empty{margin:0;padding:22px 16px;color:var(--dim);font-size:13px}
@@ -155,7 +167,32 @@ select option{background:#0E131A;color:var(--text)}
 .fade input::-moz-range-track{height:1px;background:rgba(214,226,240,.35)}
 .fade input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:18px;margin-top:-9px;background:var(--text);border:0;clip-path:polygon(3px 0,100% 0,100% calc(100% - 3px),calc(100% - 3px) 100%,0 100%,0 3px)}
 .fade input::-moz-range-thumb{width:12px;height:18px;background:var(--text);border:0;border-radius:0}
-.phead{display:flex;align-items:baseline;gap:10px 22px;flex-wrap:wrap;margin:0 0 20px}
+.ptop{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:22px 40px;align-items:start;margin:0 0 24px}
+.pmain{min-width:0;display:flex;flex-direction:column;gap:20px}
+.phead{display:flex;align-items:baseline;gap:10px 22px;flex-wrap:wrap;margin:0}
+.review{display:flex;flex-direction:column;gap:10px;min-width:0}
+.review .dec{display:block;width:100%;height:44px;margin:0;padding:0 12px;font:500 12px/1 var(--mono);letter-spacing:.16em;color:var(--dim);background:transparent;border:1px solid var(--line);clip-path:var(--cut9);cursor:pointer}
+.review .keep{height:52px;color:#0B0F14;background:var(--accent);border-color:var(--accent);font-size:13px;font-weight:600;letter-spacing:.2em}
+.review .dec:not(.keep):hover,.review .dec:not(.keep):focus-visible{color:var(--text);border-color:var(--accent);outline:none}
+.review .keep:hover{filter:brightness(1.05)}
+.review .keep:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #0B0F14}
+.review .keep[aria-pressed=true]{box-shadow:inset 0 0 0 3px #0B0F14,inset 0 0 0 4px var(--accent)}
+.review .dec:not(.keep)[aria-pressed=true]{color:var(--text);border-color:rgba(217,232,255,.55)}
+.review .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.reasons{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.reasons .chip{color:var(--dim);font-size:10px;letter-spacing:.08em;height:28px;padding:0 9px}
+.reasons .chip[aria-pressed=true]{color:var(--text)}
+.nf{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.notefield{width:100%;height:36px;padding:0 10px;font:13px var(--sans);color:var(--text);background:transparent;border:1px solid var(--line);clip-path:var(--cut5)}
+.notefield:focus{border-color:var(--accent);outline:none}
+.notefield:disabled{opacity:.45;cursor:not-allowed}
+.keys{opacity:.8}
+.stood{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin:0}
+.stood .dmark{color:var(--text)}
+.stood .dmark.kept{color:var(--accent)}
+.stood .why{font-size:13px;color:var(--dim)}
+.pnote{margin:0;font-size:13px}
+.saveerr{margin:0;font:12px var(--mono);color:var(--cand);letter-spacing:.04em}
 .phead b{font:300 40px/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .phead .psc.strong b{color:var(--cand)}
 .phead .cap{margin-left:8px}
@@ -186,7 +223,7 @@ select option{background:#0E131A;color:var(--text)}
 .chip{color:var(--text)}
 .opennote{margin:0;color:var(--dim);font-size:14px}
 .pick .pv{margin-top:30px;max-width:820px}
-@media (max-width:760px){.panels{gap:6px}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
+@media (max-width:760px){.ptop{grid-template-columns:1fr}.panels{gap:6px}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
 @media (max-width:760px){main{padding:20px 18px 40px}.meta{margin-left:0;width:100%}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
@@ -224,6 +261,11 @@ const JS = `
     sort: 'score',
     min: 0,
     alt: '',
+    dec: '',
+    counts: null,
+    notes: {},
+    seq: 0,
+    saveErr: '',
     sel: null,
     top: 0,
     fade: 0,
@@ -250,7 +292,25 @@ const JS = `
       .then(done, fail);
   }
 
-  function shown(p) { return p.score >= state.min && (!state.alt || p.alt === state.alt); }
+  function shown(p) {
+    if (p.score < state.min || (state.alt && p.alt !== state.alt)) return false;
+    if (!state.dec) return true;
+    return state.dec === 'review' ? !p.decision : p.decision === state.dec;
+  }
+
+  var DMARK = { keep: 'KEPT', unsure: 'NOT SURE', reject: 'REJECTED' };
+  var DCLASS = { keep: 'kept', unsure: 'unsure', reject: 'rejected' };
+
+  function localCounts() {
+    var c = { reviewed: 0, keep: 0, unsure: 0, reject: 0 };
+    state.picks.forEach(function (p) { if (DMARK[p.decision]) { c.reviewed++; c[p.decision]++; } });
+    return c;
+  }
+
+  function renderTally() {
+    var c = state.counts || localCounts();
+    $('tally').textContent = 'REVIEWED ' + fmt(c.reviewed) + ' OF ' + fmt(state.picks.length) + ' \\u00b7 KEPT ' + fmt(c.keep) + ' \\u00b7 NOT SURE ' + fmt(c.unsure);
+  }
 
   function renderTop() {
     var f = state.data.facts;
@@ -311,6 +371,9 @@ const JS = `
       var on = p.id === state.sel;
       b.hidden = !shown(p);
       b.classList.toggle('on', on);
+      b.classList.toggle('kept', p.decision === 'keep');
+      b.classList.toggle('unsure', p.decision === 'unsure');
+      b.classList.toggle('rejected', p.decision === 'reject');
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
@@ -319,15 +382,17 @@ const JS = `
     var on = p.id === state.sel;
     var item = h('div', 'li');
     item.setAttribute('role', 'listitem');
-    var r = h('button', 'row' + (p.score >= STRONG ? ' strong' : ''));
+    var r = h('button', 'row' + (p.score >= STRONG ? ' strong' : '') + (DCLASS[p.decision] ? ' ' + DCLASS[p.decision] : ''));
     r.type = 'button';
     r.setAttribute('data-id', p.id);
     r.setAttribute('data-rank', String(p.rank));
     r.setAttribute('aria-pressed', on ? 'true' : 'false');
-    r.setAttribute('aria-label', ringLabel(p) + ', ' + p.alt);
+    r.setAttribute('aria-label', ringLabel(p) + ', ' + p.alt + (DMARK[p.decision] ? ', ' + DMARK[p.decision].toLowerCase() : ''));
     r.appendChild(h('span', 'rk', '#' + p.rank));
     var mid = h('span', 'mid');
-    mid.appendChild(h('span', 'sz', p.d + ' m \\u00b7 ' + p.h + ' m high'));
+    var sz = h('span', 'sz', p.d + ' m \\u00b7 ' + p.h + ' m high');
+    if (DMARK[p.decision]) sz.appendChild(h('span', 'dm', DMARK[p.decision]));
+    mid.appendChild(sz);
     mid.appendChild(h('span', 'al', p.alt));
     r.appendChild(mid);
     r.appendChild(h('span', 'sc', String(p.score)));
@@ -365,6 +430,7 @@ const JS = `
   function renderCount() {
     var n = state.view.length, all = state.picks.length;
     $('count').textContent = n === all ? fmt(all) : fmt(n) + ' OF ' + fmt(all);
+    renderTally();
   }
 
   /** Re-filters and re-sorts, then redraws the rings, the list and the count. */
@@ -525,8 +591,171 @@ const JS = `
     return views[p.id];
   }
 
+  function reasonLabel(k) {
+    var all = state.data.reasons || [];
+    for (var i = 0; i < all.length; i++) if (all[i].key === k) return all[i].label;
+    return k;
+  }
+
+  function noteOf(id) {
+    if (state.notes[id] !== undefined) return state.notes[id];
+    var d = state.data.details[id];
+    return d && d.note ? d.note : '';
+  }
+
+  /** File mode: the decision as it stood when the file was written, and the line that says where to review. */
+  function stoodFor(p) {
+    var box = h('div', 'review');
+    if (DMARK[p.decision]) {
+      var s = h('p', 'stood');
+      s.appendChild(h('span', 'cap dmark ' + DCLASS[p.decision], DMARK[p.decision]));
+      if (p.decision === 'reject' && p.reason) s.appendChild(h('span', 'why', reasonLabel(p.reason)));
+      box.appendChild(s);
+    }
+    var n = noteOf(p.id);
+    if (n) box.appendChild(h('p', 'pnote', n));
+    box.appendChild(h('p', 'opennote', 'Open through Claude to review'));
+    return box;
+  }
+
+  function decButton(p, kind, label) {
+    var b = h('button', 'dec' + (kind === 'keep' ? ' keep' : ''), label);
+    b.type = 'button';
+    b.setAttribute('data-decision', kind);
+    b.setAttribute('aria-pressed', p.decision === kind ? 'true' : 'false');
+    b.addEventListener('click', function () { press(p, kind); });
+    return b;
+  }
+
+  /** Served: KEEP, then NOT SURE and REJECT, the reasons once rejected, and a one-line note. */
+  function reviewFor(p) {
+    var box = h('div', 'review');
+    box.appendChild(decButton(p, 'keep', 'KEEP'));
+    var two = h('div', 'two');
+    two.appendChild(decButton(p, 'unsure', 'NOT SURE'));
+    two.appendChild(decButton(p, 'reject', 'REJECT'));
+    box.appendChild(two);
+    if (p.decision === 'reject') {
+      var rs = h('div', 'reasons');
+      rs.setAttribute('role', 'group');
+      rs.setAttribute('aria-label', 'Why it was rejected');
+      (state.data.reasons || []).forEach(function (r) {
+        var c = h('button', 'chip', r.label);
+        c.type = 'button';
+        c.setAttribute('data-reason', r.key);
+        c.setAttribute('aria-pressed', p.reason === r.key ? 'true' : 'false');
+        c.addEventListener('click', function () {
+          if (p.reason === r.key) decide(p, 'reject', '', false);
+          else decide(p, 'reject', r.key, true);
+        });
+        rs.appendChild(c);
+      });
+      box.appendChild(rs);
+    }
+    var nf = h('label', 'nf');
+    nf.appendChild(h('span', 'cap', 'NOTE'));
+    var f = h('input', 'notefield');
+    f.type = 'text';
+    f.maxLength = 500;
+    f.value = noteOf(p.id);
+    f.disabled = !p.decision;
+    f.placeholder = p.decision ? 'A short note' : 'Choose a decision first';
+    f.setAttribute('autocomplete', 'off');
+    f.addEventListener('blur', function () {
+      if (!p.decision || f.value === noteOf(p.id)) return;
+      state.notes[p.id] = f.value;
+      send(p, p.decision, p.reason);
+    });
+    f.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Escape') f.blur(); });
+    nf.appendChild(f);
+    box.appendChild(nf);
+    if (state.saveErr) box.appendChild(h('p', 'saveerr', state.saveErr));
+    box.appendChild(h('p', 'cap keys', 'K KEEP \\u00b7 N NOT SURE \\u00b7 R REJECT \\u00b7 ARROWS MOVE'));
+    return box;
+  }
+
+  /** The next pick with no decision after this one in the list as it is shown, going round once; null if none. */
+  function nextUndecided(id) {
+    var v = state.view, n = v.length, i = -1;
+    for (var k = 0; k < n; k++) if (v[k].id === id) { i = k; break; }
+    for (var s = 1; s <= n; s++) {
+      var q = v[(i + s) % n];
+      if (q.id !== id && !q.decision) return q.id;
+    }
+    return null;
+  }
+
+  /** Posts one pick's decision as it now stands, with its reason and note. The latest answer's counts win. */
+  function send(p, kind, reason, undo) {
+    var body = { pick: p.id, decision: kind || null };
+    if (kind === 'reject' && reason) body.reason = reason;
+    var note = kind ? noteOf(p.id) : '';
+    if (note) body.note = note;
+    var my = ++state.seq;
+    function failed() {
+      if (my !== state.seq) return;
+      if (undo) undo();
+      state.saveErr = 'That decision could not be saved. Try again.';
+      state.counts = localCounts();
+      apply();
+      renderPick();
+    }
+    if (typeof window.fetch !== 'function') { failed(); return; }
+    window.fetch(addr('/decide'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); })
+      .then(function (a) {
+        if (my !== state.seq) return;
+        if (a && a.counts) state.counts = a.counts;
+        renderTally();
+        if (state.saveErr) { state.saveErr = ''; renderPick(); }
+      }, failed);
+  }
+
+  /** Saves a decision (null clears it) and, when asked, moves to the next pick with no decision. */
+  function decide(p, kind, reason, move) {
+    var before = { decision: p.decision, reason: p.reason, note: state.notes[p.id] };
+    var next = move ? nextUndecided(p.id) : null;
+    if (kind) p.decision = kind; else delete p.decision;
+    if (kind === 'reject' && reason) p.reason = reason; else delete p.reason;
+    if (!kind) state.notes[p.id] = '';
+    state.counts = localCounts();
+    send(p, kind, reason, function () {
+      if (before.decision) p.decision = before.decision; else delete p.decision;
+      if (before.reason) p.reason = before.reason; else delete p.reason;
+      if (before.note === undefined) delete state.notes[p.id]; else state.notes[p.id] = before.note;
+    });
+    apply();
+    if (next) select(next, 'ring');
+    else renderPick();
+  }
+
+  /** A review button or key: pressing the decision a pick already has clears it. REJECT stays for a reason. */
+  function press(p, kind) {
+    if (state.mode !== 'served' || !p) return;
+    if (p.decision === kind) decide(p, null, '', false);
+    else decide(p, kind, '', kind !== 'reject');
+  }
+
+  /** The arrows: the next or previous pick in the list as it is shown. */
+  function step(dir) {
+    var v = state.view;
+    if (!v.length) return;
+    var i = -1;
+    for (var k = 0; k < v.length; k++) if (v[k].id === state.sel) { i = k; break; }
+    var j = i < 0 ? (dir > 0 ? 0 : v.length - 1) : Math.max(0, Math.min(v.length - 1, i + dir));
+    if (j === i) return;
+    var a = document.activeElement, onRow = !!(a && a.classList && a.classList.contains('row'));
+    select(v[j].id, 'ring');
+    if (onRow) {
+      var r = $('list').querySelector('.row[data-id="' + v[j].id + '"]');
+      if (r) r.focus();
+    }
+  }
+
   function renderPick() {
     var sec = $('pick'), p = state.byId[state.sel];
+    // A note being typed survives a redraw (a pick's points arriving, say).
+    var nf = sec.querySelector('.notefield'), typing = nf && document.activeElement === nf && nf.getAttribute('data-id') === state.sel ? nf.value : null;
     clear(sec);
     if (!p) { sec.hidden = true; return; }
     sec.hidden = false;
@@ -541,14 +770,24 @@ const JS = `
     head.appendChild(sc);
     head.appendChild(h('span', 'pwhat', p.d + ' m across · ' + p.h + ' m high'));
     head.appendChild(h('span', 'pal', p.alt));
-    sec.appendChild(head);
+    // The head and the pictures on the left, the review beside them.
+    var top = h('div', 'ptop'), main = h('div', 'pmain');
+    main.appendChild(head);
+    top.appendChild(main);
+    top.appendChild(state.mode === 'served' ? reviewFor(p) : stoodFor(p));
+    sec.appendChild(top);
+    var field = sec.querySelector('.notefield');
+    if (field) {
+      field.setAttribute('data-id', p.id);
+      if (typing !== null && !field.disabled) { field.value = typing; field.focus(); }
+    }
     if (!d) {
       var why = 'Open through Claude to see this pick.';
       if (state.mode === 'served') why = state.failed[p.id] ? 'This pick could not be loaded. Select it again to try once more.' : 'Loading this pick.';
-      sec.appendChild(h('p', 'opennote', why));
+      main.appendChild(h('p', 'opennote', why));
       return;
     }
-    if (d.panels) sec.appendChild(panelsFor(p, d));
+    if (d.panels) main.appendChild(panelsFor(p, d));
     var cols = h('div', 'pcols');
     cols.appendChild(partsFor(d));
     if (d.pending && d.pending.length) {
@@ -610,6 +849,7 @@ const JS = `
     state.picks = d.picks || [];
     state.byId = {};
     state.picks.forEach(function (p) { state.byId[p.id] = p; });
+    state.counts = d.counts || null;
     $('status').hidden = true;
     renderTop();
     renderAlts();
@@ -652,6 +892,23 @@ const JS = `
   $('alt').addEventListener('change', function () {
     state.alt = $('alt').value;
     if (state.data) apply();
+  });
+  $('dec').addEventListener('change', function () {
+    state.dec = $('dec').value;
+    if (state.data) apply();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!state.data || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    var t = e.target, tag = t && t.tagName ? t.tagName : '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+    var k = e.key;
+    if (k === 'ArrowDown' || k === 'ArrowRight') { e.preventDefault(); step(1); return; }
+    if (k === 'ArrowUp' || k === 'ArrowLeft') { e.preventDefault(); step(-1); return; }
+    if (state.mode !== 'served' || !state.sel) return;
+    var kind = k === 'k' || k === 'K' ? 'keep' : k === 'n' || k === 'N' ? 'unsure' : k === 'r' || k === 'R' ? 'reject' : '';
+    if (!kind) return;
+    e.preventDefault();
+    press(state.byId[state.sel], kind);
   });
   $('fade').addEventListener('input', function () {
     var v = parseInt($('fade').value, 10);

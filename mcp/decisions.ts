@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, renameSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { JobManager, Result } from './jobs.js';
-import type { DecisionKind } from './report/data.js';
+import type { DecisionCounts, DecisionKind } from './report/data.js';
 
 export const REASONS: readonly { key: string; label: string }[] = [
   { key: 'pond', label: 'Pond dam or spoil' },
@@ -68,9 +68,9 @@ export class DecisionStore {
   }
 
   /** Tallies over the picks still in the scan; decisions for picks that are gone stay in the file but are not counted. */
-  counts(jobId: string, live: readonly string[]): { reviewed: number; keep: number; unsure: number; reject: number } {
+  counts(jobId: string, live: readonly string[]): DecisionCounts {
     const all = this.all(jobId);
-    const c = { reviewed: 0, keep: 0, unsure: 0, reject: 0 };
+    const c: DecisionCounts = { reviewed: 0, keep: 0, unsure: 0, reject: 0 };
     for (const id of live) {
       const d = all[id];
       if (!d) continue;

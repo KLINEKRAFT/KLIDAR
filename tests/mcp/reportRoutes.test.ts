@@ -7,7 +7,7 @@ import { JobManager, type TileRunner } from '../../mcp/jobs';
 import { SurveyManager } from '../../mcp/surveys';
 import { LiveHub } from '../../mcp/live/hub';
 import { startLiveServer, type LiveServer } from '../../mcp/live/server';
-import { reportRoutes } from '../../mcp/report/routes';
+import { reportRoutes, MAX_BODY } from '../../mcp/report/routes';
 import { DecisionStore } from '../../mcp/decisions';
 import { pickId } from '../../mcp/pickId';
 import type { ReportDeps } from '../../mcp/report/tools';
@@ -325,5 +325,159 @@ describe('report routes', () => {
     aerial.mockResolvedValue(JPEG);
     expect((await fetch(`${base}/aerial.jpg${q}`)).status).toBe(200);
     expect(aerial).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** A POST to the decide route as the page sends it: from the server's own Origin unless told otherwise. */
+const decide = (base: string, q: string, port: number, body: unknown, origin = `http://127.0.0.1:${port}`) =>
+  fetch(`${base}/decide${q}`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+
+/** A POST with a body of any size, sent in pieces with no length given up front; resolves to the status. */
+const streamed = (port: number, path: string, bytes: number) =>
+  new Promise<number>((resolve, reject) => {
+    const r = request({ host: '127.0.0.1', port, path, method: 'POST', headers: { origin: `http://127.0.0.1:${port}`, 'transfer-encoding': 'chunked' } }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+    r.on('error', reject);
+    const piece = Buffer.alloc(1024, 32);
+    let sent = 0;
+    const more = () => {
+      while (sent < bytes) {
+        sent += piece.length;
+        if (!r.write(piece)) { r.once('drain', more); return; }
+      }
+      r.end();
+    };
+    more();
+  });
+
+describe('report routes: decisions', () => {
+  it('a decision is saved and comes back in the data', async () => {
+    const { base, q, id, cands, server, decisions } = await setup();
+    const p = pickId(id, cands[1]);
+    const res = await decide(base, q, server.port, { pick: p, decision: 'reject', reason: 'pond', note: 'Spoil by the dam' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(await res.json()).toEqual({ ok: true, counts: { reviewed: 1, keep: 0, unsure: 0, reject: 1 } });
+    expect(decisions.all(id)[p]).toMatchObject({ decision: 'reject', reason: 'pond', note: 'Spoil by the dam' });
+    const data = await (await fetch(`${base}/data${q}`)).json() as ReportData;
+    expect(data.picks[1]).toMatchObject({ id: p, decision: 'reject', reason: 'pond' });
+    expect(data.counts).toEqual({ reviewed: 1, keep: 0, unsure: 0, reject: 1 });
+    const d = await (await fetch(`${base}/pick/${p}${q}`)).json() as PickDetail;
+    expect(d.note).toBe('Spoil by the dam');
+  });
+
+  it('null clears it', async () => {
+    const { base, q, id, cands, server, decisions } = await setup();
+    const p = pickId(id, cands[0]);
+    expect((await decide(base, q, server.port, { pick: p, decision: 'keep' })).status).toBe(200);
+    const res = await decide(base, q, server.port, { pick: p, decision: null });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, counts: { reviewed: 0, keep: 0, unsure: 0, reject: 0 } });
+    expect(decisions.all(id)[p]).toBeUndefined();
+    const data = await (await fetch(`${base}/data${q}`)).json() as ReportData;
+    expect(data.picks[0].decision).toBeUndefined();
+    expect(data.counts).toEqual({ reviewed: 0, keep: 0, unsure: 0, reject: 0 });
+  });
+
+  it('a POST from another Origin gets 403', async () => {
+    const { base, q, id, cands, server, decisions } = await setup();
+    const p = pickId(id, cands[0]);
+    for (const origin of ['http://localhost:' + server.port, 'http://127.0.0.1:1', 'null']) {
+      const res = await decide(base, q, server.port, { pick: p, decision: 'keep' }, origin);
+      expect(res.status, origin).toBe(403);
+      await res.arrayBuffer();
+    }
+    // No Origin at all is refused the same way.
+    const none = await new Promise<number>((resolve, reject) => {
+      const r = request({ host: '127.0.0.1', port: server.port, path: `/report/${id}/decide${q}`, method: 'POST' }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      r.on('error', reject);
+      r.end(JSON.stringify({ pick: p, decision: 'keep' }));
+    });
+    expect(none).toBe(403);
+    expect(decisions.all(id)).toEqual({});
+    // The token is still checked first.
+    const res = await fetch(`${base}/decide?t=wrong`, { method: 'POST', headers: { origin: `http://127.0.0.1:${server.port}` }, body: '{}' });
+    expect(res.status).toBe(403);
+    await res.arrayBuffer();
+  });
+
+  it('an unknown pick gets 404', async () => {
+    const { base, q, server, id, decisions } = await setup();
+    for (const pick of ['0123456789ab', 'ABCDEF012345', '../../etc', '0123456789abc', '']) {
+      const res = await decide(base, q, server.port, { pick, decision: 'keep' });
+      expect(res.status, pick).toBe(404);
+      await res.arrayBuffer();
+    }
+    const root = `http://127.0.0.1:${server.port}`;
+    const gone = await decide(`${root}/report/2026-01-01-0000-nothing`, q, server.port, { pick: '0123456789ab', decision: 'keep' });
+    expect(gone.status).toBe(404);
+    await gone.arrayBuffer();
+    expect(decisions.all(id)).toEqual({});
+  });
+
+  it('a body over 4096 bytes gets 413', async () => {
+    expect(MAX_BODY).toBe(4096);
+    const { base, q, id, cands, server, decisions } = await setup();
+    const p = pickId(id, cands[0]);
+    const big = JSON.stringify({ pick: p, decision: 'keep', note: 'x'.repeat(MAX_BODY) });
+    const res = await decide(base, q, server.port, big);
+    expect(res.status).toBe(413);
+    await res.arrayBuffer();
+    // Sent in pieces with no length up front: answered once the limit is passed, not after the whole body.
+    expect(await streamed(server.port, `/report/${id}/decide${q}`, 4 * 1024 * 1024)).toBe(413);
+    expect(decisions.all(id)).toEqual({});
+    // Just under the limit is fine.
+    const fits = JSON.stringify({ pick: p, decision: 'keep', note: '' });
+    const ok = await decide(base, q, server.port, fits.slice(0, -2) + 'x'.repeat(MAX_BODY - fits.length) + '"}');
+    expect(ok.status).toBe(200);
+    await ok.arrayBuffer();
+  });
+
+  it('bad JSON gets 400', async () => {
+    const { base, q, id, server, decisions } = await setup();
+    for (const body of ['{', 'keep', '', '[]', 'null', '"keep"']) {
+      const res = await decide(base, q, server.port, body);
+      expect(res.status, body).toBe(400);
+      await res.arrayBuffer();
+    }
+    expect(decisions.all(id)).toEqual({});
+  });
+
+  it('a decision other than the three gets 400', async () => {
+    const { base, q, id, cands, server, decisions } = await setup();
+    const p = pickId(id, cands[0]);
+    const bad: unknown[] = [
+      { pick: p, decision: 'maybe' }, { pick: p, decision: 'KEEP' }, { pick: p }, { pick: p, decision: 1 },
+      { pick: p, decision: 'reject', reason: 3 }, { pick: p, decision: 'keep', note: ['a'] }, { pick: 12, decision: 'keep' },
+    ];
+    for (const b of bad) {
+      const res = await decide(base, q, server.port, b);
+      expect(res.status, JSON.stringify(b)).toBe(400);
+      await res.arrayBuffer();
+    }
+    expect(decisions.all(id)).toEqual({});
+  });
+
+  it('two posts on one pick: the last wins and its answer carries the new counts', async () => {
+    const { base, q, id, cands, server, decisions } = await setup();
+    const a = pickId(id, cands[0]), b = pickId(id, cands[1]);
+    expect((await decide(base, q, server.port, { pick: b, decision: 'unsure' })).status).toBe(200);
+    // Two tabs: one keeps the pick, the other then rejects it.
+    const first = await (await decide(base, q, server.port, { pick: a, decision: 'keep' })).json();
+    expect(first).toEqual({ ok: true, counts: { reviewed: 2, keep: 1, unsure: 1, reject: 0 } });
+    const second = await (await decide(base, q, server.port, { pick: a, decision: 'reject', reason: 'road' })).json();
+    expect(second).toEqual({ ok: true, counts: { reviewed: 2, keep: 0, unsure: 1, reject: 1 } });
+    expect(decisions.all(id)[a]).toMatchObject({ decision: 'reject', reason: 'road' });
+  });
+
+  it('decide takes only POST, and the other routes only GET', async () => {
+    const { base, q } = await setup();
+    const get = await fetch(`${base}/decide${q}`);
+    expect(get.status).toBe(405);
+    expect(get.headers.get('allow')).toBe('POST');
+    await get.arrayBuffer();
+    const post = await fetch(`${base}/data${q}`, { method: 'POST', body: '{}' });
+    expect(post.status).toBe(405);
+    expect(post.headers.get('allow')).toBe('GET');
+    await post.arrayBuffer();
   });
 });

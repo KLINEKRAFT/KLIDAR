@@ -3,6 +3,7 @@
 // under cache/<pick>/, and requests for the same pick at the same time share one read. Nothing here sends
 // latitude or longitude except the coords route, which the page asks for only when Show coordinates is pressed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { readTileOverview, type Job, type JobCandidate, type JobManager } from '../jobs.js';
 import { encodePng } from '../png.js';
@@ -13,7 +14,7 @@ import type { PointPatch } from '../lidarPoints.js';
 import { pickId } from '../pickId.js';
 import { CSP, type PageRoute, type RouteCtx } from '../live/server.js';
 import { POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull } from '../tools.js';
-import { factsFor, summarise, REJECT_REASONS, type ReliefPatch, type ReportData } from './data.js';
+import { factsFor, summarise, REJECT_REASONS, type DecisionKind, type ReliefPatch, type ReportData } from './data.js';
 import { reportPage } from './page.js';
 import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
 import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
@@ -21,6 +22,39 @@ import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
 const ID = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const PICK = /^[0-9a-f]{12}$/;
 const PANEL_FILE: Record<string, PanelKey> = { 'hillshade.png': 'hillshade', 'open.png': 'open', 'contours.png': 'contours' };
+
+/** The most a decide request's body may hold. */
+export const MAX_BODY = 4096;
+
+const KINDS: readonly (DecisionKind | null)[] = ['keep', 'unsure', 'reject', null];
+
+/**
+ * A request's body, up to MAX_BODY bytes. 'too-large' as soon as more has arrived: the rest is not kept, and the
+ * connection is closed once the answer is out. A length given up front that is already too large is refused unread.
+ */
+function readBody(req: IncomingMessage): Promise<string | 'too-large' | 'failed'> {
+  return new Promise((resolve) => {
+    if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) { resolve('too-large'); return; }
+    const parts: Buffer[] = [];
+    let size = 0, done = false;
+    const finish = (v: string | 'too-large' | 'failed') => {
+      if (done) return;
+      done = true;
+      req.off('data', data);
+      req.off('end', end);
+      resolve(v);
+    };
+    const data = (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY) { req.pause(); finish('too-large'); return; }
+      parts.push(chunk);
+    };
+    const end = () => finish(Buffer.concat(parts).toString('utf8'));
+    req.on('data', data);
+    req.on('end', end);
+    req.once('error', () => finish('failed'));
+  });
+}
 
 const PNG = { 'content-type': 'image/png' };
 const JPEG = { 'content-type': 'image/jpeg' };
@@ -171,9 +205,11 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
 
     if (sub === 'data') {
       const { w, h } = pngSize(overview(job, cands));
+      const picks = summarise(job, cands, decisions.all(job.id));
       const data: ReportData = {
         kind: 'scan', id: job.id, facts: factsFor(job, cands), overview: at('/overview.png'), overviewAerial: at('/aerial.jpg'), aspect: h / w,
-        picks: summarise(job, cands, decisions.all(job.id)), details: {}, reasons: REJECT_REASONS, coordinates: false, written: new Date().toISOString(),
+        picks, details: {}, reasons: REJECT_REASONS, coordinates: false, written: new Date().toISOString(),
+        counts: decisions.counts(job.id, picks.map((x) => x.id)),
       };
       return json(res, 200, data);
     }
@@ -227,17 +263,53 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
     return png ? send(res, 200, png, PNG) : notFound();
   };
 
+  /** POST /report/<id>/decide: saves or clears one pick's decision and answers with the fresh counts. Last write wins. */
+  const decide = async (c: RouteCtx, job: Job): Promise<void> => {
+    const { res, send, json } = c;
+    const body = await readBody(c.req);
+    if (body === 'too-large') {
+      res.once('finish', () => c.req.destroy());
+      return send(res, 413, 'Too large', { connection: 'close' });
+    }
+    if (body === 'failed') return send(res, 400, 'Bad request');
+    let v: unknown;
+    try { v = JSON.parse(body); } catch { return send(res, 400, 'Bad JSON'); }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return send(res, 400, 'Bad request');
+    const o = v as Record<string, unknown>;
+    if (typeof o.pick !== 'string' || !('decision' in o) || !KINDS.includes(o.decision as DecisionKind | null)) return send(res, 400, 'Bad request');
+    if ((o.reason !== undefined && typeof o.reason !== 'string') || (o.note !== undefined && typeof o.note !== 'string')) return send(res, 400, 'Bad request');
+    // A malformed id is treated as one that is not in this scan.
+    if (!PICK.test(o.pick)) return send(res, 404, 'Not found');
+    const live = jobs.candidates(job.id).map((x) => pickId(job.id, x));
+    if (!live.includes(o.pick)) return send(res, 404, 'Not found');
+    const decision = o.decision as DecisionKind | null;
+    const r = decisions.set(job.id, o.pick, decision === null ? null : {
+      decision, ...(o.reason !== undefined ? { reason: o.reason as string } : {}), ...(o.note !== undefined ? { note: o.note as string } : {}),
+    });
+    if ('error' in r) return json(res, 500, { error: r.error });
+    return json(res, 200, { ok: true, counts: decisions.counts(job.id, live) });
+  };
+
   return async (c) => {
     if (!c.path.startsWith('/report/')) return false;
     const parts = c.path.slice('/report/'.length).split('/');
     const [id, sub, p, file] = [parts[0], parts[1], parts[2], parts[3]];
     const shapeOk = ID.test(id) && (
       parts.length === 1
-      || (parts.length === 2 && ['data', 'overview.png', 'aerial.jpg', 'coords'].includes(sub))
+      || (parts.length === 2 && ['data', 'overview.png', 'aerial.jpg', 'coords', 'decide'].includes(sub))
       || (sub === 'pick' && PICK.test(p) && (parts.length === 3 || (parts.length === 4 && (file === 'aerial.jpg' || Object.hasOwn(PANEL_FILE, file)))))
     );
     if (!shapeOk) { c.send(c.res, 404, 'Not found'); return true; }
-    if (c.method !== 'GET') { c.send(c.res, 405, 'Method not allowed', { allow: 'GET' }); return true; }
+    const want = sub === 'decide' && parts.length === 2 ? 'POST' : 'GET';
+    if (c.method !== want) { c.send(c.res, 405, 'Method not allowed', { allow: want }); return true; }
+    if (want === 'POST') {
+      // Only the page's own POSTs: another site's page in the same browser has a different Origin, or none.
+      if (!c.sameOrigin) { c.send(c.res, 403, 'Forbidden', { connection: 'close' }); return true; }
+      const job = jobs.get(id);
+      if (!job) { c.send(c.res, 404, 'Not found', { connection: 'close' }); return true; }
+      await decide(c, job);
+      return true;
+    }
     c.req.resume();
     const job = jobs.get(id);
     if (!job) { c.send(c.res, 404, 'Not found'); return true; }

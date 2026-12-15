@@ -39,7 +39,10 @@ export interface PickDetail { id: string; evidence: string[]; parts?: ScoreCompo
 
 export interface ReportFacts { name: string; date: string; tiles: number; read: number; failed: number; engine: string; minScore: number; km2: string; possibilities: number; strong: number; top: number; tooLarge: number }
 
-export interface ReportData { kind: 'scan' | 'survey'; id: string; facts: ReportFacts; overview: string; overviewAerial?: string; aspect: number; picks: PickSummary[]; details: Record<string, PickDetail>; reasons: { key: string; label: string }[]; coordinates: boolean; written: string }
+/** Decisions over the picks still in the scan. */
+export interface DecisionCounts { reviewed: number; keep: number; unsure: number; reject: number }
+
+export interface ReportData { kind: 'scan' | 'survey'; id: string; facts: ReportFacts; overview: string; overviewAerial?: string; aspect: number; picks: PickSummary[]; details: Record<string, PickDetail>; reasons: { key: string; label: string }[]; coordinates: boolean; written: string; counts?: DecisionCounts }
 
 export function summarise(job: Job, cands: JobCandidate[], decisions?: Record<string, { decision: DecisionKind; reason?: string }>): PickSummary[] {
   const a = job.area;

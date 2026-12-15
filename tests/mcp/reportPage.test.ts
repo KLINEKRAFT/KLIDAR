@@ -293,7 +293,9 @@ describe('reportPage: the selected pick', () => {
 
   it('score bars and selection marks never use the accent as a fill', () => {
     const html = reportPage({ mode: 'file', data: data([pick(0)]) });
-    expect(html).not.toMatch(/background:var\(--accent\)/);
+    // The one accent fill on the page is KEEP's; nothing else takes it.
+    const fills = html.match(/[^{}]*\{[^}]*background:var\(--accent\)[^}]*\}/g) ?? [];
+    expect(fills.every((f) => /^\s*\.review \.keep\{/.test(f))).toBe(true);
     expect(html).not.toMatch(/background:#D9E8FF/i);
   });
 });
@@ -429,5 +431,227 @@ describe('reportPage: served loading', () => {
     expect(n).toBeLessThanOrEqual(20);
     expect(pickText(doc)).not.toContain('Still loading');
     expect(pickText(doc)).toContain('Round rise on a flat');
+  });
+});
+
+describe('reportPage: review', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const settle = async (n = 5) => { for (let i = 0; i < n; i++) await tick(); };
+  const REASONS = [
+    { key: 'pond', label: 'Pond dam or spoil' }, { key: 'pad', label: 'Pad or building' }, { key: 'road', label: 'Road cut or fill' },
+    { key: 'natural', label: 'Natural knoll or terrace' }, { key: 'tree', label: 'Tree throw or brush pile' }, { key: 'pit', label: 'Pit or quarry' },
+    { key: 'fence', label: 'Fence or field edge' }, { key: 'artifact', label: 'Lidar artifact' }, { key: 'other', label: 'Other' },
+  ];
+  type Post = { pick: string; decision: string | null; reason?: string; note?: string };
+  /**
+   * The served page over picks a, b, c, d with their details in place. Decide POSTs are logged and answered with
+   * counts from `answer`, or tallied from what was posted.
+   */
+  function review(picks: PickSummary[], o: { answer?: (b: Post) => unknown; counts?: ReportData['counts'] } = {}) {
+    const posts: Post[] = [];
+    const saved: Record<string, string | null> = {};
+    for (const p of picks) saved[p.id] = p.decision ?? null;
+    const routes: Record<string, unknown> = {
+      '/report/demo-1/data': data(picks, { reasons: REASONS, ...(o.counts ? { counts: o.counts } : {}) }),
+    };
+    for (const p of picks) routes[`/report/demo-1/pick/${p.id}`] = detail(p);
+    const html = reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' });
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok',
+      beforeParse(w) {
+        w.HTMLCanvasElement.prototype.getContext = (() => null) as never;
+        w.fetch = (async (u: string, init?: { method?: string; body?: string }) => {
+          const path = u.slice(0, u.indexOf('?'));
+          if (init?.method === 'POST' && path === '/report/demo-1/decide') {
+            const b = JSON.parse(init.body ?? '{}') as Post;
+            posts.push(b);
+            saved[b.pick] = b.decision;
+            const c = { reviewed: 0, keep: 0, unsure: 0, reject: 0 };
+            for (const v of Object.values(saved)) if (v) { c.reviewed++; c[v as 'keep']++; }
+            const body = o.answer ? o.answer(b) : { ok: true, counts: c };
+            return { ok: true, status: 200, json: async () => body };
+          }
+          const body = routes[path];
+          return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => JSON.parse(JSON.stringify(body)) };
+        }) as never;
+      },
+    });
+    return { dom, doc: dom.window.document, posts };
+  }
+  const four = () => [pick(0), pick(1), pick(2), pick(3)];
+  const key = (dom: Dom, k: string, target?: Element, mods: Record<string, boolean> = {}) =>
+    (target ?? dom.window.document.body).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods }));
+  const selected = (doc: Document) => doc.querySelector('#rows .row[aria-pressed="true"]')?.getAttribute('data-id');
+  const btn = (doc: Document, label: string) => [...doc.querySelectorAll<HTMLButtonElement>('#pick .review button')].find((b) => b.textContent === label)!;
+
+  it('K keeps the selected pick and moves to the next undecided one', async () => {
+    const picks = four();
+    picks[1].decision = 'unsure';
+    const { dom, doc, posts } = review(picks);
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    key(dom, 'k');
+    await settle();
+    expect(posts).toEqual([{ pick: picks[0].id, decision: 'keep' }]);
+    // The second pick already has a decision, so the third is next.
+    expect(selected(doc)).toBe(picks[2].id);
+    const row = doc.querySelector('#rows .row[data-id="' + picks[0].id + '"]')!;
+    expect(row.classList.contains('kept')).toBe(true);
+    expect(doc.querySelector('#rings .ring[data-id="' + picks[0].id + '"]')!.classList.contains('kept')).toBe(true);
+    // From the last undecided pick it wraps round to the first one with no decision.
+    choose(doc, picks[3].id);
+    await settle();
+    key(dom, 'K');
+    await settle();
+    expect(selected(doc)).toBe(picks[2].id);
+    // N and R save the other two.
+    key(dom, 'n');
+    await settle();
+    expect(posts[posts.length - 1]).toEqual({ pick: picks[2].id, decision: 'unsure' });
+    // Nothing left undecided: the selection stays.
+    expect(selected(doc)).toBe(picks[2].id);
+    // The arrows move through the list.
+    key(dom, 'ArrowUp');
+    expect(selected(doc)).toBe(picks[1].id);
+    key(dom, 'ArrowDown');
+    key(dom, 'ArrowDown');
+    expect(selected(doc)).toBe(picks[3].id);
+    key(dom, 'r');
+    await settle();
+    expect(posts[posts.length - 1]).toEqual({ pick: picks[3].id, decision: 'reject' });
+    expect(doc.querySelector('#rows .row[data-id="' + picks[3].id + '"]')!.classList.contains('rejected')).toBe(true);
+    // A key with Cmd, Ctrl or Alt held is left to the browser.
+    const before = posts.length;
+    key(dom, 'k', undefined, { metaKey: true });
+    key(dom, 'k', undefined, { ctrlKey: true });
+    key(dom, 'k', undefined, { altKey: true });
+    await settle();
+    expect(posts).toHaveLength(before);
+  });
+
+  it('REJECT then a reason posts both', async () => {
+    const picks = four();
+    const { doc, posts } = review(picks);
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    expect(doc.querySelectorAll('#pick .reasons .chip')).toHaveLength(0);
+    btn(doc, 'REJECT').click();
+    await settle();
+    expect(posts).toEqual([{ pick: picks[0].id, decision: 'reject' }]);
+    // REJECT alone saves with no reason and stays on the pick so a reason can be chosen.
+    expect(selected(doc)).toBe(picks[0].id);
+    const chips = [...doc.querySelectorAll<HTMLButtonElement>('#pick .reasons .chip')];
+    expect(chips.map((c) => c.textContent)).toEqual(REASONS.map((r) => r.label));
+    chips.find((c) => c.textContent === 'Road cut or fill')!.click();
+    await settle();
+    expect(posts[1]).toEqual({ pick: picks[0].id, decision: 'reject', reason: 'road' });
+    expect(selected(doc)).toBe(picks[1].id);
+  });
+
+  it('pressing KEEP on a kept pick clears it', async () => {
+    const picks = four();
+    picks[0].decision = 'keep';
+    const { doc, posts } = review(picks, { counts: { reviewed: 1, keep: 1, unsure: 0, reject: 0 } });
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    const keep = btn(doc, 'KEEP');
+    expect(keep.getAttribute('aria-pressed')).toBe('true');
+    keep.click();
+    await settle();
+    expect(posts).toEqual([{ pick: picks[0].id, decision: null }]);
+    // Clearing does not move on.
+    expect(selected(doc)).toBe(picks[0].id);
+    expect(btn(doc, 'KEEP').getAttribute('aria-pressed')).toBe('false');
+    expect(doc.querySelector('#rows .row[data-id="' + picks[0].id + '"]')!.classList.contains('kept')).toBe(false);
+  });
+
+  it('keys do nothing while the note field has focus', async () => {
+    const picks = four();
+    const { dom, doc, posts } = review(picks);
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    const note = doc.querySelector<HTMLInputElement>('#pick .review input.notefield')!;
+    // No decision yet: nothing to hang a note on.
+    expect(note.disabled).toBe(true);
+    btn(doc, 'NOT SURE').click();
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    const field = doc.querySelector<HTMLInputElement>('#pick .review input.notefield')!;
+    expect(field.disabled).toBe(false);
+    field.focus();
+    for (const k of ['k', 'n', 'r', 'ArrowDown']) key(dom, k, field);
+    await settle();
+    expect(posts).toHaveLength(1);
+    expect(selected(doc)).toBe(picks[0].id);
+    // The note is saved on blur, with the decision it belongs to.
+    field.value = 'Bank on the north side';
+    field.dispatchEvent(new dom.window.Event('blur'));
+    await settle();
+    expect(posts[1]).toEqual({ pick: picks[0].id, decision: 'unsure', note: 'Bank on the north side' });
+    expect(selected(doc)).toBe(picks[0].id);
+  });
+
+  it('the header counts follow the answer\'s counts', async () => {
+    const picks = four();
+    picks[2].decision = 'keep';
+    const { dom, doc } = review(picks, { counts: { reviewed: 1, keep: 1, unsure: 0, reject: 0 }, answer: () => ({ ok: true, counts: { reviewed: 3, keep: 2, unsure: 1, reject: 0 } }) });
+    await settle();
+    const tally = () => doc.getElementById('tally')?.textContent;
+    expect(tally()).toBe('REVIEWED 1 OF 4 · KEPT 1 · NOT SURE 0');
+    choose(doc, picks[0].id);
+    await settle();
+    key(dom, 'k');
+    await settle();
+    // The answer knows of a decision made in another tab: its counts win.
+    expect(tally()).toBe('REVIEWED 3 OF 4 · KEPT 2 · NOT SURE 1');
+  });
+
+  it('the decision filter shows only kept picks', async () => {
+    const picks = four();
+    picks[1].decision = 'keep';
+    picks[2].decision = 'reject';
+    picks[3].decision = 'keep';
+    const { dom, doc } = review(picks);
+    await settle();
+    const sel = doc.getElementById('dec') as HTMLSelectElement;
+    expect([...sel.options].map((x) => x.textContent)).toEqual(['All', 'To review', 'Kept', 'Not sure', 'Rejected']);
+    sel.value = 'keep';
+    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    expect(rows(doc).map((r) => r.getAttribute('data-id'))).toEqual([picks[1].id, picks[3].id]);
+    expect(visibleRings(doc).map((r) => r.getAttribute('data-id'))).toEqual([picks[1].id, picks[3].id]);
+    sel.value = 'review';
+    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    expect(rows(doc).map((r) => r.getAttribute('data-id'))).toEqual([picks[0].id]);
+    const rej = doc.querySelector('#rings .ring[data-id="' + picks[2].id + '"]')!;
+    expect(rej.classList.contains('rejected')).toBe(true);
+  });
+
+  it('file mode shows the notice and no buttons', () => {
+    const p = pick(0, { decision: 'reject', reason: 'pond' }), q = pick(1);
+    const d = data([p, q], { reasons: REASONS, details: { [p.id]: detail(p, { note: 'Spoil heap' }), [q.id]: detail(q) } });
+    const { doc } = load(d);
+    expect(doc.getElementById('tally')?.textContent).toBe('REVIEWED 1 OF 2 · KEPT 0 · NOT SURE 0');
+    choose(doc, p.id);
+    expect(doc.querySelectorAll('#pick .review button')).toHaveLength(0);
+    expect(doc.querySelector('#pick input.notefield')).toBeNull();
+    const t = pickText(doc);
+    expect(t).toContain('Open through Claude to review');
+    expect(t).toContain('REJECTED');
+    expect(t).toContain('Pond dam or spoil');
+    expect(t).toContain('Spoil heap');
+    expect(doc.querySelector('#rows .row[data-id="' + p.id + '"]')!.classList.contains('rejected')).toBe(true);
+  });
+
+  it('the accent fill is used once, on KEEP', () => {
+    const html = reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' });
+    const fills = html.match(/[^{}]*\{[^}]*background:var\(--accent\)[^}]*\}/g) ?? [];
+    expect(fills).toHaveLength(1);
+    expect(fills[0]).toMatch(/^\s*\.review \.keep\{/);
+    expect(html).not.toMatch(/background:#D9E8FF/i);
   });
 });
