@@ -57,8 +57,8 @@
 
 ### Task 5: Height marks to 8 m
 
-- [ ] **Step 1: Failing tests** (`tests/scan/score.test.ts`): `heightFit` is 1 from 1 to 8 m, 0.5 at 10 m and 0 at 12 m and above; below 1 m unchanged.
-- [ ] **Step 2:** Change `heightFit` in `src/scan/score.ts`. `scoreLarge` is not touched.
+- [x] **Step 1: Failing tests** (`tests/scan/score.test.ts`): `heightFit` is 1 from 1 to 8 m, 0.5 at 10 m and 0 at 12 m and above; below 1 m unchanged.
+- [x] **Step 2:** Change `heightFit` in `src/scan/score.ts`. `scoreLarge` is not touched.
 
 ### Task 6: Version, notes, measure, PR
 
