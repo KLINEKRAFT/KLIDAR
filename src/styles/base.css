@@ -56,9 +56,12 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 .chip.accent { background: var(--accent); color: var(--on-accent); }
 .chip.on { box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
 .rail { position: fixed; right: calc(var(--safe-right) + 12px); display: flex; flex-direction: column; }
-.maplibregl-map .maplibregl-ctrl-bottom-right { bottom: calc(var(--safe-bottom) + 270px); right: calc(var(--safe-right) + 12px); }
+.maplibregl-map .maplibregl-ctrl-bottom-right { bottom: calc(var(--safe-bottom) + 100px); right: calc(var(--safe-right) + 12px); }
 .maplibregl-ctrl-scale { display: none; margin: 4px 0 0; padding: 1px 6px; background: var(--panel); color: var(--dim); border: 1px solid var(--line); border-top: 0; border-radius: 0; font: 500 10px/1.4 var(--mono); letter-spacing: 0.08em; }
-.zoom-ctl { --zoom-off: 64px; position: fixed; right: calc(var(--safe-right) + var(--zoom-off)); display: none; flex-direction: column; }
+.zoom-ctl, .aerial-ctl { --zoom-off: 64px; position: fixed; right: calc(var(--safe-right) + var(--zoom-off)); display: none; flex-direction: column; }
+.aerial-ctl { width: 132px; padding: 8px 10px; gap: 4px; }
+.aerial-ctl .row-head { display: flex; justify-content: space-between; align-items: baseline; }
+.aerial-ctl input { width: 100%; }
 .chip-hit { display: inline-flex; align-items: center; margin: -6px 0; }
 .chips { align-items: center; }
 .search-hint { position: fixed; top: calc(var(--safe-top) + 56px); left: calc(var(--safe-left) + 14px); right: calc(var(--safe-right) + 64px); color: var(--text); text-shadow: 0 0 6px var(--bg); }
@@ -130,7 +133,7 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 /* Short screens (a phone held sideways, or a small phone): the rail takes two columns. */
 @media (max-height: 700px) {
   .rail { display: grid; grid-template-columns: repeat(2, auto); }
-  .zoom-ctl { --zoom-off: 120px; }
+  .zoom-ctl, .aerial-ctl { --zoom-off: 120px; }
   .status-root { left: calc(var(--safe-left) + 12px); right: calc(var(--safe-right) + 116px); }
 }
 /* A phone held sideways: three columns, so the rail ends above the dock. */
@@ -141,8 +144,10 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 }
 /* A laptop or desktop with a mouse: zoom buttons under the rail. */
 @media (min-width: 768px) and (pointer: fine) {
-  .zoom-ctl { display: flex; }
+  .zoom-ctl, .aerial-ctl { display: flex; }
   .maplibregl-ctrl-scale { display: block; }
+  /* Above the expanded dock, which starts 256 px up. */
+  .maplibregl-map .maplibregl-ctrl-bottom-right { bottom: calc(var(--safe-bottom) + 270px); }
 }
 /* Tablet and desktop: sheets stay phone-sized and centred. */
 @media (min-width: 768px) {
@@ -283,7 +288,7 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .site-card-name { font: 600 17px/1.2 var(--font); }
 .site-card .hint { font-size: 12px; }
 .empty { color: var(--dim); padding: 24px 0; }
-.page-open .scan-btn, .page-open .dock, .page-open .rail, .page-open .zoom-ctl, .page-open .chips, .page-open .search, .page-open .menu-btn { visibility: hidden; }
+.page-open .scan-btn, .page-open .dock, .page-open .rail, .page-open .zoom-ctl, .page-open .aerial-ctl, .page-open .chips, .page-open .search, .page-open .menu-btn { visibility: hidden; }
 
 /* Lightbox */
 .lightbox { position: fixed; inset: 0; z-index: 30; background: rgba(8, 9, 11, 0.96); display: flex; flex-direction: column; padding: calc(var(--safe-top) + 8px) 12px calc(var(--safe-bottom) + 12px); outline: none; }
@@ -448,7 +453,7 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
   .sheet, .sheet[data-sheet='candidate'] { top: 0; bottom: 0; left: auto; right: 0; width: 420px; max-height: none; clip-path: none; border-left: 1px solid var(--line); animation: none; }
   .backdrop { display: none; }
   body:has(.sheet) .menu-btn, body:has(.sheet) .rail { right: calc(var(--safe-right) + 432px); }
-  body:has(.sheet) .zoom-ctl { right: calc(var(--safe-right) + 432px + var(--zoom-off)); }
+  body:has(.sheet) .zoom-ctl, body:has(.sheet) .aerial-ctl { right: calc(var(--safe-right) + 432px + var(--zoom-off)); }
   body:has(.sheet) .search { right: calc(var(--safe-right) + 484px); }
   body:has(.sheet) .dock { right: calc(var(--safe-right) + 432px); }
   body:has(.sheet) .maplibregl-map .maplibregl-ctrl-bottom-right { right: calc(var(--safe-right) + 432px); }

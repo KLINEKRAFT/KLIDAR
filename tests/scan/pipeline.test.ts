@@ -279,3 +279,16 @@ test('large mounds on shared raised ground are reported one by one', () => {
     expect(c.alt).toBe('Large rise, natural or built');
   }
 });
+
+// Seen at Cahokia on 2026-12-15: a 2.3 m mound on the platform beside Monks Mound was split out
+// correctly but its side slope read 0%, because the slope band was taken from the ground level
+// of the whole rise and not from the part's own foot. It was dropped as too gentle.
+test('a large mound standing on higher shared ground keeps its side slope', () => {
+  const g = flat(800, 500);
+  oval(g, 400, 250, 300, 140, 2.5);
+  dome(g, 270, 250, 62, 4);
+  dome(g, 530, 250, 62, 4);
+  const big = runPipeline(g).filter((k) => k.diameterM > 60 && k.diameterM < 130);
+  expect(big).toHaveLength(2);
+  for (const c of big) expect(c.evidence.some((e) => /Steep sides: (1[0-9]|[2-9][0-9])%/.test(e))).toBe(true);
+});

@@ -1,6 +1,6 @@
 import type { AppState, Store } from '../state/store';
 import { el } from './dom';
-import { isWide } from './wide';
+import { isWide, onWideChange } from './wide';
 
 /** The control that had focus before the first sheet opened; focus goes back to it when the last sheet closes. */
 let opener: HTMLElement | null = null;
@@ -67,6 +67,8 @@ export function mountSheet(
       handle.style.minHeight = '44px';
       handle.style.minWidth = '44px';
       update = build(body, (fn) => closers.push(fn));
+      // A docked panel is not modal: follow the window if it crosses the breakpoint while open.
+      closers.push(onWideChange((w) => body.setAttribute('aria-modal', w ? 'false' : 'true')));
       // Named by its own heading, for screen readers.
       const title = body.querySelector('h2');
       if (title) { title.id ||= `sheet-title-${name}`; body.setAttribute('aria-labelledby', title.id); }

@@ -5,6 +5,7 @@ import { frame } from './aug';
 import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
 import { startGps, stopGps } from '../field/gps';
 import { showToast } from './toast';
+import { setAerialOpacity } from '../map/aerialOpacity';
 
 function viewLabel(s: AppState): string {
   if (s.view === 'relief') return `Relief ${s.reliefScale}m`;
@@ -64,7 +65,14 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
     btn('Zoom out', 'minus', () => window.dispatchEvent(new CustomEvent('klidar:zoom', { detail: -1 }))),
   );
 
-  root.append(menu, chips, rail, zoom);
+  // Desktop only, under the zoom buttons: the aerial slider, so the satellite view is one drag away. 0 turns it off.
+  const aerialInput = el('input', { attrs: { type: 'range', min: '0', max: '100', step: '1', 'aria-label': 'Aerial opacity' } });
+  aerialInput.addEventListener('input', () => setAerialOpacity(store, Math.round(Number(aerialInput.value))));
+  const aerialRead = el('span', { className: 'mono readout' });
+  const aerial = frame(el('div', { className: 'panel aerial-ctl', style: { top: `calc(var(--safe-top) + ${RAIL_TOP + 112}px)` } },
+    el('div', { className: 'row-head' }, el('span', { className: 'cap', text: 'Aerial' }), aerialRead), aerialInput));
+
+  root.append(menu, chips, rail, zoom, aerial);
   const render = (s: AppState) => {
     locate.setAttribute('aria-pressed', String(s.gps.on));
     locate.classList.toggle('on', s.gps.on);
@@ -73,6 +81,9 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
       if (s.gps.status === 'unavailable') showToast('No GPS fix yet. Try open sky.');
       lastStatus = s.gps.status;
     }
+    const shown = s.context.aerial ? s.aerialOpacity : 0;
+    if (Number(aerialInput.value) !== shown) aerialInput.value = String(shown);
+    aerialRead.textContent = `${shown}%`;
     active.textContent = viewLabel(s);
     // The spoken name starts with the words on the chip (WCAG 2.5.3 Label in Name).
     activeBtn.setAttribute('aria-label', `${viewLabel(s)}, terrain view`);

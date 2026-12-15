@@ -71,7 +71,7 @@ test('the phone link and the 3D colour pickers have a 44 px tap area', () => {
 
 test('the zoom buttons are hidden by default and shown on a wide screen with a mouse', () => {
   expect(rule('.zoom-ctl')).toMatch(/display:\s*none/);
-  expect(css).toMatch(/@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.zoom-ctl \{[^}]*display:\s*flex/);
+  expect(css).toMatch(/@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.zoom-ctl(?:, [^{]*)? \{[^}]*display:\s*flex/);
 });
 
 test('the scale bar is hidden by default, shown on a wide screen with a mouse, in the app type', () => {
@@ -99,13 +99,15 @@ test('the docked-panel block comes after the later candidate sheet rule so the p
 test('the zoom group sits beside the top of the rail, clear of the dock, and follows the docked panel', () => {
   expect(rule('.zoom-ctl')).toMatch(/right:\s*calc\(var\(--safe-right\) \+ var\(--zoom-off\)\)/);
   expect(rule('.zoom-ctl')).toMatch(/--zoom-off:\s*64px/);
-  expect(css).toMatch(/@media \(max-height: 700px\) \{[^@]*\.zoom-ctl \{[^}]*--zoom-off:\s*120px/);
-  expect(css).toMatch(/body:has\(\.sheet\) \.zoom-ctl \{[^}]*432px \+ var\(--zoom-off\)/);
+  expect(css).toMatch(/@media \(max-height: 700px\) \{[^@]*\.zoom-ctl(?:, [^{]*)? \{[^}]*--zoom-off:\s*120px/);
+  expect(css).toMatch(/body:has\(\.sheet\) \.zoom-ctl(?:, [^{]*)? \{[^}]*432px \+ var\(--zoom-off\)/);
 });
 
-test('the scale bar stays above the expanded dock', () => {
-  const m = /bottom:\s*calc\(var\(--safe-bottom\) \+ (\d+)px\)/.exec(rule('.maplibregl-map .maplibregl-ctrl-bottom-right'));
-  expect(m).not.toBeNull();
+test('the scale bar and credit stay low on a phone and rise above the expanded dock on desktop', () => {
+  const base = /bottom:\s*calc\(var\(--safe-bottom\) \+ (\d+)px\)/.exec(rule('.maplibregl-map .maplibregl-ctrl-bottom-right'));
+  expect(Number(base![1])).toBeLessThanOrEqual(100);
+  const m = /@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.maplibregl-map \.maplibregl-ctrl-bottom-right \{[^}]*bottom:\s*calc\(var\(--safe-bottom\) \+ (\d+)px\)/.exec(css);
+  expect(m, 'desktop rule').not.toBeNull();
   expect(Number(m![1])).toBeGreaterThanOrEqual(262);
 });
 
@@ -115,4 +117,12 @@ test('the panels along the map edge also move out from under the docked panel', 
   const block = m![1];
   for (const c of ['.recent', '.search-hint', '.status-root']) expect(block, c).toMatch(new RegExp(`body:has\\(\\.sheet\\) ${c.replace('.', '\\.')}[^{]*\\{[^}]*right:\\s*calc\\(var\\(--safe-right\\) \\+ 496px\\)`));
   for (const c of ['.scan-panel', '.no-cov', '.draw-panel']) expect(block, c).toMatch(new RegExp(`body:has\\(\\.sheet\\) ${c.replace('.', '\\.')}[^{]*\\{[^}]*right:\\s*calc\\(var\\(--safe-right\\) \\+ 444px\\)`));
+});
+
+test('the aerial slider group is desktop only, hides on full-screen pages and follows the docked panel', () => {
+  expect(rule('.aerial-ctl')).toMatch(/display:\s*none/);
+  expect(rule('.aerial-ctl')).toMatch(/right:\s*calc\(var\(--safe-right\) \+ var\(--zoom-off\)\)/);
+  expect(css).toMatch(/@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.aerial-ctl \{[^}]*display:\s*flex/);
+  expect(css).toMatch(/\.page-open [^{]*\.aerial-ctl[^{]*\{[^}]*visibility:\s*hidden/);
+  expect(css).toMatch(/body:has\(\.sheet\) \.aerial-ctl[^{]*\{[^}]*432px \+ var\(--zoom-off\)/);
 });

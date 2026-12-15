@@ -111,3 +111,31 @@ test('the zoom group starts at the top of the rail so it cannot reach the dock o
   const { root } = setup();
   expect((root.querySelector('.zoom-ctl') as HTMLElement).style.top).toBe('calc(var(--safe-top) + 150px)');
 });
+
+test('the aerial slider sits under the zoom buttons and drives the aerial layer', () => {
+  const { store, root } = setup();
+  const group = root.querySelector<HTMLElement>('.aerial-ctl')!;
+  expect(group).not.toBeNull();
+  expect(group.style.top).toBe('calc(var(--safe-top) + 262px)');
+  const input = group.querySelector<HTMLInputElement>('input[type="range"]')!;
+  expect(input.getAttribute('aria-label')).toBe('Aerial opacity');
+  input.value = '60';
+  input.dispatchEvent(new Event('input'));
+  expect(store.get().context.aerial).toBe(true);
+  expect(store.get().aerialOpacity).toBe(60);
+  input.value = '0';
+  input.dispatchEvent(new Event('input'));
+  expect(store.get().context.aerial).toBe(false);
+});
+
+test('the aerial slider follows the store, showing 0 while the layer is off', () => {
+  const { store, root } = setup();
+  const input = root.querySelector<HTMLInputElement>('.aerial-ctl input')!;
+  const readout = root.querySelector('.aerial-ctl .readout')!;
+  store.set({ aerialOpacity: 40, context: { ...store.get().context, aerial: true } });
+  expect(input.value).toBe('40');
+  expect(readout.textContent).toBe('40%');
+  store.set({ context: { ...store.get().context, aerial: false } });
+  expect(input.value).toBe('0');
+  expect(readout.textContent).toBe('0%');
+});
