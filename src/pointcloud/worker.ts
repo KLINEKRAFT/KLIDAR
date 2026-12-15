@@ -6,7 +6,7 @@ import { FetchError, readPointsInBox, type LazModule } from './read';
 import { POINTS_TIMEOUT_MS, timedFetch } from '../elevation/deadline';
 import type { PointSet } from './types';
 
-export type PointsIn = { lat: number; lng: number; datasets: { base: string; name: string; year: number }[] };
+export type PointsIn = { lat: number; lng: number; datasets: { base: string; name: string; year: number }[]; sizeM?: number };
 export type PointsOut =
   | { type: 'progress'; done: number; total: number }
   | { type: 'done'; points: PointSet }
@@ -19,12 +19,12 @@ let lazPerf: Promise<LazModule> | null = null;
 const post = (m: PointsOut, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 
 self.onmessage = async (e: MessageEvent<PointsIn>) => {
-  const { lat, lng, datasets } = e.data;
+  const { lat, lng, datasets, sizeM } = e.data;
   try {
     lazPerf ??= createLazPerf({ locateFile: () => wasmUrl }) as unknown as Promise<LazModule>;
     const lp = await lazPerf;
     for (const d of datasets) {
-      const p = await readPointsInBox(d.base, lat, lng, lp, { fetcher: timedFetch(POINTS_TIMEOUT_MS), onProgress: (done, total) => post({ type: 'progress', done, total }) });
+      const p = await readPointsInBox(d.base, lat, lng, lp, { sizeM, fetcher: timedFetch(POINTS_TIMEOUT_MS), onProgress: (done, total) => post({ type: 'progress', done, total }) });
       if (p.n < MIN_POINTS) continue;
       p.dataset = d.name;
       p.year = d.year;

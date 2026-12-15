@@ -12,6 +12,8 @@ export interface PointSet {
   iMax: number;
   dataset: string;
   year: number;
+  /** Side of the square box that was read, metres. */
+  boxM: number;
 }
 
 export type PointError = 'no-data' | 'offline' | 'unavailable';

@@ -34,3 +34,12 @@ test('a server answer that is not the expected data is "unavailable", not "offli
   expect(await datasetsAt(1, 1, (async () => new Response('nope', { status: 404 })) as never)).toEqual({ error: 'unavailable' });
   expect(await datasetsAt(1, 1, (async () => new Response('{}', { status: 200 })) as never)).toEqual({ error: 'unavailable' });
 });
+
+test('loadPoints sends the box size to the worker only when one was given', async () => {
+  const fake = { onmessage: null as ((e: MessageEvent) => void) | null, onerror: null, terminate: vi.fn(), postMessage: vi.fn() };
+  const datasets = async () => ({ data: [{ base: 'b', name: 'N', year: 2019 }] });
+  const p = loadPoints(36, -96, () => {}, { datasets, worker: () => fake as never, sizeM: 320 });
+  await vi.waitFor(() => expect(fake.postMessage).toHaveBeenCalledWith({ lat: 36, lng: -96, datasets: [{ base: 'b', name: 'N', year: 2019 }], sizeM: 320 }));
+  fake.onmessage!({ data: { type: 'error', error: 'no-data' } } as MessageEvent);
+  expect(await p).toEqual({ error: 'no-data' });
+});

@@ -21,7 +21,7 @@ export interface SceneApi {
   dispose(): void;
 }
 export interface PointsDeps {
-  load: (lat: number, lng: number, onProgress: (done: number, total: number) => void) => Promise<PointResult>;
+  load: (lat: number, lng: number, onProgress: (done: number, total: number) => void, sizeM?: number) => Promise<PointResult>;
   createScene: (host: HTMLElement) => Promise<SceneApi>;
 }
 
@@ -45,7 +45,7 @@ function slider(label: string, min: number, max: number, value: number, onInput:
 }
 
 const defaultDeps: PointsDeps = {
-  load: loadPoints,
+  load: (lat, lng, onProgress, sizeM) => loadPoints(lat, lng, onProgress, { sizeM }),
   createScene: async (host) => (await import('./scene')).createScene(host),
 };
 
@@ -55,16 +55,16 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
   let teardown: () => void = () => {};
 
   const render = (s: AppState) => {
-    const key = s.page.name === 'points' ? `${s.page.lat},${s.page.lng}` : '';
+    const key = s.page.name === 'points' ? `${s.page.lat},${s.page.lng},${s.page.sizeM ?? ''}` : '';
     if (key === openKey) return;
     openKey = key;
     teardown();
     teardown = () => {};
     root.replaceChildren();
-    if (s.page.name === 'points') teardown = open(s.page.lat, s.page.lng, s.page.label);
+    if (s.page.name === 'points') teardown = open(s.page.lat, s.page.lng, s.page.label, s.page.sizeM);
   };
 
-  const open = (lat: number, lng: number, label: string): (() => void) => {
+  const open = (lat: number, lng: number, label: string, sizeM?: number): (() => void) => {
     let closed = false;
     let scene: SceneApi | null = null;
     let points: PointSet | null = null;
@@ -148,10 +148,13 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       bottom));
 
     void (async () => {
-      const r = await deps.load(lat, lng, (done, total) => { if (!closed) status.textContent = `Reading points · ${done} of ${total} tiles`; });
+      const onProgress = (done: number, total: number) => { if (!closed) status.textContent = `Reading points · ${done} of ${total} tiles`; };
+      const r = await (sizeM === undefined ? deps.load(lat, lng, onProgress) : deps.load(lat, lng, onProgress, sizeM));
       if (closed) return;
       if ('error' in r) { status.textContent = ERRORS[r.error] ?? ERRORS.unavailable; return; }
       points = r.data;
+      const sliceAt = sliceCtl.querySelector<HTMLInputElement>('input');
+      if (sliceAt) { sliceAt.min = String(-points.boxM / 2); sliceAt.max = String(points.boxM / 2); }
       const s = await deps.createScene(canvasHost);
       if (closed) { s.dispose(); return; }
       scene = s;
@@ -163,7 +166,7 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       s.setExaggeration(exag);
       s.setSlice({ ...slice });
       s.setExploded(exploded);
-      info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${BOX_M} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
+      info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${points.boxM} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
       const present = new Set(Array.from(points.cls, classGroup));
       legend.textContent = `Bottom to top: ${LAYER_ORDER.filter(g => present.has(g)).map(g => GROUP_LABEL[g]).join(' · ')}`;
     })();
