@@ -1,4 +1,5 @@
-import { altLine } from '../scan/altText.js';
+import { altLine, measureLine } from '../scan/altText.js';
+import { RIDGE_ALT } from '../scan/ridges.js';
 import type { AppState, Store } from '../state/store';
 import { lineAround } from '../profile/profileTool';
 import { el, tapTarget } from '../ui/dom';
@@ -182,7 +183,7 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
       el('p', { className: 'hint', text: 'A possibility, not a confirmed site.' }),
       history,
       dir.node,
-      el('p', { className: 'mono hint', text: `${Math.round(f.diameter_m ?? 0)} m across · rise ${(f.height_m ?? 0).toFixed(1)} m · ${f.lat.toFixed(5)}, ${f.lng.toFixed(5)}` }),
+      el('p', { className: 'mono hint', text: `${f.alt === RIDGE_ALT ? measureLine(f.alt, Math.round(f.diameter_m ?? 0), f.height_m ?? 0) : `${Math.round(f.diameter_m ?? 0)} m across · rise ${(f.height_m ?? 0).toFixed(1)} m`} · ${f.lat.toFixed(5)}, ${f.lng.toFixed(5)}` }),
       el('p', { className: 'hint', text: altLine(f.alt || 'Unknown') }),
       f.evidence?.length ? el('p', { className: 'mono hint', text: f.evidence.join(' · ') }) : '',
       el('div', { className: 'cap sec', text: 'Status' }), status.node,

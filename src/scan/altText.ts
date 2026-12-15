@@ -9,3 +9,9 @@ export function altLine(alt: string): string {
 
 /** A candidate's title: every one is a possibility, and a ridge is not a mound. */
 export const titleFor = (alt: string): string => (alt === RIDGE_ALT ? RIDGE_ALT : 'Possible mound');
+
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+/** The size line under a candidate. A ridge has a length and a crest; a mound has a width and a rise. */
+export const measureLine = (alt: string, sizeM: number, riseM: number): string =>
+  alt === RIDGE_ALT ? `${fmt(sizeM)} m long · crest ${fmt(riseM)} m` : `${fmt(sizeM)} m across · rise ${fmt(riseM)} m`;

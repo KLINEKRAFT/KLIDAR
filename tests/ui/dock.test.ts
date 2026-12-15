@@ -142,3 +142,14 @@ test('a new scan with the same number of candidates redraws the summary', () => 
   store.set({ candidates: CANDS.map((c) => (c.id === 'C-01' ? { ...c, score: 57 } : c)) });
   expect(root.textContent).toContain('Top · C-02 · 64');
 });
+
+test('a ridge card says long and crest, titles itself as a possibility, and has no look-alike line', () => {
+  const ridge = { ...CANDS[0], id: 'C-09', title: 'Possible effigy or linear earthwork', alt: 'Possible effigy or linear earthwork', diameterM: 310, riseM: 0.5 };
+  const { store, root } = setup([ridge]);
+  store.set({ dock: { expanded: true, index: 0 } });
+  const card = root.querySelector('.cand')!.textContent!;
+  expect(card).toContain('310 m long · crest 0.5 m');
+  expect(card).toContain('Possible effigy or linear earthwork');
+  expect(card).not.toContain('across');
+  expect(card).not.toContain('Could also be');
+});
