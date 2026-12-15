@@ -88,4 +88,6 @@ test('on a wide screen with a mouse the sheet docks to the right and the backdro
   expect(block).toMatch(/\.sheet(?:, [^{]*)? \{[^}]*right:\s*0[^}]*width:\s*420px/);
   expect(block).toMatch(/\.sheet(?:, [^{]*)? \{[^}]*left:\s*auto/);
   expect(block).toMatch(/\.backdrop \{[^}]*display:\s*none/);
+  // The controls move out from under the panel while it is open.
+  for (const c of ['.menu-btn', '.rail', '.zoom-ctl', '.search', '.dock', '.maplibregl-map .maplibregl-ctrl-bottom-right']) expect(block, c).toContain(`body:has(.sheet) ${c}`);
 });

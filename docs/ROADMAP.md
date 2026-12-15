@@ -309,3 +309,14 @@ Design: `docs/superpowers/specs/2026-12-15-remove-safeguards-design.md`.
 - **Removed:** the first-launch "I understand" screen, the field notice before My location, the privacy warning on the export sheet and the per-find "possibility" line in exported KML, and the law and "possibility" banners on the candidate, find, notebook, hunts, point cloud and profile screens.
 - **Kept:** the sign-in, owner-only RLS, the private `find-snapshots` bucket with signed URLs of at most 1 hour, no automatic sending, the Laws and reporting sheet in Settings (opened by hand), and the scan engine's own evidence text.
 - **Not changed:** the Claude Desktop connector (`mcp/`) keeps its own wording and law notes. No app lock was added.
+
+## Desktop controls (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing new is fetched; no CSP change.
+
+- **Aerial slider:** Layers has an "Aerial opacity" slider (0 to 100%) for the existing USDA NAIP layer. Above 0 turns the layer on; 0 turns it off and keeps the remembered value, which is saved in local prefs and used again by the A key and the next visit.
+- **Zoom buttons:** plus and minus under the rail on a wide screen with a mouse (`min-width: 768px` and `pointer: fine`). Compass still resets north.
+- **Keys** (plain map only: ignored while typing, with Ctrl, Meta or Alt held, or while a sheet or page is open): `+` and `-` zoom, arrow keys pan, `A` aerial on or off, `L` layers, `N` notebook, `S` scan. Escape closes a sheet.
+- **Scale bar:** metres and feet and miles, bottom right, wide screens only. Rail buttons have hover labels.
+- **Side panel:** at `min-width: 1100px` with a mouse, sheets dock at the right (420 px) instead of covering the map; the map stays usable beside them and the controls move clear of the panel. Below that, sheets stay bottom sheets. Full-screen pages still cover the map.
+- **Not done:** a draggable lidar-versus-aerial compare divider.

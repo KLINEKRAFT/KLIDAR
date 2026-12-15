@@ -154,6 +154,7 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
   body:has(.sheet) .menu-btn, body:has(.sheet) .rail, body:has(.sheet) .zoom-ctl { right: calc(var(--safe-right) + 432px); }
   body:has(.sheet) .search { right: calc(var(--safe-right) + 484px); }
   body:has(.sheet) .dock { right: calc(var(--safe-right) + 432px); }
+  body:has(.sheet) .maplibregl-map .maplibregl-ctrl-bottom-right { right: calc(var(--safe-right) + 432px); }
 }
 
 /* Border motion (augmented-ui draws the border; these animate its fill) */
