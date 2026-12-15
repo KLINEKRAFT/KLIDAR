@@ -69,6 +69,7 @@ The tools:
 | `candidate_views` | Pictures of up to 6 possibilities: hillshade, openness and 0.25 m contours. |
 | `write_report` | Shows the report, the overview map and the top candidate sheets in the chat, and saves `report.md`, the interactive `report.html`, `overview.png` and the sheets in the job folder. `coordinates: false` leaves every latitude and longitude out of `report.html`. The file shows the decisions as they stood when it was written. |
 | `open_report` | Opens the interactive report in your browser through the connector's page server, where Keep, Not sure and Reject are saved. It does not need `write_report` first. If the page server cannot start, it opens the saved `report.html` instead. |
+| `write_showcase` | Writes `showcase.html` in the scan's folder and opens it: a picture page of the best possibilities. By default the chapters are the picks you kept; with nothing kept, the top five by score, marked as not reviewed. `picks` takes a rule instead (`min_score`, `limit`, `ranks`), `doubts` sets a pick's main doubt by rank, and `title` sets the page title. Coordinates are left out unless `include_coordinates: true`. |
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `rescan_area` | Scans the same ground as an earlier scan again on the current engine. The earlier scan is kept. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
@@ -151,6 +152,16 @@ What the page shows:
 - The laws and the reporting number are in `report.md` and the chat report, not on this page.
 
 Pictures sent to the chat are kept small so the chat can carry them: the overview is a reduced copy, and the sheets stop when the limit is reached. The full-size files are always in the folder. The chat pictures and `overview.png` keep their numbered marks; the page draws its own rings.
+
+## The showcase
+
+`write_showcase`, or BUILD SHOWCASE at the right of the served report's top line, writes `showcase.html` in the scan's folder and opens it. Like the saved report it is one self-contained page that loads nothing from the internet and is never uploaded.
+
+- **Which picks.** The picks you kept, best first, up to twelve. With nothing kept, the top five by score, and the page says they are not reviewed. Claude can pass a rule instead, such as everything scoring 85 or more, a limit, or named ranks, so a result asked for in the chat is built by this tool and not by hand. A rule that matches nothing writes nothing and says so, and so does a scan with no possibilities.
+- **Each chapter.** The hillshade with an aerial photo swipe, the openness and contours, the 3D view of the points (it turns slowly by itself, and stops when reduced motion is on), the score, the size, up to three evidence lines and the main doubt: your note for that pick, else the doubt Claude passed for it, else the engine's look-alike, else the weakest score part.
+- **Print version.** A light folio for paper: a title page, the overview with numbered marks, a ledger of every pick and one plate per chapter.
+- **Coordinates are off by default.** The file then holds no latitude or longitude, no area box, no scan name (the title is "Scan of" and the date unless you set one) and no lidar project name, which often carries a place name; evidence lines pass through the same scrub as the review file. `include_coordinates: true` puts them in. The button always builds without coordinates.
+- **What that does not do.** A showcase without coordinates is still not anonymous: someone who knows the ground could match the aerial photo or the hillshade. The tool's answer says so every time.
 
 ## What the scan looks for
 

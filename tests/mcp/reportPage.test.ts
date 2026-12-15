@@ -745,3 +745,82 @@ describe('reportPage: review saves that fail', () => {
     expect(doc.getElementById('pick')?.textContent).toContain('That decision could not be saved. Try again.');
   });
 });
+
+describe('reportPage: Build showcase', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const settle = async (n = 5) => { for (let i = 0; i < n; i++) await tick(); };
+  /** The served page whose showcase POST waits until the test answers it. */
+  function served() {
+    const posts: { url: string; init?: { method?: string; body?: unknown; headers?: unknown } }[] = [];
+    const answers: ((ok: boolean, body?: unknown, status?: number) => void)[] = [];
+    const html = reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' });
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok',
+      beforeParse(w) {
+        w.HTMLCanvasElement.prototype.getContext = (() => null) as never;
+        w.fetch = (async (u: string, init?: { method?: string; body?: unknown }) => {
+          const path = u.slice(0, u.indexOf('?'));
+          if (path === '/report/demo-1/data') return { ok: true, status: 200, json: async () => data([pick(0), pick(1)]) };
+          posts.push({ url: u, init });
+          return new Promise((resolve) => {
+            answers.push((ok, body, status) => resolve({ ok, status: status ?? (ok ? 200 : 500), json: async () => body }));
+          });
+        }) as never;
+      },
+    });
+    return { doc: dom.window.document, posts, answers };
+  }
+
+  it('the button posts and shows the count', async () => {
+    const { doc, posts, answers } = served();
+    await settle();
+    const b = doc.getElementById('build') as HTMLButtonElement;
+    expect(b.textContent).toBe('BUILD SHOWCASE');
+    // An outline button in the top line, not the accent fill.
+    expect(b.closest('header.bar')).not.toBeNull();
+    expect(b.className).not.toMatch(/keep/);
+    b.click();
+    expect(posts).toHaveLength(1);
+    expect(posts[0].url).toBe('/report/demo-1/showcase?t=tok');
+    expect(posts[0].init?.method).toBe('POST');
+    expect(posts[0].init?.body).toBeUndefined();
+    expect(b.disabled).toBe(true);
+    // A second press while it builds asks for nothing more.
+    b.click();
+    expect(posts).toHaveLength(1);
+    answers[0](true, { ok: true, chapters: 3, reviewed: true });
+    await settle();
+    expect(b.disabled).toBe(false);
+    const said = doc.getElementById('built')!;
+    expect(said.textContent).toMatch(/3 chapters/);
+    expect(said.textContent).not.toMatch(/not reviewed/i);
+    // Nothing kept: the top five, said so.
+    b.click();
+    answers[1](true, { ok: true, chapters: 5, reviewed: false });
+    await settle();
+    expect(said.textContent).toMatch(/5 chapters/);
+    expect(said.textContent).toMatch(/not reviewed/i);
+    // A failure says so in words.
+    b.click();
+    answers[2](false, {}, 500);
+    await settle();
+    expect(said.textContent).toMatch(/could not be built/);
+    expect(b.disabled).toBe(false);
+  });
+
+  it('an empty scan answers in words', async () => {
+    const { doc, answers } = served();
+    await settle();
+    (doc.getElementById('build') as HTMLButtonElement).click();
+    answers[0](false, { error: 'This scan has no possibilities, so there is nothing to show.' }, 409);
+    await settle();
+    expect(doc.getElementById('built')!.textContent).toBe('This scan has no possibilities, so there is nothing to show.');
+  });
+
+  it('the file has no Build showcase button', () => {
+    const html = reportPage({ mode: 'file', data: data([pick(0)]) });
+    // The script still carries the label; the markup has no button.
+    expect(html).not.toContain('id="build"');
+    expect(html).not.toContain('id="built"');
+  });
+});

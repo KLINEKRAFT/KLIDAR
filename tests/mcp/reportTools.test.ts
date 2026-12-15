@@ -452,3 +452,113 @@ describe('write_report and open_report', () => {
     }
   });
 });
+
+describe('write_showcase', () => {
+  const ANON = 'Coordinates are left out, but someone who knows the ground could still match the aerial photo or the hillshade.';
+  const showOf = (d: string, id: string) => readFileSync(join(d, id, 'showcase.html'), 'utf8');
+  const chapters = (html: string) => (html.match(/<section class="chapter /g) ?? []).length;
+
+  it('write_showcase writes showcase.html from the kept picks', async () => {
+    const { tools, id, d, jobs, decisions, open } = await scanned();
+    const cands = jobs.candidates(id);
+    expect(cands.length).toBeGreaterThan(3);
+    for (const c of [cands[0], cands[2], cands[3]]) decisions.set(id, pickId(id, c), { decision: 'keep' });
+    decisions.set(id, pickId(id, cands[1]), { decision: 'reject', reason: 'pond' });
+    const r = await tools.write_showcase.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    const file = join(d, id, 'showcase.html');
+    expect(existsSync(file)).toBe(true);
+    const html = showOf(d, id);
+    expect(html).toMatch(/^<!doctype html>/i);
+    expect(html).not.toMatch(/https?:\/\//);
+    expect(chapters(html)).toBe(3);
+    expect(html).not.toContain('NOT REVIEWED YET');
+    const t = textOf(r);
+    expect(t).toContain(file);
+    expect(t).toMatch(/3 chapters/);
+    expect(t).toMatch(/kept/);
+    expect(open).toHaveBeenCalledWith(file);
+  });
+
+  it('with nothing kept it says the top five were used and are not reviewed', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    expect(jobs.candidates(id).length).toBeGreaterThanOrEqual(5);
+    const r = await tools.write_showcase.handler({ job_id: id, open: false });
+    const t = textOf(r);
+    expect(t).toMatch(/top five/);
+    expect(t).toMatch(/not reviewed/);
+    expect(t).toMatch(/5 chapters/);
+    const html = showOf(d, id);
+    expect(chapters(html)).toBe(5);
+    expect(html).toContain('NOT REVIEWED YET');
+  });
+
+  it('the answer ends with the anonymity line when coordinates are off and not when they are on', async () => {
+    const { tools, id } = await scanned();
+    const off = textOf(await tools.write_showcase.handler({ job_id: id, open: false }));
+    expect(off.trimEnd().endsWith(ANON)).toBe(true);
+    const on = textOf(await tools.write_showcase.handler({ job_id: id, open: false, include_coordinates: true }));
+    expect(on).not.toContain(ANON);
+  });
+
+  it('include_coordinates puts coordinates in the file', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    const first = [...jobs.candidates(id)].sort((a, b) => b.score - a.score)[0];
+    await tools.write_showcase.handler({ job_id: id, open: false });
+    const off = showOf(d, id);
+    for (const c of jobs.candidates(id)) {
+      expect(off).not.toContain(c.lat.toFixed(3));
+      expect(off).not.toContain(Math.abs(c.lng).toFixed(3));
+    }
+    expect(off).not.toContain('TEST_Lidar_2018');
+    expect(off).not.toContain('Demo ground');
+    await tools.write_showcase.handler({ job_id: id, open: false, include_coordinates: true });
+    const on = showOf(d, id);
+    expect(on).toContain(`${first.lat.toFixed(5)}, ${first.lng.toFixed(5)}`);
+    expect(on).toContain('Demo ground');
+  });
+
+  it('a rule picks by score, limit and rank, and the doubts given by rank go to their picks', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    const byScore = [...jobs.candidates(id)].sort((a, b) => b.score - a.score);
+    const r = await tools.write_showcase.handler({ job_id: id, open: false, picks: { ranks: [byScore[1].rank, byScore[2].rank] }, doubts: { [String(byScore[2].rank)]: 'Could be a spoil heap from the old tank' }, title: 'Test ground' });
+    expect(textOf(r)).toMatch(/2 chapters/);
+    const html = showOf(d, id);
+    expect(chapters(html)).toBe(2);
+    expect(html).toContain('Could be a spoil heap from the old tank');
+    expect(html).toContain('Test ground');
+    const lim = await tools.write_showcase.handler({ job_id: id, open: false, picks: { min_score: 0, limit: 1 } });
+    expect(textOf(lim)).toMatch(/1 chapter\b/);
+    expect(chapters(showOf(d, id))).toBe(1);
+  });
+
+  it('a rule that matches nothing answers in words and writes nothing', async () => {
+    const { tools, id, d, open } = await scanned();
+    const r = await tools.write_showcase.handler({ job_id: id, picks: { min_score: 100 } });
+    expect(textOf(r)).toMatch(/No possibility in this scan matches/);
+    expect(existsSync(join(d, id, 'showcase.html'))).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('an empty scan answers in words and writes nothing', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-report-'));
+    const jobs = new JobManager(d, async () => ({ candidates: [], sources: ['TEST_Lidar_2018'] }), { concurrency: 3, retries: 0 });
+    const open = vi.fn(async () => {});
+    const tools = createReportTools({ jobs, decisions: new DecisionStore(jobs), views: vi.fn(async () => null), open });
+    const s = jobs.start(AREA, { name: 'Empty ground' });
+    if ('error' in s) throw new Error(s.error);
+    await jobs.idle(s.data.id);
+    const r = await tools.write_showcase.handler({ job_id: s.data.id });
+    expect(r.isError).toBeFalsy();
+    expect(textOf(r)).toBe('This scan has no possibilities, so there is nothing to show.');
+    expect(existsSync(join(d, s.data.id, 'showcase.html'))).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('the answer never carries a served address, and unknown jobs are tool errors', async () => {
+    const { tools, id } = await scanned();
+    const t = textOf(await tools.write_showcase.handler({ job_id: id, open: false }));
+    expect(t).not.toMatch(/https?:\/\//);
+    expect((await tools.write_showcase.handler({ job_id: 'nope' })).isError).toBe(true);
+  });
+});

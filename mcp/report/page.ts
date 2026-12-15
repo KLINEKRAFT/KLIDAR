@@ -45,8 +45,8 @@ ${file ? `<meta http-equiv="Content-Security-Policy" content="${POLICY}">\n` : '
 <main>
   <header class="bar">
     <span class="brand">KLIDAR</span><span class="sep"></span><span id="name">${esc(name)}</span>
-    <span id="meta" class="meta"></span>
-  </header>
+    <span id="meta" class="meta"></span>${file ? '' : '\n    <button type="button" id="build" class="build">BUILD SHOWCASE</button>'}
+  </header>${file ? '' : '\n  <p id="built" class="status" role="status" hidden></p>'}
   <p class="lede">${OPENING}</p>
   <p id="status" class="status" role="status" hidden></p>
   <section class="hero" aria-label="What turned up">
@@ -103,6 +103,9 @@ main{max-width:1240px;margin:0 auto;padding:28px 40px 56px}
 .meta{margin-left:auto;font:12px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.04em}
 .lede{color:var(--dim);max-width:72ch;margin:18px 0 0;font-size:13px}
 .status{margin:14px 0 0;font:12px var(--mono);color:var(--dim);letter-spacing:.06em}
+.build{flex:none;height:32px;padding:0 14px;font:500 11px/1 var(--mono);letter-spacing:.16em;color:var(--text);background:transparent;border:1px solid var(--line);clip-path:var(--cut9);cursor:pointer}
+.build:hover,.build:focus-visible{border-color:var(--accent);outline:none}
+.build:disabled{color:var(--dim);cursor:default;border-color:var(--line)}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin:36px 0 26px}
 .big b{display:block;font:300 112px/.86 var(--mono);letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--cand)}
 .big .cap{display:block;margin-top:16px}
@@ -224,7 +227,7 @@ select option{background:#0E131A;color:var(--text)}
 .opennote{margin:0;color:var(--dim);font-size:14px}
 .pick .pv{margin-top:30px;max-width:820px}
 @media (max-width:760px){.ptop{grid-template-columns:1fr}.panels{gap:6px}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
-@media (max-width:760px){main{padding:20px 18px 40px}.meta{margin-left:0;width:100%}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}}
+@media (max-width:760px){main{padding:20px 18px 40px}.bar{column-gap:12px}#name{flex:1 1 0}.meta{margin-left:0;width:100%;order:3}.build{padding:0 10px;letter-spacing:.12em}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 
@@ -936,6 +939,37 @@ const JS = `
   $('rows').addEventListener('scroll', function () {
     state.top = $('rows').scrollTop;
     if (state.data) renderList();
+  });
+
+  // Build showcase: the server writes showcase.html from the kept picks and opens it; the answer is the count.
+  var build = $('build');
+  if (build) build.addEventListener('click', function () {
+    if (build.disabled) return;
+    var said = $('built');
+    var nope = 'The showcase could not be built. Try again.';
+    function done(t) {
+      build.disabled = false;
+      build.textContent = 'BUILD SHOWCASE';
+      said.textContent = t;
+    }
+    build.disabled = true;
+    build.textContent = 'BUILDING';
+    said.textContent = 'Building the showcase. The pictures can take a little while.';
+    said.hidden = false;
+    if (typeof window.fetch !== 'function') { done(nope); return; }
+    window.fetch(addr('/showcase'), { method: 'POST', cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) {
+        return r.json().then(function (a) { return { ok: r.ok, a: a }; }, function () { return { ok: r.ok, a: null }; });
+      })
+      .then(function (x) {
+        var a = x.a || {};
+        if (x.ok && a.ok && typeof a.chapters === 'number') {
+          var n = a.chapters;
+          done('Showcase built with ' + n + (n === 1 ? ' chapter' : ' chapters')
+            + (a.reviewed ? ' from the kept picks.' : '. Nothing is kept yet, so these are the top picks by score, not reviewed.')
+            + ' It is showcase.html in the folder of the scan.');
+        } else done(typeof a.error === 'string' ? a.error : nope);
+      }, function () { done(nope); });
   });
 
   var block = $('data');

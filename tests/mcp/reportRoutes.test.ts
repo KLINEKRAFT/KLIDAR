@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -479,5 +479,67 @@ describe('report routes: decisions', () => {
     expect(post.status).toBe(405);
     expect(post.headers.get('allow')).toBe('GET');
     await post.arrayBuffer();
+  });
+});
+
+describe('report routes: the showcase', () => {
+  const build = (base: string, q: string, port: number, origin = `http://127.0.0.1:${port}`) =>
+    fetch(`${base}/showcase${q}`, { method: 'POST', headers: { origin } });
+
+  it('the showcase route writes the kept picks and opens them', async () => {
+    const open = vi.fn(async () => {});
+    const { base, q, id, cands, server, decisions, jobs } = await setup({ open });
+    decisions.set(id, pickId(id, cands[0]), { decision: 'keep' });
+    decisions.set(id, pickId(id, cands[2]), { decision: 'keep' });
+    const res = await build(base, q, server.port);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(await res.json()).toEqual({ ok: true, chapters: 2, reviewed: true });
+    const file = join(jobs.folder(id), 'showcase.html');
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file, 'utf8').match(/<section class="chapter /g)).toHaveLength(2);
+    // Built with coordinates off: the file holds none.
+    for (const c of cands) expect(readFileSync(file, 'utf8')).not.toContain(c.lat.toFixed(3));
+    expect(open).toHaveBeenCalledWith(file);
+    // Nothing kept: the top five, not reviewed.
+    decisions.set(id, pickId(id, cands[0]), null);
+    decisions.set(id, pickId(id, cands[2]), null);
+    expect(await (await build(base, q, server.port)).json()).toEqual({ ok: true, chapters: Math.min(5, cands.length), reviewed: false });
+  });
+
+  it('the showcase route refuses another Origin', async () => {
+    const open = vi.fn(async () => {});
+    const { base, q, id, server, jobs } = await setup({ open });
+    for (const origin of ['http://localhost:' + server.port, 'http://127.0.0.1:1', 'null']) {
+      const res = await build(base, q, server.port, origin);
+      expect(res.status, origin).toBe(403);
+      await res.arrayBuffer();
+    }
+    const none = await new Promise<number>((resolve, reject) => {
+      const r = request({ host: '127.0.0.1', port: server.port, path: `/report/${id}/showcase${q}`, method: 'POST' }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      r.on('error', reject);
+      r.end();
+    });
+    expect(none).toBe(403);
+    const wrong = await fetch(`${base}/showcase?t=wrong`, { method: 'POST', headers: { origin: `http://127.0.0.1:${server.port}` } });
+    expect(wrong.status).toBe(403);
+    await wrong.arrayBuffer();
+    expect(existsSync(join(jobs.folder(id), 'showcase.html'))).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('the showcase route takes only POST with an empty body, and an unknown scan gets 404', async () => {
+    const { base, q, id, server, jobs } = await setup({ open: vi.fn(async () => {}) });
+    const get = await fetch(`${base}/showcase${q}`);
+    expect(get.status).toBe(405);
+    expect(get.headers.get('allow')).toBe('POST');
+    await get.arrayBuffer();
+    const body = await fetch(`${base}/showcase${q}`, { method: 'POST', headers: { origin: `http://127.0.0.1:${server.port}` }, body: '{"picks":{"min_score":0}}' });
+    expect(body.status).toBe(400);
+    await body.arrayBuffer();
+    const gone = await build(`http://127.0.0.1:${server.port}/report/2026-01-01-0000-nothing`, q, server.port);
+    expect(gone.status).toBe(404);
+    await gone.arrayBuffer();
+    expect(existsSync(join(jobs.folder(id), 'showcase.html'))).toBe(false);
   });
 });

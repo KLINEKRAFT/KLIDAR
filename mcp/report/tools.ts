@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { DecisionStore } from '../decisions.js';
+import type { Decision, DecisionStore } from '../decisions.js';
 import type { LiveServer } from '../live/server.js';
 import { readTileOverview, type Job, type JobCandidate, type JobManager } from '../jobs.js';
 import { encodePng, shrink } from '../png.js';
@@ -18,6 +18,8 @@ import { pickId } from '../pickId.js';
 import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type PickDetail, type ReportData } from './data.js';
 import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, type PickLidar } from './pick.js';
 import { reportPage } from './page.js';
+import { buildShowcaseData, choosePicks, wordsFor, MAX_CHAPTERS, type PickRule } from './showcase.js';
+import { showcasePage } from './showcasePage.js';
 import { CHAT_IMAGE_BUDGET, CHAT_OVERVIEW_PX, MAX_SHOWN, POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull, type Tool, type ToolDeps, type ToolResult } from '../tools.js';
 
 export interface ReportDeps extends ToolDeps {
@@ -149,6 +151,37 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
   return data;
 }
 
+/** What write_showcase and the Build showcase button say when a scan has no possibilities. */
+export const SHOWCASE_EMPTY = 'This scan has no possibilities, so there is nothing to show.';
+/** The last line of write_showcase's answer when coordinates are left out. */
+export const SHOWCASE_ANON = 'Coordinates are left out, but someone who knows the ground could still match the aerial photo or the hillshade.';
+
+export type ShowcaseOutcome =
+  | { file: string; chapters: number; reviewed: boolean }
+  | { nothing: 'empty' | 'no-match' }
+  | { error: string };
+
+/**
+ * Writes showcase.html in the scan's folder. Doubts are keyed by rank, as Claude sees the picks; ranks not in
+ * the scan are ignored. A scan with no possibilities, or a rule that matches none, writes nothing.
+ */
+export async function writeShowcase(
+  job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps,
+  o: { decisions: Record<string, Decision>; rule?: PickRule; doubts?: Record<string, string>; title?: string; coordinates: boolean },
+): Promise<ShowcaseOutcome> {
+  if (!cands.length) return { nothing: 'empty' };
+  if (!choosePicks(cands, (c) => o.decisions[pickId(job.id, c)], o.rule).picks.length) return { nothing: 'no-match' };
+  const doubts: Record<string, string> = {};
+  for (const [rank, t] of Object.entries(o.doubts ?? {})) {
+    const c = cands.find((x) => String(x.rank) === rank.trim());
+    if (c && t.trim()) doubts[pickId(job.id, c)] = t.trim();
+  }
+  const data = await buildShowcaseData(job, cands, folder, deps, { decisions: o.decisions, rule: o.rule, doubts, title: o.title, coordinates: o.coordinates });
+  const file = join(folder, 'showcase.html');
+  try { writeFileSync(file, showcasePage(data)); } catch (e) { return { error: `The showcase could not be saved: ${e instanceof Error ? e.message : String(e)}` }; }
+  return { file, chapters: data.chapters.length, reviewed: data.reviewed };
+}
+
 const text = (t: string): Content => ({ type: 'text', text: t });
 const fail = (t: string): ToolResult => ({ content: [text(t)], isError: true });
 const POSSIBLE = 'These are possibilities only, picked by shape from lidar; none is a known or recorded site.';
@@ -227,6 +260,55 @@ export function createReportTools(d: { jobs: JobManager; decisions: DecisionStor
         }
         if (ranks.length > shown) content.push(text(`${ranks.length - shown} more sheets are in ${join(folder, 'sheets')}; candidate_views shows any rank here.`));
         return { content };
+      },
+    },
+
+    write_showcase: {
+      title: 'Write the showcase',
+      description: 'Write showcase.html for a scan: a self-contained picture page of its best possibilities, one chapter per pick with the hillshade, openness, contours, an aerial photo swipe and the 3D view, a Print version for paper, and its main doubt. Use this tool for any showcase, picture page, gallery or write-up page of scan results; never build one by hand. By default the chapters are the picks kept in the report (Keep), best first; with nothing kept, the top five by score, marked as not reviewed. picks takes a rule instead: min_score, limit and ranks. doubts sets the main doubt of a pick, keyed by rank, unless a note saved with that pick says otherwise. Coordinates are left out unless include_coordinates is true; set title too so a scan name does not give the place away. Saved in the scan\'s folder on this Mac and opened in the browser; nothing is uploaded.',
+      inputSchema: {
+        ...jobId,
+        picks: z.union([
+          z.literal('kept'),
+          z.object({
+            min_score: z.number().min(0).max(100).optional().describe('Only picks scoring at least this'),
+            limit: z.number().int().min(1).max(MAX_CHAPTERS).optional().describe(`At most this many chapters (at most ${MAX_CHAPTERS})`),
+            ranks: z.array(z.number().int().min(1)).max(MAX_CHAPTERS * 4).optional().describe('Only these ranks'),
+          }),
+        ]).optional().describe('Which picks become chapters: "kept" (the default) or a rule.'),
+        doubts: z.record(z.string(), z.string().max(400)).optional().describe('The main doubt to print for a pick, keyed by its rank, e.g. {"3": "Could be spoil from the pond"}'),
+        title: z.string().max(120).optional().describe('The page title. Without coordinates the default is "Scan of <date>", which names no place.'),
+        include_coordinates: z.boolean().optional().describe('Put each chapter\'s latitude and longitude, the scan name and the lidar project name in the file (default false).'),
+        open: z.boolean().optional().describe('Open the page in the browser when it is written (default true)'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      async handler(a) {
+        const j = need(a.job_id);
+        if (!isJob(j)) return j;
+        const coordinates = a.include_coordinates === true;
+        const rule: PickRule | undefined = a.picks;
+        const out = await writeShowcase(j, jobs.candidates(j.id), jobs.folder(j.id), d, {
+          decisions: d.decisions.all(j.id), rule, doubts: a.doubts, title: a.title, coordinates,
+        });
+        if ('error' in out) return fail(out.error);
+        if ('nothing' in out) {
+          if (out.nothing === 'empty') return { content: [text(SHOWCASE_EMPTY)] };
+          return { content: [text('No possibility in this scan matches that rule, so no showcase was written. list_candidates shows the scores and ranks there are.')] };
+        }
+        const n = out.chapters;
+        const which = !out.reviewed
+          ? `Nothing has been kept yet, so these are the top ${wordsFor(n).toLowerCase()} by score and are not reviewed.`
+          : rule && rule !== 'kept' ? 'They are the picks that match the rule given.' : 'They are the picks kept in the report, best first.';
+        let opened = '';
+        if (a.open !== false) {
+          if (!d.open) opened = ' This connector cannot open the browser here.';
+          else {
+            try { await d.open(out.file); opened = ' Opened it in the browser.'; } catch { opened = ' It could not be opened in the browser from here.'; }
+          }
+        }
+        const lines = [`Showcase written to ${out.file} with ${n} ${n === 1 ? 'chapter' : 'chapters'}. ${which}${opened} ${POSSIBLE}`];
+        if (!coordinates) lines.push(SHOWCASE_ANON);
+        return { content: [text(lines.join(' '))] };
       },
     },
 

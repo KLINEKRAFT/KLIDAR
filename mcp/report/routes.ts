@@ -1,7 +1,8 @@
-// The report's routes on the page server: the page in served mode, its data, and each pick's detail and
-// pictures on demand. Everything a pick needs from the lidar is read once and kept in the scan's folder
-// under cache/<pick>/, and requests for the same pick at the same time share one read. Nothing here sends
-// latitude or longitude except the coords route, which the page asks for only when Show coordinates is pressed.
+// The report's routes on the page server: the page in served mode, its data, each pick's detail and
+// pictures on demand, and the POSTs that save a decision and build the showcase. Everything a pick needs
+// from the lidar is read once and kept in the scan's folder under cache/<pick>/, and requests for the same
+// pick at the same time share one read. Nothing here sends latitude or longitude except the coords route,
+// which the page asks for only when Show coordinates is pressed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
@@ -17,7 +18,7 @@ import { POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull } from '../tools.js';
 import { factsFor, summarise, REJECT_REASONS, type DecisionKind, type ReliefPatch, type ReportData } from './data.js';
 import { reportPage } from './page.js';
 import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
-import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
+import { AERIAL_BUDGET_MS, SHOWCASE_EMPTY, writeShowcase, type ReportDeps } from './tools.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const PICK = /^[0-9a-f]{12}$/;
@@ -290,24 +291,46 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
     return json(res, 200, { ok: true, counts: decisions.counts(job.id, live) });
   };
 
+  /**
+   * POST /report/<id>/showcase, with an empty body: writes showcase.html from the kept picks (the top five when
+   * nothing is kept), coordinates left out, and opens it. Presses at the same time share one build.
+   */
+  const showcase = async (c: RouteCtx, job: Job): Promise<void> => {
+    const { res, send, json } = c;
+    const body = await readBody(c.req);
+    if (body === 'too-large') {
+      res.once('finish', () => c.req.destroy());
+      return send(res, 413, 'Too large', { connection: 'close' });
+    }
+    if (body === 'failed' || body.trim() !== '') return send(res, 400, 'Bad request');
+    const out = await once(`${job.id}/showcase`, () => writeShowcase(job, jobs.candidates(job.id), jobs.folder(job.id), deps, {
+      decisions: decisions.all(job.id), rule: 'kept', coordinates: false,
+    }));
+    if ('error' in out) return json(res, 500, { error: 'The showcase could not be saved.' });
+    if ('nothing' in out) return json(res, 409, { error: SHOWCASE_EMPTY });
+    if (deps.open) { try { await deps.open(out.file); } catch { /* written all the same; it is in the scan's folder */ } }
+    return json(res, 200, { ok: true, chapters: out.chapters, reviewed: out.reviewed });
+  };
+
   return async (c) => {
     if (!c.path.startsWith('/report/')) return false;
     const parts = c.path.slice('/report/'.length).split('/');
     const [id, sub, p, file] = [parts[0], parts[1], parts[2], parts[3]];
     const shapeOk = ID.test(id) && (
       parts.length === 1
-      || (parts.length === 2 && ['data', 'overview.png', 'aerial.jpg', 'coords', 'decide'].includes(sub))
+      || (parts.length === 2 && ['data', 'overview.png', 'aerial.jpg', 'coords', 'decide', 'showcase'].includes(sub))
       || (sub === 'pick' && PICK.test(p) && (parts.length === 3 || (parts.length === 4 && (file === 'aerial.jpg' || Object.hasOwn(PANEL_FILE, file)))))
     );
     if (!shapeOk) { c.send(c.res, 404, 'Not found'); return true; }
-    const want = sub === 'decide' && parts.length === 2 ? 'POST' : 'GET';
+    const want = (sub === 'decide' || sub === 'showcase') && parts.length === 2 ? 'POST' : 'GET';
     if (c.method !== want) { c.send(c.res, 405, 'Method not allowed', { allow: want }); return true; }
     if (want === 'POST') {
       // Only the page's own POSTs: another site's page in the same browser has a different Origin, or none.
       if (!c.sameOrigin) { c.send(c.res, 403, 'Forbidden', { connection: 'close' }); return true; }
       const job = jobs.get(id);
       if (!job) { c.send(c.res, 404, 'Not found', { connection: 'close' }); return true; }
-      await decide(c, job);
+      if (sub === 'showcase') await showcase(c, job);
+      else await decide(c, job);
       return true;
     }
     c.req.resume();
