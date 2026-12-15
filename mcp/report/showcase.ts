@@ -15,7 +15,7 @@ import { readCachedAerial } from '../aerial.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { SHEET_TIMEOUT_MS, orNull } from '../tools.js';
 import type { ReliefPatch } from './data.js';
-import { aerialOf, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
+import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
 import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
 
 export const MAX_CHAPTERS = 12;
@@ -89,6 +89,8 @@ export interface ShowcaseData {
   ledger: { rank: number; score: number; d: number; h: number; alt: string }[];
   plate0: { image: string; marks: { n: number; fx: number; fy: number }[] };
   reviewed: boolean; coordinates: boolean;
+  /** True for a survey's showcase, which says "survey" where a scan's says "scan". */
+  survey?: boolean;
 }
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
@@ -142,7 +144,10 @@ async function assemble<T extends JobCandidate>(
       if (left <= 0) return null;
       try { return await orNull(aerial(folder, id, pickAerialUrl(c)), left); } catch { return null; }
     })();
-    const pts = deps.points ? orNull(deps.points(c), limit).catch(() => null) : Promise.resolve(null);
+    // The point cloud the review page or an earlier report kept is used as it is; otherwise it is read now and kept.
+    const keptPts = keptPoints(folder, id);
+    const pts = keptPts ? Promise.resolve(keptPts)
+      : deps.points ? orNull(deps.points(c).then((p) => { if (p) keepPoints(folder, id, p); return p; }), limit).catch(() => null) : Promise.resolve(null);
     const [read, photoBytes, points] = await Promise.all([readPickLidar(c, deps, limit).catch(() => null), photo, pts]);
     if (read) {
       const pngs = panelPngs(read.panels.panels);
@@ -227,11 +232,12 @@ export async function buildSurveyShowcaseData(
   const ranked = picks.map((c) => ({ ...c, rank: c.overall }));
   const idOf = (c: SurveyCandidate) => pickId(c.jobId, c);
   const date = s.created.slice(0, 10);
-  return assemble(ranked, deps, {
+  const data = await assemble(ranked, deps, {
     idOf, folderOf: (c) => (o.folderOf ? o.folderOf(c.jobId) : folder),
     place: (c) => o.at?.(idOf(c)) ?? { fx: 0.5, fy: 0.5 },
   }, {
     decisionOf: o.decisionOf, rule: o.rule, doubts: o.doubts, coordinates: o.coordinates,
     title: o.title ?? (o.coordinates ? s.name : `Survey of ${date}`), date, engine: o.engine ?? ENGINE_VERSION, hero: o.hero,
   });
+  return { ...data, survey: true };
 }

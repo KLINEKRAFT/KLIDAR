@@ -1,6 +1,8 @@
 // What the report gathers for one pick, shared by write_report's file and the page server's routes, so the
 // two cannot drift: the lidar read (panels, then relief), the panels as PNG layers, the aerial photo's
 // address and request, and the pick's detail put together from whatever arrived.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { JobCandidate } from '../jobs.js';
 import { encodePng, pasteGray, raster } from '../png.js';
 import { lidarPanels, pickWindow, type PickWindow } from '../lidarViews.js';
@@ -31,6 +33,31 @@ export const aerialOf = (deps: ReportDeps) => deps.aerial ?? ((f: string, n: str
 
 /** The aerial photo of a pick's window; the window is known without the lidar. */
 export const pickAerialUrl = (x: JobCandidate): string => aerialUrlForWindow(pickWindow(x));
+
+/**
+ * A pick's kept point cloud: one file in the folder of its scan, shared by the served report, the saved
+ * report and the showcase, so points read once for any of them are there for the others.
+ */
+export const pointsFile = (folder: string, id: string): string => join(folder, 'cache', id, 'points.json');
+
+/** The kept point cloud of a pick, or null when there is none or it cannot be read. */
+export function keptPoints(folder: string, id: string): PointPatch | null {
+  try {
+    const file = pointsFile(folder, id);
+    if (!existsSync(file)) return null;
+    const p = JSON.parse(readFileSync(file, 'utf8')) as PointPatch;
+    return typeof p?.n === 'number' && typeof p.xy === 'string' && typeof p.z === 'string' ? p : null;
+  } catch { return null; }
+}
+
+/** Best effort: points that cannot be kept are still used this time. */
+export function keepPoints(folder: string, id: string, p: PointPatch): void {
+  try {
+    const file = pointsFile(folder, id);
+    mkdirSync(join(folder, 'cache', id), { recursive: true });
+    writeFileSync(file, JSON.stringify(p));
+  } catch { /* used without keeping */ }
+}
 
 export interface PickLidar { panels: { panels: PanelSet; win: PickWindow }; relief?: ReliefPatch }
 

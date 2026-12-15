@@ -20,7 +20,7 @@ import type { Survey, SurveyManager } from '../surveys.js';
 import { POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull } from '../tools.js';
 import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type ReliefPatch, type ReportData } from './data.js';
 import { reportPage } from './page.js';
-import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
+import { aerialOf, keepPoints, keptPoints as readKeptPoints, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
 import { composeSurveyMap, surveyFacts, surveySummaries } from './surveyData.js';
 import { AERIAL_BUDGET_MS, SHOWCASE_EMPTY, SURVEY_SHOWCASE_EMPTY, pngSize, writeShowcase, writeSurveyShowcase, type ReportDeps, type ShowcaseOutcome } from './tools.js';
 
@@ -152,13 +152,14 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
   };
 
   const pointsKey = (job: Job, p: string) => `${job.id}/${p}/points`;
-  const keptPoints = (job: Job, p: string) => () => readJson<PointPatch>(join(cacheDir(job, p), 'points.json'));
+  // The same kept file the saved report and the showcase read and write.
+  const keptPoints = (job: Job, p: string) => () => readKeptPoints(jobs.folder(job.id), p);
   const points = (job: Job, x: JobCandidate, p: string): Promise<PointPatch | null> => {
     if (!deps.points) return Promise.resolve(null);
     return slow(pointsKey(job, p), keptPoints(job, p), async () => {
-      const got = await orNull(deps.points!(x), deps.pointsBudgetMs ?? POINTS_BUDGET_MS);
-      if (got) keep(cacheDir(job, p), 'points.json', JSON.stringify(got));
-      return got;
+      // Kept when they arrive, even after this request stopped waiting, so the next ask has them.
+      const work = deps.points!(x).then((got) => { if (got) keepPoints(jobs.folder(job.id), p, got); return got; });
+      return orNull(work, deps.pointsBudgetMs ?? POINTS_BUDGET_MS);
     });
   };
 

@@ -16,7 +16,7 @@ import type { PanelSet } from '../views.js';
 import { aerialUrlForArea, readCachedAerial } from '../aerial.js';
 import { pickId } from '../pickId.js';
 import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type PickDetail, type PickSummary, type ReportData } from './data.js';
-import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, type PickLidar } from './pick.js';
+import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, pickDetail, readPickLidar, type PickLidar } from './pick.js';
 import { reportPage } from './page.js';
 import { buildShowcaseData, buildSurveyShowcaseData, choosePicks, wordsFor, MAX_CHAPTERS, type PickRule } from './showcase.js';
 import { composeSurveyMap, surveyFacts, surveySummaries, type SurveyFacts } from './surveyData.js';
@@ -47,21 +47,35 @@ const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
 const pngUrl = (png: Uint8Array) => `data:image/png;base64,${b64(png)}`;
 const jpegUrl = (jpg: Uint8Array) => `data:image/jpeg;base64,${b64(jpg)}`;
 
-/** Read the points of several candidates, a few at a time, and stop waiting when the time is up. */
-async function gatherPoints(list: JobCandidate[], deps: ToolDeps): Promise<Map<JobCandidate, PointPatch>> {
+/** A pick to show in full in the file: the candidate, its id, and the folder of the scan it belongs to. */
+interface DetailItem { x: JobCandidate; id: string; folder: string }
+
+/**
+ * The point clouds of several picks. Ones kept in the scan folder are always used, as kept aerial photos are.
+ * The rest are read a few at a time until the time is up, and each is kept when it arrives, even after the
+ * time is up, so the next report or showcase has it.
+ */
+async function gatherPoints(items: DetailItem[], deps: ToolDeps): Promise<Map<JobCandidate, PointPatch>> {
   const got = new Map<JobCandidate, PointPatch>();
-  if (!deps.points || !list.length) return got;
-  const queue = [...list];
+  const queue: DetailItem[] = [];
+  for (const it of items) {
+    const kept = keptPoints(it.folder, it.id);
+    if (kept) got.set(it.x, kept); else queue.push(it);
+  }
+  if (!deps.points || !queue.length) return got;
+  const workers = Math.min(POINTS_AT_ONCE, queue.length);
   let open = true;
   const worker = async () => {
-    for (let x = queue.shift(); x && open; x = queue.shift()) {
-      const p = await deps.points!(x).catch(() => null);
-      if (p && open) got.set(x, p);
+    for (let it = queue.shift(); it && open; it = queue.shift()) {
+      const p = await deps.points!(it.x).catch(() => null);
+      if (!p) continue;
+      keepPoints(it.folder, it.id, p);
+      if (open) got.set(it.x, p);
     }
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    Promise.all(Array.from({ length: Math.min(POINTS_AT_ONCE, list.length) }, worker)),
+    Promise.all(Array.from({ length: workers }, worker)),
     new Promise<void>((done) => { timer = setTimeout(done, deps.pointsBudgetMs ?? POINTS_BUDGET_MS); }),
   ]);
   open = false;
@@ -87,9 +101,6 @@ function aerialInTime(deps: ReportDeps): InTime {
   };
 }
 
-/** A pick to show in full in the file: the candidate, its id, and the folder of the scan it belongs to. */
-interface DetailItem { x: JobCandidate; id: string; folder: string }
-
 /**
  * The file's full detail for each item: panels, aerial photo, relief and points. Panels and points are read a
  * few at a time; every aerial request starts at once, under inTime's budget, because a pick's window is known
@@ -114,10 +125,9 @@ async function gatherDetails(items: DetailItem[], deps: ReportDeps, inTime: InTi
       Object.assign(g, read);
     }
   };
-  const xs = items.map((it) => it.x);
   const [, points, pickPhotos] = await Promise.all([
     Promise.all(Array.from({ length: Math.min(DETAILS_AT_ONCE, items.length) }, worker)),
-    gatherPoints(xs, deps),
+    gatherPoints(items, deps),
     photos,
   ]);
   const details: Record<string, PickDetail> = {};

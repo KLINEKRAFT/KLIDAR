@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Job, JobCandidate } from '../../mcp/jobs';
@@ -135,6 +135,29 @@ describe('buildShowcaseData', () => {
     expect(off.chapters[0].points!.year).toBe(2020);
     const on = await buildShowcaseData(JOB, [cand(1, 90)], folder(), deps, { decisions: {}, coordinates: true });
     expect(JSON.stringify(on)).toContain('XX_Sampleville_2020');
+  });
+
+  it('a chapter uses the point cloud the review page kept, without asking again', async () => {
+    const c = cand(1, 90), f = folder();
+    const dir = join(f, 'cache', pickId(JOB.id, c));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'points.json'), JSON.stringify({ n: 9, halfM: 75, riseM: 4, dataset: 'XX_Sampleville_2020', year: 2020, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' }));
+    const points = vi.fn(async () => null);
+    const data = await buildShowcaseData(JOB, [c], f, baseDeps({ points }), { decisions: {}, coordinates: false });
+    expect(data.chapters[0].points!.n).toBe(9);
+    expect(points).not.toHaveBeenCalled();
+    // The dataset name is still left out with coordinates off.
+    expect(JSON.stringify(data)).not.toContain('Sampleville');
+  });
+
+  it('a point cloud read for a chapter is kept for the report and the next showcase', async () => {
+    const c = cand(1, 90), f = folder();
+    const patch = { n: 4, halfM: 75, riseM: 4, dataset: 'TEST_Lidar_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
+    const points = vi.fn(async () => patch);
+    await buildShowcaseData(JOB, [c], f, baseDeps({ points }), { decisions: {}, coordinates: false });
+    expect(JSON.parse(readFileSync(join(f, 'cache', pickId(JOB.id, c), 'points.json'), 'utf8')).n).toBe(4);
+    await buildShowcaseData(JOB, [c], f, baseDeps({ points }), { decisions: {}, coordinates: false });
+    expect(points).toHaveBeenCalledTimes(1);
   });
 
   it('a scan with no possibilities throws ShowcaseEmpty', async () => {

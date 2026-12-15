@@ -360,6 +360,56 @@ describe('write_report and open_report', () => {
     expect(html).toMatch(/Lidar points in 3D/);
   });
 
+  it('a point cloud kept in the scan folder is used when the points service gives nothing', async () => {
+    const never = vi.fn(() => new Promise<null>(() => {}));
+    const { tools, id, d, jobs } = await scanned({ points: never, pointsBudgetMs: 30 });
+    const top = [...jobs.candidates(id)].sort((a, b) => a.rank - b.rank)[0];
+    const dir = join(jobs.folder(id), 'cache', pickId(id, top));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'points.json'), JSON.stringify({ n: 7, halfM: 75, riseM: 4, dataset: 'TEST_Lidar_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' }));
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const data = dataOf(pageOf(d, id));
+    expect(data.details[pickId(id, top)].points!.n).toBe(7);
+    // The kept one is not asked for again; only the other pick is.
+    expect(never).toHaveBeenCalledTimes(1);
+  });
+
+  it('a kept point cloud does not bring its lidar project name into a report written without coordinates', async () => {
+    const { tools, id, d, jobs } = await scanned({ points: vi.fn(async () => null) });
+    const top = [...jobs.candidates(id)].sort((a, b) => a.rank - b.rank)[0];
+    const dir = join(jobs.folder(id), 'cache', pickId(id, top));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'points.json'), JSON.stringify(MADE_UP_POINTS));
+    await tools.write_report.handler({ job_id: id, top: 1, coordinates: false });
+    const html = pageOf(d, id);
+    expect(dataOf(html).details[pickId(id, top)].points!.n).toBe(2);
+    expect(html).not.toContain('Sampleville');
+    expect(html).not.toContain('"dataset"');
+  });
+
+  it('point clouds read for a report are kept, so the next report does not ask again', async () => {
+    const { tools, id, jobs, points } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    expect(points).toHaveBeenCalledTimes(2);
+    const top = [...jobs.candidates(id)].sort((a, b) => a.rank - b.rank)[0];
+    expect(existsSync(join(jobs.folder(id), 'cache', pickId(id, top), 'points.json'))).toBe(true);
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    expect(points).toHaveBeenCalledTimes(2);
+  });
+
+  it('a point cloud that arrives after the budget is still kept for the next report', async () => {
+    const patch = { n: 5, halfM: 75, riseM: 4, dataset: 'TEST_Lidar_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
+    const slow = vi.fn(() => new Promise<typeof patch>((done) => setTimeout(() => done(patch), 120)));
+    const { tools, id, d, jobs } = await scanned({ points: slow, pointsBudgetMs: 30 });
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    const top = [...jobs.candidates(id)].sort((a, b) => a.rank - b.rank)[0];
+    expect(dataOf(pageOf(d, id)).details[pickId(id, top)].points).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 200));
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    expect(dataOf(pageOf(d, id)).details[pickId(id, top)].points!.n).toBe(5);
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+
   it('points that are slow to arrive do not hold the report up', async () => {
     const never = vi.fn(() => new Promise<null>(() => {}));
     const { tools, id, d } = await scanned({ points: never, pointsBudgetMs: 30 });
@@ -684,6 +734,7 @@ describe('the report and showcase of a survey', () => {
     expect((html.match(/<section class="chapter /g) ?? []).length).toBe(2);
     expect(html).toContain('Could be a spoil heap');
     expect(html).toContain(`Survey of ${s.created.slice(0, 10)}`);
+    expect(html).toContain('ALSO ON THIS SURVEY');
     expect(html).not.toContain('Test survey');
     expect(html).not.toContain('Spot 1');
     expect(textOf(r)).toMatch(/2 chapters/);

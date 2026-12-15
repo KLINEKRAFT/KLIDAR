@@ -377,8 +377,9 @@ const JS = `
     list.forEach(function (a) {
       var row = h('div', 'area');
       row.appendChild(h('span', 'an', a.name));
-      var when = typeof a.seconds === 'number' ? fmt(Math.round(a.seconds / 60)) + ' min' : (STATES[a.state] || a.state);
-      row.appendChild(h('span', 'at', fmt(a.tiles) + ' tiles \\u00b7 ' + when));
+      var mins = typeof a.seconds === 'number' ? Math.round(a.seconds / 60) : -1;
+      var when = mins < 0 ? (STATES[a.state] || a.state) : mins < 1 ? 'under 1 min' : fmt(mins) + ' min';
+      row.appendChild(h('span', 'at', fmt(a.tiles) + (a.tiles === 1 ? ' tile' : ' tiles') + ' \\u00b7 ' + when));
       var bar = h('span', 'abar'), line = h('i');
       line.style.width = (max > 0 ? pct(a.tiles / max) : 0) + '%';
       bar.appendChild(line);
