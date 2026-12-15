@@ -15,7 +15,7 @@ import { readCachedAerial } from '../aerial.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { SHEET_TIMEOUT_MS, orNull } from '../tools.js';
 import type { ReliefPatch } from './data.js';
-import { aerialOf, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
+import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
 import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
 
 export const MAX_CHAPTERS = 12;
@@ -144,7 +144,10 @@ async function assemble<T extends JobCandidate>(
       if (left <= 0) return null;
       try { return await orNull(aerial(folder, id, pickAerialUrl(c)), left); } catch { return null; }
     })();
-    const pts = deps.points ? orNull(deps.points(c), limit).catch(() => null) : Promise.resolve(null);
+    // The point cloud the review page or an earlier report kept is used as it is; otherwise it is read now and kept.
+    const keptPts = keptPoints(folder, id);
+    const pts = keptPts ? Promise.resolve(keptPts)
+      : deps.points ? orNull(deps.points(c).then((p) => { if (p) keepPoints(folder, id, p); return p; }), limit).catch(() => null) : Promise.resolve(null);
     const [read, photoBytes, points] = await Promise.all([readPickLidar(c, deps, limit).catch(() => null), photo, pts]);
     if (read) {
       const pngs = panelPngs(read.panels.panels);
