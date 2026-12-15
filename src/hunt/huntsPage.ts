@@ -10,7 +10,6 @@ import { matchFinds } from '../notebook/match';
 import { findNumber } from '../notebook/types';
 
 const STATUS: Record<Hunt['status'], string> = { queued: 'Queued', running: 'Scanning', paused: 'Paused', done: 'Finished' };
-const LAW = 'Every result is a possible mound for desk review, not confirmed sites. Never dig or visit; possible burials are protected by Oklahoma law (21 O.S. 1168) and ARPA. Report to the Oklahoma Archeological Survey, (405) 325-7211.';
 
 const progress = (h: Hunt) => {
   const pct = h.tiles_total ? Math.round(((h.tiles_done + h.tiles_failed) / h.tiles_total) * 100) : 0;
@@ -118,7 +117,6 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
       el('p', { className: 'lede', text: 'Scan a whole area, tile by tile, with the same scan as the map. Results wait here as a ranked queue of possible mounds.' }),
       el('div', { className: 'acct-row hunt-head' }, el('span', { className: 'mono hint', text: hunts ? `${hunts.length} hunts` : error || 'Loading...' }), add),
       el('div', { className: 'hunt-list', attrs: { role: 'list' } }, ...(hunts && !hunts.length ? [el('p', { className: 'empty', text: 'No hunts yet. Tap New hunt and outline an area on the map.' })] : rows)),
-      el('p', { className: 'mono hint', text: LAW }),
     ];
   };
 
@@ -177,7 +175,6 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
         : scannedNow ? `${scannedNow} tiles scanned. The server also scans once a day on its own.` : 'The server scans once a day on its own; Scan now keeps it going while this page is open.' }),
       el('h3', { text: `Review queue${rows ? ` · ${rows.length}` : ''}` }),
       list,
-      el('p', { className: 'mono hint', text: LAW }),
     ];
   };
 

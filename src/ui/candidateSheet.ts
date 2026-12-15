@@ -150,7 +150,6 @@ export function mountCandidateSheet(root: HTMLElement, store: Store<AppState>, d
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: `${c.id} · ${c.title}` }), el('span', { className: 'mono cand-score', text: String(c.score) })),
       c.recorded ? el('p', { className: 'cap', text: 'Already recorded' }) : '',
-      el('p', { className: 'hint', text: 'A possibility, not a confirmed site. Most rises like this turn out to be natural or modern.' }),
       tiles,
       el('div', { className: 'cap sec', text: 'Cross-sections' }), sections,
       el('div', { className: 'cap sec', text: 'Measurements' }),

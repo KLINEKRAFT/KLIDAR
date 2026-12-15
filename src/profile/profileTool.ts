@@ -125,7 +125,7 @@ export function mountProfileTool(
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Profile' }), el('span', { className: 'cap', text: '1 m lidar' })),
       meta, chart, reading,
-      el('p', { className: 'hint', text: 'A reading of the ground shape only: a possibility to look at, not a confirmed site. Look from the desk; do not go to the spot or dig.' }),
+      el('p', { className: 'hint', text: 'A reading of the ground shape only.' }),
       el('div', { className: 'hunt-acts' }, redraw, close),
     );
     let key = '';

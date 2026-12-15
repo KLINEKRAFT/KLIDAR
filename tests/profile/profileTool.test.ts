@@ -57,7 +57,7 @@ test('tap the start, tap the end, then the sheet shows the profile and a possibl
   expect(sheet.textContent).toMatch(/80 m line/);
   expect(sheet.textContent).toMatch(/Rounded rise 1\.5 m high/);
   expect(sheet.textContent).toMatch(/possible/);
-  expect(sheet.textContent).toMatch(/not a confirmed site/i);
+  expect(sheet.textContent).not.toMatch(/not a confirmed site|do not go to the spot/i);
   const line = (map.sources['profile-line'].data as GeoJSON.FeatureCollection).features;
   expect(line.some((f) => f.geometry.type === 'LineString')).toBe(true);
 });
