@@ -366,6 +366,19 @@ Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing 
 - **Limits:** COPC only. A Web Mercator (EPSG:3857) file is read as ground metres, so its box and density are off by about 1.2x at 36 N. Plain LAS and LAZ is the next milestone (needs a pass over the whole file). A file whose classification is mostly unclassified shows a low ground share. The iPhone file picker was not tested; the input uses `accept=".laz"`, so if iOS greys files out, drop the attribute.
 - **Not done:** drone DEM (GeoTIFF) as a terrain view; keeping the file between visits.
 
+## 2025 lidar, USGS D25 (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-d25-lidar-design.md`. Plan: `docs/superpowers/plans/2026-12-15-d25-lidar.md`.
+
+- **What:** the 3D view gets a third Source, "2025 lidar", offered only where the USGS project OK_ArkansasCacheLCimarron_D25 reaches (Muskogee to Cherokee, the Spiro and Poteau area, Lawton, Woodward and Alva; not Tulsa, Oklahoma City, Bartlesville, Stillwater, Enid, Ada or Idabel). The row shows 3DEP, 2025 lidar and My file as they apply. The page still opens on 3DEP, or on My file when that covers the spot; 2025 lidar loads only when tapped. Same colours, slice, exploded view and density line (`n points · USGS D25 2025 · density points/m2 · ground% ground · 150 m box`).
+- **Why:** about 3.4 times the ground points of the 2016 data near Muskogee (10.9 against 3.2 ground points per m2; 78% against 61% of 1 m cells with a ground return), ground heights within about 20 cm.
+- **How:** a committed run-length table of the 78,730 published tiles (`src/pointcloud/d25Coverage.ts`, made by `scripts/build-d25-coverage.mjs` from the public tile lists) lets the phone work out which 2000 ft tiles a box touches, so nothing about the spot is sent. One narrow function, `api/d25-tile`, streams a single tile from the USGS host: block 1 to 6, tile in the table, redirects refused, nothing cached, and only for a signed-in user (Supabase access token checked, no secret key). The worker reads each tile whole, one at a time, with laz-perf, keeps the points in the box, and converts feet to metres from the tile's own projection text.
+- **Checked on real data:** the real Muskogee tile (24.5 MB) through the reader in Node and in a 390 x 844 browser with the real worker: 407,074 points in the 150 m box, 18 points/m2, 59% ground, edges at exactly 75 m. The relay and its sign-in check were tested against fakes only.
+- **Open risk, check on the preview:** whether Vercel streams 24 MB tiles inside its time and bandwidth limits on this plan (`maxDuration` is 300 s, as for hunt-work, and must stay at or above the phone's 120 s wait). Sign in on the preview, open a 3D view near Muskogee, choose 2025 lidar. Also open one near Spiro, around 35.27 N, -95.26 W, where north and south tiles meet (checked on real tiles: the block 3 sliver there adds about 0.6% extra points). A box over a tile corner needs up to four tiles (about 100 MB).
+- **Limits:** terrain views (relief, sky view, contours) are unchanged, because USGS has not published a 1 m DEM for D25. Progress counts tiles, not bytes inside a tile. No tile cache, so each view downloads its tiles again. If any tile fails after one retry the read fails (it never shows a thinner cloud with a wrong density).
+- **Also fixed:** a source switch or leaving the 3D page now stops a running read (3DEP, own file and 2025 lidar), which closes the old "stale read keeps running" note from the own point cloud review.
+- **Not done:** the other D25 uses (a 1 m DEM from the points), other USGS projects, and tile caching.
+
 ## Mound pins with 3D (2026-12-15)
 
 Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs/superpowers/plans/2026-12-15-mound-pins-3d.md`. File format: `docs/mound-list.md`.
