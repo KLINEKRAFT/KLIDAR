@@ -405,3 +405,13 @@ Design: `docs/superpowers/specs/2026-12-14-live-survey-map-design.md`. Plan: `do
 - **Privacy:** the server listens on `127.0.0.1` only. Every request needs a random token and a `127.0.0.1:<port>` Host header, and POSTs only from its own page. The page loads nothing from the internet and is never sent latitude or longitude, only positions projected into 0..1 page units. The reports index links the live view of a running scan or survey once the server is up.
 - **Time running:** the top row shows how long the scan or survey has run since it last started or resumed. The connector sends a length of time (never a clock time) and the page counts on from it; Pause keeps the last value on screen, and Resume starts again from zero. A page opened while paused or finished shows nothing.
 - **Not done:** checking it in a browser on the Mac (Task 7, Colin's). The port and token are kept in `~/.klidar/live-view.json` (0600; a new token at the first start after 30 days or when the saved port is taken), so a page left open across a restart shows "Connector stopped" and reconnects by itself once the scan is running again.
+
+## Scan report and showcase (next task, planned 2026-12-15, Mac connector)
+
+Design: `docs/superpowers/specs/2026-12-15-scan-report-design.md` (approved by Colin 2026-12-15). Plan: `docs/superpowers/plans/2026-12-15-scan-report.md`. Not built yet.
+
+- **What:** one look for every scan, survey and chat-made result. The report becomes a map and ranked list with an aerial slider over the lidar, and Keep, Not sure and Reject with reject reasons. A showcase page is built from the kept picks, with an aerial swipe, the 3D point view and a print version.
+- **How:** `write_report` keeps writing one self-contained file as a read-only snapshot. `open_report` opens the same page through the live view's page server, where decisions are saved in the scan's folder and any pick loads on demand. A new tool, `write_showcase`, replaces hand-built result pages.
+- **Order:** four milestones, a PR each: the report look, the served report and decisions, the showcase and print, the survey report.
+- **Privacy:** the pages load nothing from the internet. The connector asks the USDA NAIP service for aerial photos, the one the app's Aerial photos layer uses. A served page gets positions as page units, and coordinates are left out of the showcase file unless asked for.
+- **Later:** a second plan for the closer-look tools: cross-section, sun-angle slider and older aerial years.
