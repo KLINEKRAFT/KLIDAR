@@ -64,9 +64,12 @@ describe('waterMask', () => {
   });
 });
 
-function judge(g: Grid, opts: { mask?: Uint8Array; ponds?: [number, number][][] }) {
+const judge = (g: Grid, opts: { mask?: Uint8Array; ponds?: [number, number][][] }) => judgeAt(g, 178, opts);
+
+/** The rise centred at column 150, the given row, on a 300-cell grid. */
+function judgeAt(g: Grid, row: number, opts: { mask?: Uint8Array; ponds?: [number, number][][] }) {
   const blobs = findBlobs(g, riseHeight(g));
-  const b = blobs.find((o) => Math.hypot(o.cx - 150, o.cy - (300 - 178)) < 6)!;
+  const b = blobs.find((o) => Math.hypot(o.cx - 150, o.cy - (300 - row)) < 6)!;
   const flow = flowAccumulation(g);
   const pens = penalties(g, b, blobs, flow, [], opts);
   return { b, pens, ...scoreBlob(b, 3, domeMatch(g, b), pens) };
@@ -96,10 +99,26 @@ describe('pond penalty', () => {
     expect(r.evidence.join(' ')).toMatch(/Mapped pond or reservoir \d+ m away \(USGS NHD\)/);
   });
 
-  it('a round rise beside a pond is not marked: a mound by a water-filled borrow pit, not a dam', () => {
-    const g = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 1.2);
+  it('a tall round rise beside a pond is not marked: a mound by a water-filled borrow pit, not a dam', () => {
+    const g = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 2.5);
     const ring: [number, number][] = [[140, 300 - 140], [160, 300 - 140], [160, 300 - 159], [140, 300 - 159], [140, 300 - 140]];
     expect(judge(g, { mask: waterMask(g), ponds: [ring] }).pens).toEqual([]);
+  });
+
+  it('a low round rise beside a pond is marked: a heap of spoil from digging it is round too', () => {
+    const g = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 1.2);
+    const r = judge(g, { mask: waterMask(g) });
+    expect(r.pens.map((p) => p.kind)).toEqual(['pond']);
+    expect(r.pens[0].weight).toBe(POND_WEIGHT);
+    expect(r.alt).toBe('Pond dam or spoil');
+  });
+
+  it('water a little over 8 m from the foot still counts; water 20 m out does not', () => {
+    // Pond edge at row 162; a 14 m dome's foot 10 m beyond it (centre row 179) and 20 m beyond it (row 189).
+    const near = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 179, 14, 1.2);
+    const far = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 189, 14, 1.2);
+    expect(judgeAt(near, 179, { mask: waterMask(near) }).pens.map((p) => p.kind)).toEqual(['pond']);
+    expect(judgeAt(far, 189, { mask: waterMask(far) }).pens).toEqual([]);
   });
 
   it('a pond well away from the rise changes nothing', () => {
