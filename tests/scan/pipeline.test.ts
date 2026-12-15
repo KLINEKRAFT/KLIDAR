@@ -292,3 +292,22 @@ test('a large mound standing on higher shared ground keeps its side slope', () =
   expect(big).toHaveLength(2);
   for (const c of big) expect(c.evidence.some((e) => /Steep sides: (1[0-9]|[2-9][0-9])%/.test(e))).toBe(true);
 });
+
+test('two joined domes that both tracers find are listed once each', () => {
+  for (const [r1, h1, r2, h2, d] of [[15, 1.5, 15, 1.0, 26], [12, 1.2, 12, 1.2, 22], [20, 2, 14, 1, 30]]) {
+    const g = flat(200, 200);
+    dome(g, 100 - d / 2, 100, r1, h1); dome(g, 100 + d / 2, 100, r2, h2);
+    const c = runPipeline(g, { maxCandidates: 400 });
+    expect(c.length).toBe(2);
+    expect(c.filter((k) => k.x < 100).length).toBe(1);
+    expect(c.filter((k) => k.x > 100).length).toBe(1);
+  }
+});
+
+test('two domes that touch but do not overlap are both listed', () => {
+  const g = flat(200, 200);
+  dome(g, 88, 100, 12, 1.2); dome(g, 112, 100, 12, 1);
+  const c = runPipeline(g, { maxCandidates: 400 });
+  expect(c.filter((k) => k.x < 100).length).toBe(1);
+  expect(c.filter((k) => k.x > 100).length).toBe(1);
+});

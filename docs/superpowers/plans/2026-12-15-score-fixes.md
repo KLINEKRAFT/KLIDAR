@@ -39,9 +39,9 @@
 
 ### Task 2: Remove duplicates
 
-- [ ] **Step 1: Failing tests** (`tests/scan/dedupe.test.ts`, `tests/scan/pipeline.test.ts`): `sameRise` is true when more than half of the smaller sorted cell list is shared, false at exactly half; `dropDuplicates` keeps the higher score and, on a tie, the larger footprint; two joined domes that both tracers find give one candidate per dome; two domes that touch but share no cells are both listed.
-- [ ] **Step 2:** `src/scan/dedupe.ts`: footprints compared as sorted copies of `Blob.cells` with a two-pointer walk, after a cheap centre-distance check. No full-size array.
-- [ ] **Step 3:** In `runPipeline`, keep each scored rise's sorted cells beside it, run `dropDuplicates` over the small and large lists together before either is cut to length, then cut each as before.
+- [x] **Step 1: Failing tests** (`tests/scan/dedupe.test.ts`, `tests/scan/pipeline.test.ts`): `sameRise` is true when more than half of the smaller sorted cell list is shared, false at exactly half; `dropDuplicates` keeps the higher score and, on a tie, the larger footprint; two joined domes that both tracers find give one candidate per dome; two domes that touch but share no cells are both listed.
+- [x] **Step 2:** `src/scan/dedupe.ts`: footprints compared as sorted copies of `Blob.cells` with a two-pointer walk, after a cheap centre-distance check. No full-size array.
+- [x] **Step 3:** In `runPipeline`, keep each scored rise's sorted cells beside it, run `dropDuplicates` over the small and large lists together before either is cut to length, then cut each as before.
 
 ### Task 3: Scale-fair "seen at scales"
 
