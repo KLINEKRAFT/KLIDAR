@@ -99,3 +99,10 @@ test('the zoom group has Zoom in and Zoom out buttons that send klidar:zoom', ()
   window.removeEventListener('klidar:zoom', on);
   expect(seen).toEqual([1, -1]);
 });
+
+test('every rail and zoom button has a hover label that matches its spoken name', () => {
+  const { root } = setup();
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('button.btn')];
+  expect(buttons.length).toBeGreaterThanOrEqual(9);
+  for (const b of buttons) expect(b.title, b.getAttribute('aria-label') ?? '').toBe(b.getAttribute('aria-label'));
+});

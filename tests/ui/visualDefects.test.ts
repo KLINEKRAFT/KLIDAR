@@ -73,3 +73,10 @@ test('the zoom buttons are hidden by default and shown on a wide screen with a m
   expect(rule('.zoom-ctl')).toMatch(/display:\s*none/);
   expect(css).toMatch(/@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.zoom-ctl \{[^}]*display:\s*flex/);
 });
+
+test('the scale bar is hidden by default, shown on a wide screen with a mouse, in the app type', () => {
+  expect(rule('.maplibregl-ctrl-scale')).toMatch(/display:\s*none/);
+  expect(css).toMatch(/@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.maplibregl-ctrl-scale \{[^}]*display:\s*block/);
+  expect(rule('.maplibregl-ctrl-scale')).toMatch(/var\(--mono\)/);
+  expect(rule('.maplibregl-ctrl-scale')).toMatch(/border-radius:\s*0/);
+});

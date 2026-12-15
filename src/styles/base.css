@@ -56,6 +56,8 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 .chip.accent { background: var(--accent); color: var(--on-accent); }
 .chip.on { box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
 .rail { position: fixed; right: calc(var(--safe-right) + 12px); display: flex; flex-direction: column; }
+.maplibregl-map .maplibregl-ctrl-bottom-right { bottom: calc(var(--safe-bottom) + 100px); right: calc(var(--safe-right) + 12px); }
+.maplibregl-ctrl-scale { display: none; margin: 4px 0 0; padding: 1px 6px; background: var(--panel); color: var(--dim); border: 1px solid var(--line); border-top: 0; border-radius: 0; font: 500 10px/1.4 var(--mono); letter-spacing: 0.08em; }
 .zoom-ctl { position: fixed; right: calc(var(--safe-right) + 12px); display: none; flex-direction: column; }
 .chip-hit { display: inline-flex; align-items: center; margin: -6px 0; }
 .chips { align-items: center; }
@@ -139,6 +141,7 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 /* A laptop or desktop with a mouse: zoom buttons under the rail. */
 @media (min-width: 768px) and (pointer: fine) {
   .zoom-ctl { display: flex; }
+  .maplibregl-ctrl-scale { display: block; }
 }
 /* Tablet and desktop: sheets stay phone-sized and centred. */
 @media (min-width: 768px) {
