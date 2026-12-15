@@ -30,13 +30,6 @@ export function readLasWkt(buf: Uint8Array): string | null {
   return null;
 }
 
-/** Share of a tile that the box covers, in file units. */
-function overlap(t: D25Tile, box: { minX: number; minY: number; maxX: number; maxY: number }): number {
-  const w = Math.max(0, Math.min(box.maxX, t.x + TILE_FT) - Math.max(box.minX, t.x));
-  const h = Math.max(0, Math.min(box.maxY, t.y + TILE_FT) - Math.max(box.minY, t.y));
-  return (w * h) / (TILE_FT * TILE_FT);
-}
-
 export async function readD25PointsInBox(
   tiles: D25Tile[], lat: number, lng: number, lp: LazModule,
   opts: { fetcher: (t: D25Tile) => Promise<Uint8Array>; sizeM?: number; cap?: number; retryMs?: number; onProgress?: (done: number, total: number) => void },
@@ -45,6 +38,8 @@ export async function readD25PointsInBox(
   const cap = opts.cap ?? MAX_POINTS;
   const xs: number[] = [], ys: number[] = [], zs: number[] = [], is: number[] = [], cs: number[] = [];
   let seen = 0, ground = 0;
+  // One stride for every tile, worked out from the first tile's point density, so the density cannot step at a tile edge.
+  let every = 0;
   opts.onProgress?.(0, tiles.length);
 
   const load = async (t: D25Tile) => {
@@ -71,8 +66,8 @@ export async function readD25PointsInBox(
       lp.HEAPU8.set(buf, fp);
       z.open(fp, buf.length);
       const n = z.getCount();
-      // The tile reaches past the box, so thin by the share of its points that can fall inside; the stats below stay unthinned.
-      const every = keepEvery(n * overlap(t, box), cap);
+      // Thin by the points the whole box should hold at this tile's density; the stats below stay unthinned.
+      if (!every) every = keepEvery((n / (TILE_FT * TILE_FT)) * (2 * half) ** 2, cap);
       let kept = 0;
       for (let i = 0; i < n; i++) {
         z.getPoint(pp);

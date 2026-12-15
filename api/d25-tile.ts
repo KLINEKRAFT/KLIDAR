@@ -6,7 +6,8 @@
 // the fact that a token was valid a few minutes ago.
 import { hasTile, tileUrl, type D25Tile } from '../src/pointcloud/d25Index.js';
 
-export const config = { maxDuration: 60 };
+// Long enough for a 24 MB tile on a slow phone connection; kept at or above the phone's own wait (D25_TIMEOUT_MS).
+export const config = { maxDuration: 300 };
 
 const VERIFIED_FOR_MS = 5 * 60_000;
 const MAX_REMEMBERED = 200;
@@ -62,8 +63,9 @@ export function makeHandler(deps: { fetcher?: typeof fetch; verify?: (token: str
     if (upstream.status === 404) return reply('no tile', 404);
     if (!upstream.ok || !upstream.body) return reply('unavailable', 502);
     const headers: Record<string, string> = { 'content-type': 'application/octet-stream', 'cache-control': 'private, no-store' };
+    // A compressed upstream body is decoded here, so its length would be wrong for what is sent on.
     const length = upstream.headers.get('content-length');
-    if (length) headers['content-length'] = length;
+    if (length && !upstream.headers.get('content-encoding')) headers['content-length'] = length;
     return new Response(upstream.body, { status: 200, headers });
   };
 }

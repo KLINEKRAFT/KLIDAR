@@ -70,7 +70,7 @@ Worker read (`src/pointcloud/d25Read.ts`). Each tile is fetched, decoded with la
 filtered to the 150 m box using the tile's own LASF_Projection WKT (record 2112) through the existing
 `crsFromWkt` (this file's `unitM` of 0.3048006 applies to x, y and z, because the vertical unit is also
 US feet). Positions and heights become metres. Tiles are processed one at a time to bound memory, retry
-once, and the read fails only if every tile fails. The existing `keepEvery` cap holds the result to the
+once, and the read fails if any tile still fails (a missing tile would give a silently wrong density). One stride, worked out from the first tile's density, thins every tile alike so the density cannot step at a tile edge; a final even pick holds the result to the
 point limit. Stats are unthinned: density is in-box points per m2 of the box, ground share is class 2.
 
 Result. `PointSet` with dataset `USGS_LPC_OK_ArkansasCacheLCimarron_D25`, year 2025, info line

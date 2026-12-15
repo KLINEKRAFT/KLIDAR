@@ -1,4 +1,6 @@
-import { makeHandler, makeVerify } from '../../api/d25-tile';
+import { readFileSync } from 'node:fs';
+import { config, makeHandler, makeVerify } from '../../api/d25-tile';
+import { D25_TIMEOUT_MS } from '../../src/elevation/deadline';
 import { tileUrl } from '../../src/pointcloud/d25Index';
 
 const TILE = { block: 3, x: 2748000, y: 282000 };
@@ -104,4 +106,17 @@ describe('the sign-in check', () => {
     expect(fetcher).not.toHaveBeenCalled();
     expect(await makeVerify(env, fetcher)('tok')).toBe(false);
   });
+});
+
+test('the function may run at least as long as the phone waits for a tile, in code and in vercel.json', () => {
+  const fromJson = JSON.parse(readFileSync('vercel.json', 'utf8')).functions['api/d25-tile.ts'].maxDuration;
+  expect(fromJson).toBe(config.maxDuration);
+  expect(config.maxDuration * 1000).toBeGreaterThanOrEqual(D25_TIMEOUT_MS);
+});
+
+test('the upstream length is not passed on when USGS compressed the body, since the length would then be wrong', async () => {
+  const { handle } = setup(async () => new Response(bytes, { status: 200, headers: { 'content-length': '3', 'content-encoding': 'gzip' } }));
+  const res = await handle(req(good));
+  expect(res.headers.get('content-length')).toBeNull();
+  expect(res.headers.get('content-encoding')).toBeNull();
 });

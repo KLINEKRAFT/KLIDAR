@@ -70,6 +70,26 @@ describe('readD25PointsInBox', () => {
     expect(p.n).toBe(600);
   });
 
+  test('a box over a tile edge is thinned by one stride, so the density does not step at the edge', async () => {
+    // Two tiles with the same even grid of points (one every 20 ft). The box sits 100 ft west of their shared
+    // edge, so tile 1 holds about 70% of it and tile 2 about 30%.
+    const grid = (t: D25Tile): FakePoint[] => {
+      const out: FakePoint[] = [];
+      for (let i = 0; i < 100; i++) for (let j = 0; j < 100; j++) out.push({ x: t.x + 10 + i * 20, y: t.y + 10 + j * 20, z: 1000, cls: 2 });
+      return out;
+    };
+    const crs = crsFromWkt(WKT_NORTH, [2748000, 282000])!;
+    const [lng, lat] = crs.toLngLat(2749900, 283000);
+    const p = await readD25PointsInBox([T1, T2], lat, lng, fakeLaz(), { fetcher: source({ [key(T1)]: makeTile(WKT_NORTH, grid(T1)), [key(T2)]: makeTile(WKT_NORTH, grid(T2)) }), cap: 200 });
+    const [cx] = crs.fromLngLat(lng, lat);
+    const edge = (2750000 - cx) * FT;
+    const west = Array.from(p.x).filter((x) => x < edge).length, east = p.n - west;
+    const westAll = 17 * 25, eastAll = 7 * 25;
+    expect(west / westAll / (east / eastAll)).toBeGreaterThan(0.75);
+    expect(west / westAll / (east / eastAll)).toBeLessThan(1.33);
+    expect(p.n).toBeLessThanOrEqual(200);
+  });
+
   test('a tile that fails once is tried again', async () => {
     let calls = 0;
     const tile = makeTile(WKT_NORTH, [at(0, 0)]);
