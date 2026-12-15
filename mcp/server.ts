@@ -15,8 +15,8 @@ import { createSurveyTools } from './surveyTools.js';
 import { createLibraryTools } from './libraryTools.js';
 import { writeIndex } from './indexHtml.js';
 import type { LiveTarget } from './live/snapshot.js';
-import { LiveHub } from './live/hub.js';
-import { startLiveServer, type LiveServer } from './live/server.js';
+import { createLiveController } from './live/controller.js';
+import { defaultStatePath } from './live/state.js';
 import { livePage } from './live/page.js';
 import { createLiveTools } from './live/tools.js';
 
@@ -27,23 +27,15 @@ const size = Math.max(1, Number(process.env.KLIDAR_CONCURRENCY) || Math.min(4, c
 const pool = workerPool(new URL('./scan-worker.mjs', import.meta.url), size);
 const jobs = new JobManager(dir, pool, { concurrency: size });
 const surveys = new SurveyManager(dir, jobs);
-// The live view server starts on the first open_live_view, never at connector start, and its address
-// (which carries the token) is never logged.
-let liveServer: LiveServer | null = null;
-let liveStarting: Promise<LiveServer> | null = null;
-const liveUrl = (t: LiveTarget) => (liveServer ? liveServer.url(t) : null);
-const ensureServer = (): Promise<LiveServer> => {
-  liveStarting ??= startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: livePage }).then(
-    (s) => { liveServer = s; reindex(); return s; },
-    (e) => { liveStarting = null; throw e; },
-  );
-  return liveStarting;
-};
+// The live view server starts on the first open_live_view, or at start when a page may be waiting for it
+// (see live/controller.ts). Its address (which carries the token) is kept in ~/.klidar and never logged.
+const live = createLiveController({ jobs, surveys, page: livePage, statePath: defaultStatePath(), onStart: () => reindex() });
+const liveUrl = (t: LiveTarget) => live.url(t);
 const tools = {
   ...createTools(jobs, { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile }),
   ...createSurveyTools(surveys, jobs),
   ...createLibraryTools(jobs, surveys, { open: openFile, liveUrl }),
-  ...createLiveTools({ jobs, surveys, ensureServer, open: openFile }),
+  ...createLiveTools({ jobs, surveys, ensureServer: live.ensureServer, open: openFile }),
 };
 // The index page follows the folder: rewritten when a scan stops and once at start.
 function reindex() { try { writeIndex(jobs, surveys, liveUrl); } catch (e) { console.error(`klidar: index not written: ${e instanceof Error ? e.message : e}`); } }
@@ -58,7 +50,9 @@ const resumed = [...jobs.resumeInterrupted(), ...surveys.resumeInterrupted()];
 reindex();
 // stdout carries the protocol, so notes go to stderr (Claude Desktop keeps them in its MCP log).
 console.error(`klidar: reports in ${dir}, ${size} scan workers${resumed.length ? `, resumed ${resumed.join(', ')}` : ''}`);
+// A page left open across a restart reconnects only if the server is already listening.
+void live.autoStart(resumed);
 const transport = new StdioServerTransport();
 // Closing the live view first ends its event streams; the exit then takes the listener down with the process.
-transport.onclose = () => { void (liveServer?.close() ?? Promise.resolve()).catch(() => {}).then(() => pool.close()).then(() => process.exit(0)); };
+transport.onclose = () => { void live.close().catch(() => {}).then(() => pool.close()).then(() => process.exit(0)); };
 await server.connect(transport);

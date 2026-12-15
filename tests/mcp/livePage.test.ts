@@ -242,8 +242,12 @@ describe('livePage', () => {
     expect(first.closed).toBe(true);
     expect(doc.body.textContent).toContain('Connector stopped. Finds so far are kept.');
     expect(doc.getElementById('stopped')!.textContent).toContain('Trying again every 10 s.');
-    // The port and token change when Claude Desktop restarts, so this page cannot find it again on its own.
-    expect(doc.getElementById('stopped')!.textContent).toContain('If Claude Desktop was restarted, ask Claude to open the live view again.');
+    // The port and token are kept across a restart, so the page finds the connector again by itself
+    // when the scan is running; otherwise Claude opens it afresh.
+    const stopped = doc.getElementById('stopped')!.textContent!;
+    expect(stopped).toContain('It reconnects by itself when Claude Desktop is back with the scan running.');
+    expect(stopped).toContain('If it does not, ask Claude to open the live view.');
+    expect(stopped).not.toContain('open the live view again');
     // Nothing can be paused while the connector is gone, and the scan tiles stop moving.
     expect(doc.getElementById('ctl')!.hidden).toBe(true);
     expect(doc.body.getAttribute('data-state')).toBe('offline');

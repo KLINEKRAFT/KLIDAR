@@ -42,7 +42,7 @@ export function livePage(o: { id: string; token: string; name: string }): string
 <body data-id="${esc(o.id)}" data-token="${esc(o.token)}" data-state="">
 <svg class="bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="l1">${LAYER_ONE}</g><g class="l2">${LAYER_TWO}</g></svg>
 <main>
-  <div id="stopped" role="status" hidden>Connector stopped. Finds so far are kept. <span class="dim">Trying again every 10 s. If Claude Desktop was restarted, ask Claude to open the live view again.</span></div>
+  <div id="stopped" role="status" hidden>Connector stopped. Finds so far are kept. <span class="dim">Trying again every 10 s. It reconnects by itself when Claude Desktop is back with the scan running. If it does not, ask Claude to open the live view.</span></div>
   <header>
     <span class="brand">KLIDAR</span><span class="sep"></span><span id="name">${esc(o.name)}</span>
     <div class="right"><span id="state" class="cap"></span><button id="ctl" type="button" hidden></button></div>

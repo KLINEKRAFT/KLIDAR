@@ -24,7 +24,7 @@ export function createLiveTools(deps: LiveToolDeps): Record<string, Tool> {
   return {
     open_live_view: {
       title: 'Open the live survey map',
-      description: 'Open a live map of a running scan or survey in the browser on this Mac. Tiles fill in as they are read, with the possibilities found so far, and the page has Pause and Resume. With no id it shows the running survey, else the running scan, else the latest one. The page is only reachable from this Mac, at a private address that changes each time Claude Desktop starts, and it holds no coordinates. Nothing is sent anywhere.',
+      description: 'Open a live map of a running scan or survey in the browser on this Mac. Tiles fill in as they are read, with the possibilities found so far, and the page has Pause and Resume. With no id it shows the running survey, else the running scan, else the latest one. The page is only reachable from this Mac, at a private address that is kept across Claude Desktop restarts so an open page reconnects, and it holds no coordinates. Nothing is sent anywhere.',
       inputSchema: {
         survey_id: z.string().optional().describe('A survey id; leave out to show the running or latest one'),
         job_id: z.string().optional().describe('A scan job id'),

@@ -453,3 +453,74 @@ describe('tilePng', () => {
     expect(Math.abs(sy / n / img.h - 0.92)).toBeLessThan(0.01);
   });
 });
+
+describe('live server port', () => {
+  const make = () => {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-live-port-'));
+    const jobs = new JobManager(d, quick, { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    return { jobs, surveys, hub: new LiveHub(jobs, surveys), page };
+  };
+  /** A port nothing is listening on: bind one, note it, let it go. */
+  const freePort = async () => {
+    const { createServer } = await import('node:net');
+    const s = createServer();
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', () => r()));
+    const p = (s.address() as { port: number }).port;
+    await new Promise<void>((r) => s.close(() => r()));
+    return p;
+  };
+
+  it('listens on the port it is asked for', async () => {
+    const p = await freePort();
+    const s = await startLiveServer({ ...make(), port: p, token: 'c'.repeat(64) });
+    open.push(s);
+    expect(s.port).toBe(p);
+    expect(s.address).toBe('127.0.0.1');
+  });
+
+  it('takes the same port and token again after a close', async () => {
+    const deps = make();
+    const first = await startLiveServer({ ...deps, token: 'd'.repeat(64) });
+    const port = first.port;
+    await first.close();
+    const again = await startLiveServer({ ...deps, port, token: 'd'.repeat(64) });
+    open.push(again);
+    expect([again.port, again.token]).toEqual([port, 'd'.repeat(64)]);
+  });
+
+  it('falls back to a free port when the one asked for is taken, keeping the token, and checks Host on the new port', async () => {
+    const { createServer } = await import('node:net');
+    const squatter = createServer();
+    await new Promise<void>((r) => squatter.listen(0, '127.0.0.1', () => r()));
+    const taken = (squatter.address() as { port: number }).port;
+    try {
+      const deps = make();
+      const s = await startLiveServer({ ...deps, port: taken, token: 'e'.repeat(64) });
+      open.push(s);
+      expect(s.port).not.toBe(taken);
+      expect(s.port).toBeGreaterThan(0);
+      expect(s.token).toBe('e'.repeat(64));
+      expect(s.address).toBe('127.0.0.1');
+      const r = deps.jobs.start(TWO, { name: 'Two' });
+      if ('error' in r) throw new Error(r.error);
+      await deps.jobs.idle(r.data.id);
+      const path = `/live/${r.data.id}?t=${s.token}`;
+      expect((await raw(s.port, path, { host: `127.0.0.1:${s.port}` })).status).toBe(200);
+      // The port it was asked for is not the one it checks against.
+      expect((await raw(s.port, path, { host: `127.0.0.1:${taken}` })).status).toBe(403);
+      expect(s.url({ kind: 'job', id: r.data.id })).toBe(`http://127.0.0.1:${s.port}/live/${r.data.id}?t=${s.token}`);
+    } finally {
+      await new Promise<void>((r) => squatter.close(() => r()));
+    }
+  });
+
+  it('ignores a port outside 1024..65535 and takes a free one', async () => {
+    for (const port of [80, 70000, 1.5, -1]) {
+      const s = await startLiveServer({ ...make(), port, token: 'f'.repeat(64) });
+      open.push(s);
+      expect(s.port, String(port)).toBeGreaterThan(1023);
+      expect(s.port).not.toBe(port);
+    }
+  });
+});

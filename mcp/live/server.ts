@@ -25,6 +25,8 @@ export interface LiveServerDeps {
   hub: LiveHub;
   page: (o: { id: string; token: string; name: string }) => string;
   token?: string;
+  /** The port to try first (the one the page last used); any free port if it is taken or not given. */
+  port?: number;
 }
 
 const HOST = '127.0.0.1';
@@ -148,10 +150,22 @@ export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer>
   });
   server.on('clientError', (_err, socket) => { socket.destroy(); });
 
-  await new Promise<void>((resolve, reject) => {
+  const listen = (p: number) => new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, HOST, () => { server.off('error', reject); resolve(); });
+    server.listen(p, HOST, () => { server.off('error', reject); resolve(); });
   });
+  const wanted = deps.port;
+  if (wanted !== undefined && Number.isInteger(wanted) && wanted >= 1024 && wanted <= 65535) {
+    try { await listen(wanted); }
+    catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EADDRINUSE' && code !== 'EACCES') throw err;
+      // Something else has that port now; the page will need a fresh address, but the token is kept.
+      await listen(0);
+    }
+  } else {
+    await listen(0);
+  }
   const addr = server.address() as AddressInfo;
   port = addr.port;
   server.on('error', (err) => console.error('live page server error:', err.message));
