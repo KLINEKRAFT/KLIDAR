@@ -164,6 +164,8 @@ export function buildSnapshot(t: LiveTarget, jobs: JobManager, surveys: SurveyMa
       const state: TileState = flying.has(tile.idx) ? 'scanning'
         : failed.has(tile.idx) ? 'unread'
         : done.has(tile.idx) ? (saved(tile.idx) ? 'done' : 'no-lidar')
+        // An area whose scan could not start has no job and never will: its tiles were not read.
+        : !job && p.state === 'failed' ? 'unread'
         : 'waiting';
       tiles.push({ area, idx: tile.idx, x: round(nw.x), y: round(nw.y), w: round(se.x - nw.x), h: round(se.y - nw.y), state });
     }

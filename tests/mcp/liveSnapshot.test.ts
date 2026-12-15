@@ -173,6 +173,23 @@ describe('live snapshot', () => {
     await surveys.idle(s.id);
   });
 
+  it('shows the tiles of a survey area that could not start as unread, not waiting', async () => {
+    const { jobs, surveys } = setup(quick(), 2);
+    const ok = parse([circle('Fine', 35.3)]).areas[0];
+    // Too large for one scan, so the job cannot start (the importer would have left it out).
+    const box = { west: -95, south: 35, east: -94, north: 35.5 };
+    const bad = { name: 'Too big', ring: [[box.west, box.south], [box.east, box.south], [box.east, box.north], [box.west, box.north]] as [number, number][], box, tiles: 3 };
+    const s = surveys.start({ areas: [ok, bad], rejected: [], tiles: ok.tiles + bad.tiles });
+    await surveys.idle(s.id);
+    expect(s.areas[1].error).toBeTruthy();
+    const snap = buildSnapshot({ kind: 'survey', id: s.id }, jobs, surveys)!;
+    expect(snap.progress.areas.map((a) => a.state)).toEqual(['done', 'failed']);
+    const badTiles = snap.tiles.filter((t) => t.area === 1);
+    expect(badTiles.length).toBeGreaterThan(0);
+    expect(badTiles.every((t) => t.state === 'unread')).toBe(true);
+    expect(snap.tiles.filter((t) => t.area === 0).every((t) => t.state === 'done')).toBe(true);
+  });
+
   it('maps a job to its area index with areaOf', async () => {
     const h = held();
     const { jobs, surveys } = setup(h.run, 2);
@@ -279,7 +296,8 @@ describe('live snapshot', () => {
   });
 
   it('builds a 5,000-tile snapshot in under 500 ms', async () => {
-    const { jobs, surveys } = setup(held().run, 1);
+    const h = held();
+    const { jobs, surveys } = setup(h.run, 1);
     // About 5 tiles across and 1 down per area, up to the importer limits.
     const areas = Array.from({ length: MAX_AREAS }, (_, i) => ({
       name: `Strip ${i + 1}`,
@@ -299,6 +317,10 @@ describe('live snapshot', () => {
     expect(snap.tiles.filter((t) => t.state === 'waiting').length).toBeGreaterThan(r.data.tiles - 20);
     expect(snap.progress.areas).toHaveLength(MAX_AREAS);
     expect(ms).toBeLessThan(500);
-    // The held scan is left as it is: finishing 5,000 tiles is not what is being timed.
+    // Stop the survey and let its one held tile finish, so no job is left pending.
+    surveys.cancel(s.id);
+    h.release();
+    await surveys.idle(s.id);
+    await jobs.idle(s.areas[0].jobId!);
   });
 });
