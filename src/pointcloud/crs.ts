@@ -16,7 +16,7 @@ export function crsFromWkt(wkt: string | null, sample: [number, number]): Crs | 
   if (!wkt || !wkt.trim()) return null;
   try {
     const proj = proj4.Proj(wkt) as unknown as { projName?: string; to_meter?: number };
-    if (!proj.projName || proj.projName === 'longlat') return null;
+    if (!proj.projName || proj.projName === 'longlat' || proj.projName === 'identity') return null;
     const unitM = typeof proj.to_meter === 'number' && proj.to_meter > 0 ? proj.to_meter : 1;
     const t = proj4(wkt, 'EPSG:4326');
     const toLngLat = (x: number, y: number): [number, number] => {

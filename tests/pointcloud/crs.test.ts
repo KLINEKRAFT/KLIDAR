@@ -62,3 +62,9 @@ test('a projected result outside the globe returns null', () => {
   expect(crsFromWkt(UTM15, [1e9, 1e9])).toBeNull();
   expect(crsFromWkt(UTM15, [Number.NaN, 4000000])).toBeNull();
 });
+
+test('a local coordinate system is refused, never read as degrees', () => {
+  const LOCAL = 'LOCAL_CS["Local grid",UNIT["metre",1]]';
+  expect(crsFromWkt(LOCAL, [0, 0])).toBeNull();
+  expect(crsFromWkt(LOCAL, [50, 50])).toBeNull();
+});
