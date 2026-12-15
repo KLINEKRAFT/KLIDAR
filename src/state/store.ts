@@ -87,6 +87,10 @@ export interface AppState {
   topoYear: number;
   /** NAIP photo year at the map centre, once looked up. */
   aerialYear: number | null;
+  /** A NAIP year picked in Layers (from NAIP_PICKS), or null for the newest photos. */
+  aerialPick: number | null;
+  /** 'unavailable' when the picked year's service did not answer; the newest photos stay on screen. */
+  aerialPickStatus: 'ok' | 'unavailable';
   /** How opaque the aerial layer is drawn, 1 to 100; remembered while the layer is off. */
   aerialOpacity: number;
   /** Native Land territories at the map centre, looked up only while on and never stored. */
@@ -173,6 +177,8 @@ export function initialState(): AppState {
     context: { water: false, topo: false, aerial: false, soils: false },
     topoYear: 1940,
     aerialYear: null,
+    aerialPick: null,
+    aerialPickStatus: 'ok',
     aerialOpacity: 85,
     territories: { on: false, status: 'idle', names: [] },
     wells: { on: false, status: 'idle', count: 0 },

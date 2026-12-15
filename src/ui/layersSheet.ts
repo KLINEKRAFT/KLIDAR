@@ -1,5 +1,5 @@
 import type { AppState, ContextLayer, ReliefScale, Store, TerrainView, TerritoryState, WellsState } from '../state/store';
-import { CONTEXT_SOURCES, TOPO_YEARS } from '../map/contextLayers';
+import { CONTEXT_SOURCES, NAIP_PICKS, TOPO_YEARS } from '../map/contextLayers';
 import { setAerialOpacity } from '../map/aerialOpacity';
 import { el, tapTarget } from './dom';
 import { mountSheet, segment } from './sheet';
@@ -82,6 +82,16 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       return { node, src, seg };
     };
     const rows = { water: ctx('water', 'Water'), topo: ctx('topo', 'Historic topo'), aerial: ctx('aerial', 'Aerial photos'), soils: ctx('soils', 'Soils') };
+    // Aerial year: the newest photos, or a picked NAIP year. Picking one switches the layer on.
+    const yearHint = el('div', { className: 'mono hint' });
+    const yearSeg = segment<string>(
+      [{ label: 'Newest', value: 'newest' }, ...NAIP_PICKS.map((p) => ({ label: String(p.year), value: String(p.year) }))],
+      v => {
+        const s = store.get();
+        store.set({ aerialPick: v === 'newest' ? null : Number(v), aerialPickStatus: 'ok', context: { ...s.context, aerial: true } });
+      },
+    );
+    const aerialYearRow = el('div', { className: 'ctx-row aerial-year' }, el('div', {}, el('div', { text: 'Aerial year' }), yearHint), yearSeg.node);
     const terrSrc = el('div', { className: 'mono hint territory-names' });
     const terrSeg = segment<'show' | 'hide'>([{ label: 'Show', value: 'show' }, { label: 'Hide', value: 'hide' }], v => {
       store.set({ territories: { ...store.get().territories, on: v === 'show' } });
@@ -122,7 +132,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Public sites' }), pub.node),
       el('div', { className: 'scale-row' }, el('span', { className: 'cap', text: 'Saved finds' }), fnd.node),
       el('div', { className: 'cap sec', text: 'Context' }),
-      rows.water.node, rows.topo.node, topoYear.node, rows.aerial.node, aerialOpacity.node, rows.soils.node, wellsRow,
+      rows.water.node, rows.topo.node, topoYear.node, rows.aerial.node, aerialYearRow, aerialOpacity.node, rows.soils.node, wellsRow,
       el('p', { className: 'hint', text: 'Context layers come straight from public map services; they see the area on screen, as the terrain tiles do.' }),
       terr,
       el('p', { className: 'hint', text: 'Territories from Native Land Digital (native-land.ca). Approximate, not official or legal boundaries; check with the nations themselves. Looked up for the map centre only while shown, and never saved.' }),
@@ -134,7 +144,15 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       for (const k of Object.keys(rows) as ContextLayer[]) rows[k].seg.set(s.context[k] ? 'show' : 'hide');
       rows.water.src.textContent = `${CONTEXT_SOURCES.water} · current`;
       rows.topo.src.textContent = `${CONTEXT_SOURCES.topo} · newest on or before ${s.topoYear}`;
-      rows.aerial.src.textContent = s.context.aerial && s.aerialYear ? `${CONTEXT_SOURCES.aerial} · ${s.aerialYear}` : `${CONTEXT_SOURCES.aerial} · newest year`;
+      const pick = NAIP_PICKS.find((p) => p.year === s.aerialPick);
+      const picked = pick && s.aerialPickStatus === 'ok';
+      rows.aerial.src.textContent = picked
+        ? `${CONTEXT_SOURCES.aerial} · ${pick.year} · ${pick.gsd} m · Planetary Computer`
+        : s.context.aerial && s.aerialYear && !pick ? `${CONTEXT_SOURCES.aerial} · ${s.aerialYear}` : `${CONTEXT_SOURCES.aerial} · newest year`;
+      yearSeg.set(pick ? String(pick.year) : 'newest');
+      yearHint.textContent = pick && s.aerialPickStatus === 'unavailable'
+        ? 'Could not reach Planetary Computer. Showing the newest year.'
+        : pick ? `Photos taken in ${pick.year}, ${pick.gsd} m pixels` : 'Newest photos available';
       rows.soils.src.textContent = `${CONTEXT_SOURCES.soils} · current`;
       const shownOpacity = s.context.aerial ? s.aerialOpacity : 0;
       if (Number(aerialOpacity.input.value) !== shownOpacity) aerialOpacity.input.value = String(shownOpacity);
