@@ -47,6 +47,11 @@ export const ARCHIVE_DIR = 'Archive';
 
 export interface JobCandidate extends HuntCandidateRow { tile: number; rank: number }
 
+/** A tile started or finished scanning. Finish carries only the candidates kept inside the area. */
+export type TileEvent =
+  | { kind: 'start'; job: string; idx: number }
+  | { kind: 'finish'; job: string; idx: number; result: 'done' | 'no-lidar' | 'unread'; candidates: JobCandidate[] };
+
 export interface JobOptions { concurrency?: number; retries?: number; retryDelayMs?: number }
 
 /** Measured on a 324-tile, 1,000 km2 scan on the Mac (2026-12-14): 78 minutes with four workers, 58 s a tile each. */
@@ -80,6 +85,8 @@ export class JobManager {
   private cands = new Map<string, JobCandidate[]>();
   private running = new Map<string, { stop: boolean; done: Promise<void>; started: number; doneAtStart: number }>();
   private stopped: ((id: string) => void)[] = [];
+  private tileListeners: ((e: TileEvent) => void)[] = [];
+  private flying = new Map<string, Set<number>>();
   private readonly concurrency: number;
   private readonly retries: number;
   private readonly retryDelayMs: number;
@@ -160,6 +167,18 @@ export class JobManager {
 
   /** Call fn each time a job stops running, finished or cancelled. */
   onStop(fn: (id: string) => void): void { this.stopped.push(fn); }
+
+  /** Call fn when a tile starts and when it finishes. A listener that throws is logged and skipped. */
+  onTile(fn: (e: TileEvent) => void): void { this.tileListeners.push(fn); }
+
+  /** The tile indexes being scanned now, ascending. */
+  inFlight(id: string): number[] { return [...(this.flying.get(id) ?? [])].sort((a, b) => a - b); }
+
+  private emitTile(e: TileEvent): void {
+    for (const fn of this.tileListeners) {
+      try { fn(e); } catch (err) { console.error('tile listener failed:', err instanceof Error ? err.message : err); }
+    }
+  }
 
   start(area: Area, opts: { name?: string; minScore?: number; ring?: Ring } = {}): Result<Job & { estimateMin: number }> {
     const bad = checkArea(area);
@@ -272,31 +291,44 @@ export class JobManager {
   }
 
   private async scanOne(job: Job, tile: HuntTile, ctl: { stop: boolean }): Promise<void> {
-    let out: TileOutcome = { error: 'not-run' };
-    for (let attempt = 0; attempt <= this.retries && !ctl.stop; attempt++) {
-      if (attempt) await sleep(this.retryDelayMs * attempt);
-      try { out = await this.runner(tile, { minScore: job.minScore, overviewFactor: job.overviewFactor }); }
-      catch (e) { out = { error: e instanceof Error ? e.message : 'failed' }; }
-      // No lidar here is an answer, not a fault: do not ask again.
-      if (!('error' in out) || out.error === 'no-tiles') break;
+    let fly = this.flying.get(job.id);
+    if (!fly) this.flying.set(job.id, (fly = new Set()));
+    fly.add(tile.idx);
+    this.emitTile({ kind: 'start', job: job.id, idx: tile.idx });
+    try {
+      let out: TileOutcome = { error: 'not-run' };
+      for (let attempt = 0; attempt <= this.retries && !ctl.stop; attempt++) {
+        if (attempt) await sleep(this.retryDelayMs * attempt);
+        try { out = await this.runner(tile, { minScore: job.minScore, overviewFactor: job.overviewFactor }); }
+        catch (e) { out = { error: e instanceof Error ? e.message : 'failed' }; }
+        // No lidar here is an answer, not a fault: do not ask again.
+        if (!('error' in out) || out.error === 'no-tiles') break;
+      }
+      if (ctl.stop && 'error' in out && out.error === 'not-run') return;
+      let result: 'done' | 'no-lidar' | 'unread' = 'done';
+      let kept: JobCandidate[] = [];
+      if ('error' in out) {
+        if (out.error === 'no-tiles') { job.done.push(tile.idx); job.noLidar = (job.noLidar ?? 0) + 1; result = 'no-lidar'; }
+        else { job.failed.push({ idx: tile.idx, error: out.error }); result = 'unread'; }
+      } else {
+        const list = this.cands.get(job.id)!;
+        const a = job.area;
+        // Edge tiles reach past the box; keep only what lies inside the area asked for.
+        const inside = out.candidates.filter((c) => c.lng >= a.west && c.lng <= a.east && c.lat >= a.south && c.lat <= a.north && (!job.ring || inPolygon(c.lng, c.lat, job.ring)));
+        kept = inside.map((c) => ({ ...c, tile: tile.idx, rank: 0 }));
+        list.push(...kept);
+        for (const s of out.sources) if (!job.sources.includes(s)) job.sources.push(s);
+        for (const k of out.skipped ?? []) job.skipped = { ...job.skipped, [k]: (job.skipped?.[k] ?? 0) + 1 };
+        if (out.overview) this.saveOverview(job.id, tile.idx, out.overview);
+        job.done.push(tile.idx);
+        writeFileSync(join(this.folder(job.id), 'candidates.json'), JSON.stringify(list));
+      }
+      this.save(job);
+      fly.delete(tile.idx);
+      this.emitTile({ kind: 'finish', job: job.id, idx: tile.idx, result, candidates: kept });
+    } finally {
+      fly.delete(tile.idx);
     }
-    if (ctl.stop && 'error' in out && out.error === 'not-run') return;
-    if ('error' in out) {
-      if (out.error === 'no-tiles') { job.done.push(tile.idx); job.noLidar = (job.noLidar ?? 0) + 1; }
-      else job.failed.push({ idx: tile.idx, error: out.error });
-    } else {
-      const list = this.cands.get(job.id)!;
-      const a = job.area;
-      // Edge tiles reach past the box; keep only what lies inside the area asked for.
-      const inside = out.candidates.filter((c) => c.lng >= a.west && c.lng <= a.east && c.lat >= a.south && c.lat <= a.north && (!job.ring || inPolygon(c.lng, c.lat, job.ring)));
-      list.push(...inside.map((c) => ({ ...c, tile: tile.idx, rank: 0 })));
-      for (const s of out.sources) if (!job.sources.includes(s)) job.sources.push(s);
-      for (const k of out.skipped ?? []) job.skipped = { ...job.skipped, [k]: (job.skipped?.[k] ?? 0) + 1 };
-      if (out.overview) this.saveOverview(job.id, tile.idx, out.overview);
-      job.done.push(tile.idx);
-      writeFileSync(join(this.folder(job.id), 'candidates.json'), JSON.stringify(list));
-    }
-    this.save(job);
   }
 
   private saveOverview(id: string, idx: number, o: TileOverview): void {
