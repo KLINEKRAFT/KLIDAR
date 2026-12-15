@@ -1,9 +1,13 @@
-import { mountPointsPage, type SceneApi } from '../../src/pointcloud/page';
+import type { Mock } from 'vitest';
+import { mountPointsPage, type PointsDeps, type SceneApi } from '../../src/pointcloud/page';
 import { createStore, initialState, type AppState } from '../../src/state/store';
 import type { PointResult, PointSet } from '../../src/pointcloud/types';
 import type { OwnCloud } from '../../src/pointcloud/ownFile';
 import { setOwnFile } from '../../src/pointcloud/ownFile';
 import { copcFile, polyfillBlobBytes } from './fakeCopc';
+
+/** A point loader of the page, as its tests stand in for one. */
+type Loader<K extends 'loadOwn' | 'loadD25'> = NonNullable<PointsDeps[K]>;
 
 const POINTS: PointSet = {
   n: 2, x: new Float32Array([0, 1]), y: new Float32Array([0, 1]), z: new Float32Array([200, 201]),
@@ -137,7 +141,7 @@ const OWN_POINTS: PointSet = {
 const CLOUD: OwnCloud = { name: 'site.copc.laz', bounds: [-96.0, 36.1, -95.98, 36.2], points: 99, wkt: 'W' };
 const ELSEWHERE: OwnCloud = { name: 'far.copc.laz', bounds: [-90, 30, -89.9, 30.1], points: 5, wkt: 'W' };
 
-function openOwn(o: { cloud?: OwnCloud | null; loadOwn?: ReturnType<typeof vi.fn>; at?: [number, number] } = {}) {
+function openOwn(o: { cloud?: OwnCloud | null; loadOwn?: Mock<Loader<'loadOwn'>>; at?: [number, number] } = {}) {
   const store = createStore<AppState>({ ...initialState(), ownCloud: o.cloud ?? null });
   const root = document.createElement('div');
   const scene = fakeScene();
@@ -262,7 +266,7 @@ const D25_POINTS: PointSet = {
   intensity: new Uint16Array([1, 2]), cls: new Uint8Array([2, 5]), zMin: 130, zMax: 131, iMax: 2, dataset: 'USGS_LPC_OK_ArkansasCacheLCimarron_D25', year: 2025, boxM: 150,
   stats: { densityPerM2: 12, groundShare: 0.7 },
 };
-function openD25(o: { tiles?: typeof TILE[]; loadD25?: ReturnType<typeof vi.fn>; cloud?: OwnCloud | null } = {}) {
+function openD25(o: { tiles?: typeof TILE[]; loadD25?: Mock<Loader<'loadD25'>>; cloud?: OwnCloud | null } = {}) {
   const store = createStore<AppState>({ ...initialState(), ownCloud: o.cloud ?? null });
   const root = document.createElement('div');
   const scene = fakeScene();
@@ -347,7 +351,7 @@ test('progress while reading D25 counts tiles', async () => {
 
 test('switching away from a running D25 read cancels it and ignores its late answer', async () => {
   let signal!: AbortSignal, release!: (r: PointResult) => void;
-  const loadD25 = vi.fn((_a: number, _b: number, _p: unknown, _s: unknown, sig: AbortSignal) => { signal = sig; return new Promise<PointResult>(r => { release = r; }); });
+  const loadD25 = vi.fn((_a: number, _b: number, _p: unknown, _s: unknown, sig?: AbortSignal) => { signal = sig!; return new Promise<PointResult>(r => { release = r; }); });
   const s = openD25({ loadD25 });
   await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
   click(s.root, '2025 lidar');
@@ -363,7 +367,7 @@ test('switching away from a running D25 read cancels it and ignores its late ans
 
 test('leaving the page cancels a running read', async () => {
   let signal!: AbortSignal;
-  const loadD25 = vi.fn((_a: number, _b: number, _p: unknown, _s: unknown, sig: AbortSignal) => { signal = sig; return new Promise<PointResult>(() => {}); });
+  const loadD25 = vi.fn((_a: number, _b: number, _p: unknown, _s: unknown, sig?: AbortSignal) => { signal = sig!; return new Promise<PointResult>(() => {}); });
   const s = openD25({ loadD25 });
   await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
   click(s.root, '2025 lidar');

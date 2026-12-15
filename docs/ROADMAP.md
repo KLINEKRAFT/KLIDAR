@@ -451,6 +451,12 @@ Handoff tasks A1 to A3. The old "Relief in 3D" (a 56 by 56 grid of flat-shaded q
 - **Points:** the reader's early thinning guessed from tile counts that reach well past the box and kept a third to a half of what it could; it now aims four times higher and still thins to the cap (120,000 points, about 1.3 MB of page data at most per pick; the surface is about 70 KB for a 160 m window). The saved report waits 60 s for points and keeps reading the rest in the background, so they are kept for the next report. Why a pick has no points (no cover, files unreadable, too few) goes to the connector's log.
 - **Cache:** a served report whose cache predates this reads the surface once and keeps it.
 
+### Report views look pass (A4, 2026-12-15)
+
+- **Opens on the surface:** every pick opens on Surface with the Surface / Points / Both switch on every screen; Both sits side by side from 760 px wide.
+- **Raised ground is orange:** #FF8C3C marks raised ground in the points and surface views (a data colour, never a UI accent); lower ground stays blue.
+- **Local relief panel:** a fourth square beside the hillshade: ground height against the mean within 15 m after removing the plane of the window, -0.5 m blue to +0.5 m orange, with a key. A plain slope reads as level. Two by two on a phone.
+
 ## Oklahoma shapes: platforms, groups and rings (planned 2026-12-15, scan engine)
 
 Design: `docs/superpowers/specs/2026-12-15-oklahoma-shapes-design.md` (approved by Colin 2026-12-15). Plan: `docs/superpowers/plans/2026-12-15-oklahoma-shapes.md`. Not built yet.

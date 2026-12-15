@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { createRequire } from 'node:module';
 import { reportPage } from '../../mcp/report/page';
+import { POINT_VIEW_CSS, POINT_VIEW_JS, RISE_HEX } from '../../mcp/report/view3d';
+import { hexToRgb } from '../../src/pointcloud/colors';
 import { STRONG_SCORE } from '../../mcp/live/snapshot';
 import type { PickDetail, PickSummary, ReportData } from '../../mcp/report/data';
 
@@ -267,12 +269,70 @@ describe('reportPage: the selected pick', () => {
   const SURFACE = { w: 4, h: 4, cellM: 10, riseM: 0.7, z: 'AAAAAAAAAAAAADIAPAAAAAAANwBGAAAAAAAAAAAAAAA=' };
   const POINTS = { n: 2, halfM: 75, riseM: 4, year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
 
+  it('a pick opens one large 3D view on the surface, with the Surface, Points and Both switch shown on every screen', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: POINTS }) } }), { webgl: true });
+    choose(doc, p.id);
+    const box = doc.querySelector<HTMLElement>('#pick .pv3')!;
+    expect(box.getAttribute('data-show')).toBe('surface');
+    const buttons = [...box.querySelectorAll<HTMLButtonElement>('.seg button')];
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+    // No screen width hides the switch or forces both views side by side.
+    expect(POINT_VIEW_CSS).not.toMatch(/\.seg\{display:none\}/);
+    expect(POINT_VIEW_CSS).not.toMatch(/\[data-show\] \.pane\{display:block\}/);
+    buttons[2].click();
+    expect(box.getAttribute('data-show')).toBe('both');
+  });
+
+  it('raised ground is drawn in the orange data colour, never the accent', () => {
+    expect(RISE_HEX).toBe('#FF8C3C');
+    expect(POINT_VIEW_JS).toContain(JSON.stringify(hexToRgb(RISE_HEX)).slice(1, -1));
+  });
+
+  it('a pick with a surface gets a local relief panel: orange higher, blue lower, full colour at 0.5 m', () => {
+    const p = pick(0);
+    const { doc, dom } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE }) } }));
+    choose(doc, p.id);
+    const figs = [...doc.querySelectorAll<HTMLElement>('#pick .panel')];
+    const relief = figs.find((f) => f.querySelector('figcaption')?.textContent === 'LOCAL RELIEF · 15 M')!;
+    expect(relief).toBeTruthy();
+    expect(relief.querySelector('canvas')!.getAttribute('aria-label')).toMatch(/local relief of the ground around rank 1/i);
+    expect(relief.querySelector('.rkey')!.textContent).toBe('-0.5 m+0.5 m');
+    const PV = (dom.window as unknown as { PV: { relief: (s: typeof SURFACE) => { w: number; h: number; rgba: Uint8ClampedArray } } }).PV;
+    const r = PV.relief(SURFACE);
+    expect([r.w, r.h]).toEqual([4, 4]);
+    // The highest cell stands well over 0.5 m above its 15 m mean: full orange.
+    expect([...r.rgba.slice(10 * 4, 10 * 4 + 4)]).toEqual([255, 140, 60, 255]);
+    // A bare corner sits below that mean: blue more than red.
+    const c = r.rgba.slice(15 * 4, 15 * 4 + 3);
+    expect(c[2]).toBeGreaterThan(c[0]);
+  });
+
+  it('the relief panel reads a bare slope as level ground, edges included', () => {
+    const w = 20, z = new Uint16Array(w * w);
+    for (let r = 0; r < w; r++) for (let q = 0; q < w; q++) z[r * w + q] = 1000 + r * 8;
+    const slope = { w, h: w, cellM: 1, riseM: 1.5, z: Buffer.from(z.buffer).toString('base64') };
+    const p = pick(0);
+    const { dom } = load(data([p]));
+    const PV = (dom.window as unknown as { PV: { relief: (s: typeof slope) => { rgba: Uint8ClampedArray } } }).PV;
+    const { rgba } = PV.relief(slope);
+    const level = [0x1a, 0x22, 0x2d];
+    for (let i = 0; i < w * w; i++) expect([rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]]).toEqual(level);
+  });
+
+  it('a pick without a surface gets no relief panel', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p) } }));
+    choose(doc, p.id);
+    expect(doc.querySelectorAll('#pick .panel')).toHaveLength(3);
+  });
+
   it('a pick shows both 3D views, the ground surface and the points, with a Surface, Points and Both switch', () => {
     const p = pick(0);
     const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: POINTS }) } }), { webgl: true });
     choose(doc, p.id);
     const box = doc.querySelector<HTMLElement>('#pick .pv3')!;
-    expect(box.getAttribute('data-show')).toBe('both');
+    expect(box.getAttribute('data-show')).toBe('surface');
     expect(box.querySelector('.pane.surf canvas')!.getAttribute('aria-label')).toMatch(/3D surface of the 1 m lidar ground/);
     expect(box.querySelector('.pane.pts canvas')!.getAttribute('aria-label')).toMatch(/lidar points/);
     const buttons = [...box.querySelectorAll<HTMLButtonElement>('.seg button')];
