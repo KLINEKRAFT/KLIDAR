@@ -46,6 +46,10 @@ Never paste or commit the Supabase secret or service-role key.
 - Check every UI change in a 390 x 844 viewport at 2x before calling it done.
 - Heavy computation runs in the scan Web Worker (`src/scan/worker.ts`), never on the main thread.
 
+## Mac connector (`mcp/`)
+
+- Since survey folders (PR 68, 2026-12-15), a survey's area scans live in `surveys/<id>/areas/` inside the reports folder, and the connector moves older ones there at start. A connector branch cut before that change must not be run against Colin's reports folder until it is rebased on `main`: an older build would not find the area scans, and resuming a survey there would scan its areas again. Rebase any older connector branch on `main` before building or testing it on the Mac, and say so when handing over.
+
 ## Look and feel
 
 - **Theme:** Gunmetal by default (bg #0B0F14, panels #0E131A at 90%, text #E6ECF3, accent #D9E8FF). The other schemes are listed in `src/theme/themes.ts`.
