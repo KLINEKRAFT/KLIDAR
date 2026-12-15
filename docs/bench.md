@@ -47,3 +47,6 @@ npm run bench -- show before
 | Engine | Middle time | Peak memory |
 | --- | --- | --- |
 | 0.10.1 | 4456 ms | 354 MB |
+| 0.11.0 | 4273 ms | 378 MB |
+
+Times vary with the machine's load: compare versions run alternately in one session (0.10.1 read 4259 ms beside the 0.11.0 runs above).

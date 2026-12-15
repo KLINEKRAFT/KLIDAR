@@ -62,6 +62,6 @@
 
 ### Task 6: Version, notes, measure, PR
 
-- [ ] **Step 1:** `ENGINE_VERSION = '0.11.0'`; a "Since engine 0.11.0" note in `docs/mcp.md`; a ROADMAP entry in the house form (what changed, on the benchmark: still to run, the cost, not done); D1 in the handoff list marked built with the benchmark pending.
-- [ ] **Step 2:** `measure` three times again: within 1.25 times the baseline.
+- [x] **Step 1:** `ENGINE_VERSION = '0.11.0'`; a "Since engine 0.11.0" note in `docs/mcp.md`; a ROADMAP entry in the house form (what changed, on the benchmark: still to run, the cost, not done); D1 in the handoff list marked built with the benchmark pending.
+- [x] **Step 2:** `measure` three times again: within 1.25 times the baseline (4273 ms, 378 MB peak; 0.10.1 read 4259 ms alternately).
 - [ ] **Step 3:** `npm run lint`, `npx tsc --noEmit -p .`, `npm test`, `npm run build`, `npm run mcp:build`. Push and open a draft PR with both measure results and "benchmark still to run". Do not merge.

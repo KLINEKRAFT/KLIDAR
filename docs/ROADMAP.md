@@ -304,6 +304,19 @@ Tracing the Cahokia mounds 0.9.3 still missed: a 2.3 m mound on the platform bes
 - **On the benchmark:** that mound is now listed, at 41. No labelled mound crosses 50. Background goes from 5.7 to 5.8 per km2 at 50+ and from 1.4 to 1.5 at 70+ (about four rises).
 - **Other Cahokia misses:** one is a broad low rise (1.8 m, 8% side slope) that scores 27 as a large rise; Monks Mound is over the 200 m limit.
 
+## Score fixes, D1 (engine 0.11.0, built 2026-12-15, benchmark still to run)
+
+Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/superpowers/plans/2026-12-15-score-fixes.md`. From the engine review of 2026-12-15.
+
+- **Duplicates:** two listed rises sharing more than half of the smaller one's footprint are one rise; the higher score is kept (on a tie, the larger footprint), across the small and large lists, before either is cut.
+- **Seen at scales:** read at R, 2R and 4R (R half the rise's width, at least 5 m), as the mean over the rise's core of ground minus the box mean, still against 0.25 m. Made-up 1 m domes 6 to 60 m across read 3 of 3; level and gently rolling ground read 0.
+- **Slopes:** a second trace on ground minus its 50 m mean, kept only where the first trace did not find the same rise. Every small rise's height is the 95th percentile of its core above a plane fitted to a ring from R to 1.5R. A made-up 1 m dome on an 8% slope, missed before, is listed at 0.96 m.
+- **Height marks:** full from 1 to 8 m, none from 12 m. The large pass is unchanged.
+- **Speed:** `npm run bench -- measure` (new; a fixed 2000 x 2000 grid of made-up ground) runs at about the 0.10.1 time, because the flipped-terrain fill now uses reconstruction by erosion instead of a heap (same results) and the flow flood a leaner heap. Peak memory is about 15% higher.
+- **Benchmark against the labels:** still to run on Colin's Mac; the gate is not yet met, so this stays unmerged until it is.
+- **The cost:** a small mound standing on a large platform shares all its cells with the platform, so only the higher-scoring of the two is listed. The slope trace will also find natural knolls and spurs on slopes; if background at 70+ passes the gate, the plan is to raise the bar for rises only that trace finds.
+- **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
+
 ## Survey folders (built 2026-12-15, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-15-survey-folders-design.md`. Plan: `docs/superpowers/plans/2026-12-15-survey-folders.md`.
