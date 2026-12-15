@@ -9,6 +9,7 @@ import { scoreBlob, type ScoreComponents } from './score.js';
 import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
+import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -56,7 +57,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.9.3';
+export const ENGINE_VERSION = '0.10.0';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -69,6 +70,8 @@ export const MAX_LARGE = 12;
 export const MIN_RISE_M = 0.4;
 /** Lowest rise counted as a neighbour by the pimple mound crowd check. */
 export const FIELD_RISE_M = 0.25;
+/** A small rise this near a ridge (plus half its own width, up to a quarter of its diameter) is a piece of that ridge, not a possibility of its own. */
+export const RIDGE_CLAIM_M = 10;
 /** Share of a footprint allowed to sit on filled no-data. */
 const MAX_NODATA_SHARE = 0.1;
 /** Rises within this many cells of the scan edge are cut off by it (the border itself always reads as zero rise). */
@@ -115,6 +118,9 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   // takes the core of a spread footprint and the parts of a joined one, as the small pass does.
   const large = [...findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M, true), ...splitBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M)].filter(whole);
   const field = findBlobs(g, rise, FIELD_RISE_M);
+  // Long winding ridges (effigies) are found on their own; the pieces of one are not scored as domes.
+  const ridges = findRidges(g, roads);
+  const claimed = (b: Blob) => ridges.some((r) => distanceToRidge(b.cx, b.cy, r) <= RIDGE_CLAIM_M + b.diameterM / 2);
   const flow = flowAccumulation(g);
   if (streams.length) burnStreams(flow, g, linesToUtm(streams, g.zone));
   check();
@@ -122,6 +128,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   onStep('rank', 85);
   const out: ScanCandidate[] = [];
   for (const b of blobs) {
+    if (claimed(b)) continue;
     const col = Math.min(g.w - 1, Math.max(0, Math.floor((b.cx - g.x0) / g.cell)));
     const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
     const ci = row * g.w + col;
@@ -136,6 +143,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   // and never take a small rise's place in the list.
   const big: ScanCandidate[] = [];
   for (const b of large) {
+    if (claimed(b)) continue;
     const slope = flankSlope(g, rise, b);
     if (slope < LARGE_MIN_SLOPE) continue;
     const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, []));
@@ -144,6 +152,14 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     big.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded });
   }
   big.sort((a, b) => b.score - a.score);
+  // A ridge is judged on its length and bends, and like a large rise never takes a small rise's place.
+  const winding: ScanCandidate[] = [];
+  for (const r of ridges) {
+    const { score, evidence, alt } = scoreRidge(r);
+    if (score < minScore) continue;
+    const recorded = known.some((k) => distanceToRidge(k.x, k.y, r) <= k.radiusM + r.widthM);
+    winding.push({ x: r.cx, y: r.cy, outline: r.outline, score, heightM: r.reliefM, diameterM: r.lengthM, evidence, alt, recorded });
+  }
   onStep('rank', 100);
-  return [...out.slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...big.slice(0, MAX_LARGE)].sort((a, b) => b.score - a.score);
+  return [...out.slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...big.slice(0, MAX_LARGE), ...winding].sort((a, b) => b.score - a.score);
 }

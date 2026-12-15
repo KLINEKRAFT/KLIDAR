@@ -1,3 +1,4 @@
+import { titleFor } from '../scan/altText.js';
 import type { Candidate } from '../state/store';
 import type { KnownLatLng } from '../scan/client';
 import type { HuntCandidate } from './service';
@@ -16,7 +17,7 @@ export function toQueueCandidates(rows: HuntCandidate[], known: KnownLatLng[]): 
     return {
       id: `H-${String(i + 1).padStart(2, '0')}`,
       score: r.score,
-      title: 'Possible mound',
+      title: titleFor(r.alt ?? 'Unknown'),
       diameterM: Math.round(d),
       riseM: Math.round((r.height_m ?? 0) * 10) / 10,
       alt: r.alt ?? 'Unknown',

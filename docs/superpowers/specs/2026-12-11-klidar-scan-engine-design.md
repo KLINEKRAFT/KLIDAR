@@ -107,6 +107,17 @@ Extends the existing `Candidate` type: id, score, centre (lat/lng), outline, hei
 - Fill and smoothing method details.
 - Port RVT formulas with attribution after checking its licence.
 
+## Ridge pass (engine 0.10.0)
+
+The dome scorer cannot see effigy mounds: a joined-up serpent is wider than the 60 m footprint cap and is dropped, and the curve fragments left over are penalised as terraces, tree throws and pits. A second pass, `src/scan/ridges.ts`, runs beside it.
+
+- **Find:** a crest is a cell where the surface (Gaussian blur, sigma 1.5 m) curves down across it at 0.06 per metre or more and much less along it. Cells are joined into ribbons, and each ribbon's centreline is its longest shortest path.
+- **Keep:** at least 100 m long, no wider than 6 m, bending at least 540 degrees in total and 2.5 degrees per metre, and not following a mapped road. A straight berm or a gentle arc never qualifies.
+- **Score:** length, bends, narrowness and crest height, held at 75. Label "Possible effigy or linear earthwork". Evidence says it is not a confirmed site.
+- **Fragments:** a small rise within 10 m plus half its width of a kept ridge is part of that ridge and is not scored on its own.
+- **Tests:** `tests/scan/ridges.test.ts` and `tests/scan/effigy.test.ts`, with the public Serpent Mound window in `tests/fixtures/serpent.*` (built by `scripts/make-serpent-fixture.mjs`).
+- **Not yet known:** the thresholds were set on one real effigy (Serpent Mound) and checked on the Spiro window. The false-effigy rate on background ground has not been measured; that is the bench check.
+
 ## Supabase project
 
 - Project ref `tbmanlryzjvxzybzzhxr`, API URL `https://tbmanlryzjvxzybzzhxr.supabase.co`.

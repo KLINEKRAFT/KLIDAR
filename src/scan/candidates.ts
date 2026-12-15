@@ -1,3 +1,4 @@
+import { titleFor } from './altText.js';
 import type { Candidate } from '../state/store.js';
 import { fromUtm } from '../geo/utm.js';
 import type { ScanCandidate } from './pipeline.js';
@@ -11,7 +12,7 @@ export function toCandidates(sc: ScanCandidate[], zone: number): Candidate[] {
     return {
       id: `C-${String(i + 1).padStart(2, '0')}`,
       score: c.score,
-      title: 'Possible mound',
+      title: titleFor(c.alt),
       diameterM: Math.round(c.diameterM),
       riseM: r1(c.heightM),
       alt: c.alt,
