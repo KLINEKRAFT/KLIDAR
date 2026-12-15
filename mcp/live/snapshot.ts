@@ -79,6 +79,12 @@ export function projectionFor(t: LiveTarget, jobs: JobManager, surveys: SurveyMa
   return fit(parts.map((p) => p.area), parts.map((p) => tilesOf({ area: p.area, ring: p.ring })));
 }
 
+/** One candidate as the page gets it: projected, with no latitude or longitude. */
+export function liveCandidate(area: number, c: { tile: number; lng: number; lat: number; score: number; diameter_m: number; height_m: number; alt: string }, proj: Projection): LiveCandidate {
+  const at = proj.at(c.lng, c.lat);
+  return { area, tile: c.tile, x: round(at.x), y: round(at.y), score: c.score, diameter_m: c.diameter_m, height_m: c.height_m, alt: c.alt };
+}
+
 /** The index of the survey area a job belongs to: 0 for a lone job, -1 when the job is not part of the survey. */
 export function areaOf(t: LiveTarget, jobId: string, surveys: SurveyManager): number {
   if (t.kind === 'job') return 0;
@@ -172,9 +178,6 @@ export function buildSnapshot(t: LiveTarget, jobs: JobManager, surveys: SurveyMa
   });
 
   const found = candidatesOf(t, jobs, surveys);
-  const candidates: LiveCandidate[] = found.map((c) => {
-    const at = proj.at(c.lng, c.lat);
-    return { area: c.area, tile: c.tile, x: round(at.x), y: round(at.y), score: c.score, diameter_m: c.diameter_m, height_m: c.height_m, alt: c.alt };
-  });
+  const candidates = found.map((c) => liveCandidate(c.area, c, proj));
   return { id: t.id, name, aspect: round(proj.aspect), tiles, candidates, progress: progressOf(t, jobs, surveys, parts, found.map((c) => c.score)) };
 }
