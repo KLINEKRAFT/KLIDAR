@@ -2,7 +2,7 @@ import { loadPrefs, savePrefs, PREFS_KEY, SENSITIVITY } from '../../src/state/pr
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m }; };
 
-it('defaults: decimal, normal sensitivity, legal screen not yet acknowledged', () => {
+it('defaults: decimal, normal sensitivity, the retired ack flag stays false', () => {
   expect(loadPrefs(mem())).toEqual({ coordFormat: 'dec', sensitivity: 'normal', ack: false });
 });
 it('saves and loads, ignoring junk', () => {
