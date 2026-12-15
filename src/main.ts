@@ -43,6 +43,8 @@ import { mountCoverageLayer } from './map/coverageLayer';
 import { mountCandidateSheet } from './ui/candidateSheet';
 import { mountComputedLayer } from './map/computedLayer';
 import { mountContextLayers } from './map/contextLayers';
+import { mountMapControls } from './map/controls';
+import { mountShortcuts } from './ui/shortcuts';
 import { mountWellsLayer } from './map/wellsLayer';
 import { mountTerritoryLayer } from './map/territoryLayer';
 import { requestRender } from './scan/client';
@@ -55,7 +57,7 @@ import { mountOfflineSheet } from './offline/offlineSheet';
 import { registerServiceWorker } from './offline/register';
 
 const prefs = loadPrefs();
-const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity });
+const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity, aerialOpacity: prefs.aerialOpacity });
 applyTheme(store.get().theme);
 
 const ui = document.getElementById('ui')!;
@@ -81,6 +83,8 @@ ui.append(sheetRoot);
 mountLayersSheet(sheetRoot, store);
 mountSettings(sheetRoot, store);
 window.addEventListener('klidar:north', () => map.easeTo({ bearing: 0, pitch: 0 }));
+mountMapControls(map);
+mountShortcuts(store);
 mountStatus(statusRoot, store);
 const scanRoot = document.createElement('div');
 ui.append(scanRoot);

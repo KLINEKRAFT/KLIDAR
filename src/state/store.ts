@@ -87,6 +87,8 @@ export interface AppState {
   topoYear: number;
   /** NAIP photo year at the map centre, once looked up. */
   aerialYear: number | null;
+  /** How opaque the aerial layer is drawn, 1 to 100; remembered while the layer is off. */
+  aerialOpacity: number;
   /** Native Land territories at the map centre, looked up only while on and never stored. */
   territories: TerritoryState;
   /** The elevation profile line ([lng, lat] ends) being drawn or shown, or null when the tool is off. */
@@ -171,6 +173,7 @@ export function initialState(): AppState {
     context: { water: false, topo: false, aerial: false, soils: false },
     topoYear: 1940,
     aerialYear: null,
+    aerialOpacity: 85,
     territories: { on: false, status: 'idle', names: [] },
     wells: { on: false, status: 'idle', count: 0 },
     profile: null,

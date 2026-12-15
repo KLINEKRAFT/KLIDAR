@@ -33,3 +33,30 @@ test('an open sheet takes the map and its markers out of reach', () => {
   store.set({ sheet: 'none' });
   expect(off(map)).toBe(false);
 });
+
+const asWide = (wide: boolean) => {
+  const listeners = new Set<() => void>();
+  const mq = { matches: wide, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) };
+  window.matchMedia = vi.fn(() => mq) as never;
+  return { mq, listeners };
+};
+afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia; });
+
+test('on a wide screen an open sheet leaves the map usable, but a full-screen page still covers it', () => {
+  asWide(true);
+  const { store, map, off } = setup();
+  store.set({ sheet: 'layers' });
+  expect(off(map)).toBe(false);
+  store.set({ sheet: 'none', page: { name: 'sites' } });
+  expect(off(map)).toBe(true);
+});
+
+test('the map goes back under the sheet when the window narrows', () => {
+  const w = asWide(true);
+  const { store, map, off } = setup();
+  store.set({ sheet: 'layers' });
+  expect(off(map)).toBe(false);
+  w.mq.matches = false;
+  w.listeners.forEach((f) => f());
+  expect(off(map)).toBe(true);
+});

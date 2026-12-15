@@ -1,5 +1,6 @@
 import type { AppState, Store } from '../state/store';
 import { el } from './dom';
+import { isWide } from './wide';
 
 /** The control that had focus before the first sheet opened; focus goes back to it when the last sheet closes. */
 let opener: HTMLElement | null = null;
@@ -31,7 +32,8 @@ export function mountSheet(
       store.set({ sheet: 'none' });
       return;
     }
-    if (e.key !== 'Tab') return;
+    // A docked side panel (wide screen) is not modal: Tab may leave it for the map and the rail.
+    if (e.key !== 'Tab' || isWide()) return;
     const items = focusables(sheet);
     const first = items[0] ?? sheet, last = items[items.length - 1] ?? sheet;
     const at = document.activeElement;
@@ -61,7 +63,7 @@ export function mountSheet(
       backdrop.addEventListener('click', () => store.set({ sheet: 'none' }));
       const handle = el('button', { className: 'sheet-handle', attrs: { 'aria-label': 'Close' } }, el('i'));
       handle.addEventListener('click', () => store.set({ sheet: 'none' }));
-      const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'data-sheet': name, tabindex: '-1' } }, handle);
+      const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': isWide() ? 'false' : 'true', 'data-sheet': name, tabindex: '-1' } }, handle);
       handle.style.minHeight = '44px';
       handle.style.minWidth = '44px';
       update = build(body, (fn) => closers.push(fn));
