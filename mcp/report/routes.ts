@@ -244,7 +244,7 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
   const handleSurvey = async (c: RouteCtx, s: Survey, sub: string | undefined): Promise<void> => {
     const { res, send, json, token } = c;
     const q = `?t=${token}`;
-    if (sub === undefined) return send(res, 200, reportPage({ mode: 'served', id: s.id, token, name: s.name }), HTML);
+    if (sub === undefined) return send(res, 200, reportPage({ mode: 'served', id: s.id, token, name: s.name, kind: 'survey' }), HTML);
     if (sub === 'data') {
       const { w, h } = pngSize(surveyMap(s));
       const { picks, jobOf } = surveySummaries(s, jobs, surveys, decisions);

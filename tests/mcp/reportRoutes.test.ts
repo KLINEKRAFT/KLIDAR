@@ -606,7 +606,10 @@ describe('report routes: a survey', () => {
     expect(data.overview).toBe(`/report/${s.id}/overview.png${q}`);
     expect(data.overviewAerial).toBeUndefined();
     const page = await fetch(`${base}${q}`);
-    expect(await page.text()).toContain('Test survey');
+    const html = await page.text();
+    expect(html).toContain('Test survey');
+    // Labelled for a survey from the start, not only once the data has come.
+    expect(html).toContain('<span id="big-cap" class="cap">TILES SCANNED</span>');
   });
 
   it('an area scan named like its survey keeps its own report', async () => {

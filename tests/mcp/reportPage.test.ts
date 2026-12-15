@@ -159,6 +159,15 @@ describe('reportPage', () => {
     expect(html).not.toMatch(/https?:\/\//);
   });
 
+  it('the big figure is labelled for what it holds before any data arrives: tiles scanned on a survey', () => {
+    const cap = (html: string) => /<span id="big-cap" class="cap">([^<]*)<\/span>/.exec(html)?.[1];
+    expect(cap(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo survey', kind: 'survey' }))).toBe('TILES SCANNED');
+    expect(cap(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' }))).toBe('POSSIBILITIES');
+    expect(cap(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground', kind: 'scan' }))).toBe('POSSIBILITIES');
+    expect(cap(reportPage({ mode: 'file', data: data([pick(0)]) }))).toBe('POSSIBILITIES');
+    expect(cap(reportPage({ mode: 'file', data: data([pick(0)], { kind: 'survey' }) }))).toBe('TILES SCANNED');
+  });
+
   it('served mode escapes its id, token and name and shows a loading line', () => {
     const html = reportPage({ mode: 'served', id: 'demo-1', token: 't"ok<', name: '</script><b>' });
     expect(html).not.toContain('</script><b>');

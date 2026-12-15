@@ -10,7 +10,7 @@ import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../../src/p
 import type { PickDetail, ReportData } from './data.js';
 import { esc, safeJson } from './html.js';
 
-export type ReportPageInput = { mode: 'file'; data: ReportData } | { mode: 'served'; id: string; token: string; name: string };
+export type ReportPageInput = { mode: 'file'; data: ReportData } | { mode: 'served'; id: string; token: string; name: string; kind?: ReportData['kind'] };
 
 const PALETTE = { low: hexToRgb(DEFAULT_PALETTE.low), high: hexToRgb(DEFAULT_PALETTE.high), groups: LAYER_ORDER.map((g) => ({ label: GROUP_LABEL[g], hex: DEFAULT_PALETTE[g], rgb: hexToRgb(DEFAULT_PALETTE[g]) })) };
 
@@ -37,6 +37,8 @@ function withoutCoords(d: ReportData): ReportData {
 export function reportPage(o: ReportPageInput): string {
   const file = o.mode === 'file';
   const name = file ? o.data.facts.name : o.name;
+  // On a survey the big figure is the tiles scanned; label it so from the start, not only once the data has come.
+  const bigCap = (file ? o.data.kind : o.kind) === 'survey' ? 'TILES SCANNED' : 'POSSIBILITIES';
   const attrs = file ? 'data-mode="file"' : `data-mode="served" data-id="${esc(o.id)}" data-token="${esc(o.token)}"`;
   return `<!doctype html>
 <html lang="en">
@@ -56,7 +58,7 @@ ${file ? `<meta http-equiv="Content-Security-Policy" content="${POLICY}">\n` : '
   <p class="lede">${OPENING}</p>
   <p id="status" class="status" role="status" hidden></p>
   <section class="hero" aria-label="What turned up">
-    <div class="big"><b id="f-poss">-</b><span class="cap">POSSIBILITIES</span></div>
+    <div class="big"><b id="f-poss">-</b><span id="big-cap" class="cap">${bigCap}</span></div>
     <div id="figs" class="figs">
       <div class="fig cand"><b id="f-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
       <div class="fig"><b id="f-top">-</b><span class="cap">TOP SCORE</span></div>
@@ -355,7 +357,7 @@ const JS = `
   /** A survey opens with the tiles scanned, its three counts, and one line per area with a bar scaled to the largest. */
   function renderSurveyTop(f) {
     $('f-poss').textContent = fmt(f.read);
-    document.querySelector('.big .cap').textContent = 'TILES SCANNED';
+    $('big-cap').textContent = 'TILES SCANNED';
     var figs = $('figs');
     clear(figs);
     figs.appendChild(fig('s-poss', f.possibilities, 'POSSIBILITIES', false));
