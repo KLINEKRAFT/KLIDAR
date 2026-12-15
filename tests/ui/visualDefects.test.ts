@@ -108,3 +108,11 @@ test('the scale bar stays above the expanded dock', () => {
   expect(m).not.toBeNull();
   expect(Number(m![1])).toBeGreaterThanOrEqual(262);
 });
+
+test('the panels along the map edge also move out from under the docked panel', () => {
+  const m = /@media \(min-width: 1100px\) and \(pointer: fine\) \{([^@]*)\}\s*$/.exec(css);
+  expect(m, 'wide media block at the end').not.toBeNull();
+  const block = m![1];
+  for (const c of ['.recent', '.search-hint', '.status-root']) expect(block, c).toMatch(new RegExp(`body:has\\(\\.sheet\\) ${c.replace('.', '\\.')}[^{]*\\{[^}]*right:\\s*calc\\(var\\(--safe-right\\) \\+ 496px\\)`));
+  for (const c of ['.scan-panel', '.no-cov', '.draw-panel']) expect(block, c).toMatch(new RegExp(`body:has\\(\\.sheet\\) ${c.replace('.', '\\.')}[^{]*\\{[^}]*right:\\s*calc\\(var\\(--safe-right\\) \\+ 444px\\)`));
+});
