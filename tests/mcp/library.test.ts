@@ -201,3 +201,51 @@ describe('library tools', () => {
     expect(readFileSync(join(surveys.folder(survey), 'review-named.json'), 'utf8')).toMatch(/Secret Farm/);
   });
 });
+
+describe('index live view link', () => {
+  /** A survey and a lone scan that stay running. */
+  async function running() {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-live-index-'));
+    const jobs = new JobManager(d, () => new Promise(() => {}), { concurrency: 2, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const lone = jobs.start(AREA, { name: 'Lone scan' });
+    if ('error' in lone) throw new Error(lone.error);
+    const p = parseSurvey(JSON.stringify(FILE));
+    if ('error' in p) throw new Error(p.error);
+    const s = surveys.start(p.data);
+    return { d, jobs, surveys, lone: lone.data.id, survey: s.id };
+  }
+  const liveUrl = (t: { kind: string; id: string }) => `http://127.0.0.1:5000/live/${t.id}?t=abc`;
+
+  it('links the live view only when the server is up', async () => {
+    const { jobs, surveys, lone, survey } = await running();
+    const without = buildIndexHtml(jobs, surveys);
+    expect(without).not.toContain('Live view');
+    expect(buildIndexHtml(jobs, surveys, () => null)).not.toContain('Live view');
+    const html = buildIndexHtml(jobs, surveys, liveUrl);
+    expect(html).toContain(`href="${liveUrl({ kind: 'survey', id: survey })}">Live view</a>`);
+    expect(html).toContain(`href="${liveUrl({ kind: 'job', id: lone })}">Live view</a>`);
+    // One link per running scan or survey: a survey's own area scan is shown through the survey.
+    expect(html.match(/>Live view</g)).toHaveLength(2);
+  });
+
+  it('leaves finished and archived scans without a link', async () => {
+    const { d, jobs, surveys, lone } = await setup();
+    expect(buildIndexHtml(jobs, surveys, liveUrl)).not.toContain('Live view');
+    jobs.archive(lone);
+    expect(buildIndexHtml(jobs, surveys, liveUrl)).not.toContain('Live view');
+    expect(d).toBeTruthy();
+  });
+
+  it('keeps the link whenever the library tools rewrite the index', async () => {
+    const { d, jobs, surveys, survey } = await running();
+    const open = vi.fn(async () => {});
+    const tools = createLibraryTools(jobs, surveys, { open, liveUrl });
+    await tools.open_index.handler({});
+    expect(readFileSync(join(d, 'index.html'), 'utf8')).toContain(liveUrl({ kind: 'survey', id: survey }));
+    // archive_scans rewrites the index through its own path.
+    writeFileSync(join(d, 'index.html'), '');
+    await tools.archive_scans.handler({ older_than_days: 99999 });
+    expect(readFileSync(join(d, 'index.html'), 'utf8')).toContain('Live view');
+  });
+});

@@ -3,7 +3,7 @@
 KLIDAR has a local connector for Claude Desktop on the Mac. With it, Claude can run long area scans for you, look at the results and write a report with pictures. Everything runs on your Mac.
 
 - It never reads or writes KLIDAR's database (your finds and known sites stay where they are).
-- It has no web address. Only Claude Desktop on this Mac can use it.
+- It has no public web address. The live view is a page only this Mac can open, at a private address that changes each time Claude Desktop starts.
 - It reads public USGS lidar, stream, pond and well data for the area you ask about, the same as the app does.
 - Reports are saved in `~/Documents/KLIDAR Reports`, one folder per scan. Nothing is uploaded.
 
@@ -54,6 +54,7 @@ Ask in plain words, for example:
 - "Show me the top 5 possibilities."
 - "Write the report with sheets for the top 10."
 - "Open the interactive report."
+- "How is the survey going? Open the live view."
 
 The tools:
 
@@ -69,6 +70,7 @@ The tools:
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `rescan_area` | Scans the same ground as an earlier scan again on the current engine. The earlier scan is kept. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
+| `open_live_view` | Opens a live map of the running survey or scan in your browser (or the one you name): tiles fill in as they are read, with the possibilities found so far, and Pause and Resume buttons. Only this Mac can reach it. |
 | `open_index` | Rewrites `index.html` at the top of the reports folder and opens it: every survey and scan with a link to its report. |
 | `archive_scans` | Moves one scan, one survey, or everything older than N days into the `Archive` folder. Nothing is deleted. |
 | `unarchive_scans` | Brings an archived scan or survey back. |
@@ -81,6 +83,12 @@ The tools:
 | `cancel_survey` | Stops a survey and keeps what it found. |
 
 About 15 seconds per 2 km tile, several at a time: 25 km2 takes about a minute, a county a few hours. A scan keeps going while Claude Desktop is open (the chat does not have to wait) and picks up where it left off the next time Claude Desktop starts.
+
+## The live view
+
+"Open the live view" starts a small page server on this Mac the first time you ask. It listens on `127.0.0.1` only, so nothing else on your network can reach it, and every request has to carry a random token that is made each time the connector starts. The page is one self-contained file that loads nothing from the internet, and it is never sent latitude or longitude: positions are worked out on the connector and sent as plain page units. Pause stops the scan and keeps what it found, and Resume carries on, the same as `cancel_scan` and `resume_scan`.
+
+The address changes each time Claude Desktop starts, so a page left open from before cannot reconnect. Ask "open the live view" again. While a scan or survey is running, `index.html` also gets a "Live view" link, once the live view has been opened; an index link left over from an earlier start no longer works.
 
 ## Bulk surveys
 

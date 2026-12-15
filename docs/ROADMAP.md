@@ -346,3 +346,11 @@ Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing 
 - **How:** the app registers a search for the year (`POST .../mosaic/register`) and draws the returned mosaic as `{z}/{x}/{y}` tiles. The id is made per request and appears to expire after about a day, so it is registered while the app runs, again after 12 hours, and never saved. If the service does not answer, the newest photos stay on screen and Layers says so; it asks again after 30 seconds.
 - **Privacy and CSP:** the service sees the tiles for the area on screen, as the other context layers do. The existing CSP already allows `https:`; no change.
 - **Adding a year:** add it to `NAIP_PICKS` in `src/map/contextLayers.ts`. Checked live for Oklahoma: 2023 is 0.3 m, 2019 and 2021 are 0.6 m, 2010 to 2017 are 1.0 m. The USGS NAIP Plus service was checked and only has Oklahoma 2021, so it is not used.
+
+## Live survey map (2026-12-15, Mac connector)
+
+Design: `docs/superpowers/specs/2026-12-14-live-survey-map-design.md`. Plan: `docs/superpowers/plans/2026-12-14-live-survey-map.md`.
+
+- **What:** `open_live_view` opens a page on Colin's Mac that shows a running scan or bulk survey filling in tile by tile, with the possibilities found so far, and Pause and Resume (the existing cancel and resume). The connector gains a small `node:http` server, started on the first use and not at connector start, that serves the page, a Server-Sent Events feed and saved tile hillshades.
+- **Privacy:** the server listens on `127.0.0.1` only. Every request needs a random token and a `127.0.0.1:<port>` Host header, and POSTs only from its own page. The page loads nothing from the internet and is never sent latitude or longitude, only positions projected into 0..1 page units. The reports index links the live view of a running scan or survey once the server is up.
+- **Not done:** checking it in a browser on the Mac (Task 7, Colin's). The address changes each time Claude Desktop starts, so a page left open across a restart shows "Connector stopped" and has to be opened again.
