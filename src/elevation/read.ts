@@ -41,8 +41,10 @@ const RETRY_MS = 400;
  * covers stay NaN. Tiles in another UTM zone or in Canada's Lambert grid are resampled.
  *
  * A tile that cannot be opened or read is tried once more and then skipped, so one
- * bad file does not cost the whole window (an older survey often covers the same
- * ground). The read fails only when skipped tiles leave too little to scan.
+ * bad file does not cost the whole window when an older survey covers the same
+ * ground. When a skipped tile leaves any of the window empty the read fails, so the
+ * caller tries again: a window where one of two files never arrived would otherwise
+ * be half filled in by fillNoData and scanned as smeared stripes.
  */
 export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener = fromUrl as unknown as Opener, opts: { retryMs?: number } = {}): Promise<Grid> {
   const data = new Float32Array(win.w * win.h).fill(NaN);
@@ -61,7 +63,7 @@ export async function readWindow(tiles: TileRef[], win: UtmWindow, open: Opener 
       }
     }
   }
-  if (failed && (data.length - left) / data.length < MIN_COVERAGE) throw new ElevationError('read-failed', 'Could not read elevation files');
+  if (failed && left) throw new ElevationError('read-failed', 'Could not read every elevation file for this window');
   return { w: win.w, h: win.h, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data };
 }
 
