@@ -14,9 +14,10 @@ export const NHD_TIMEOUT_MS = 12000;
 
 /**
  * NHD flowlines (lng/lat lines) inside a bbox, for the scan's drainage check.
- * Never throws: a failed lookup gives no lines and the scan relies on D8 flow alone.
+ * Never throws: a failed lookup gives no lines and the scan relies on D8 flow alone. onMiss is
+ * called when the service fails or refuses, so a caller can tell "no streams" from "not asked".
  */
-export async function fetchFlowlines(bounds: [number, number, number, number], fetcher: typeof fetch = fetch): Promise<LngLat[][]> {
+export async function fetchFlowlines(bounds: [number, number, number, number], fetcher: typeof fetch = fetch, onMiss: () => void = () => {}): Promise<LngLat[][]> {
   const one = async (layer: number): Promise<LngLat[][]> => {
     const q = new URLSearchParams({
       geometry: bounds.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
@@ -24,8 +25,9 @@ export async function fetchFlowlines(bounds: [number, number, number, number], f
     });
     try {
       const res = await fetcher(`${NHD_FLOWLINE_URL}/${layer}/query?${q}`);
-      if (!res.ok) return [];
-      const fc = (await res.json()) as { features?: { geometry?: Geom }[] };
+      if (!res.ok) { onMiss(); return []; }
+      const fc = (await res.json()) as { features?: { geometry?: Geom }[]; error?: unknown };
+      if (fc.error) { onMiss(); return []; }
       const out: LngLat[][] = [];
       for (const f of fc.features ?? []) {
         const g = f.geometry;
@@ -34,6 +36,7 @@ export async function fetchFlowlines(bounds: [number, number, number, number], f
       }
       return out;
     } catch {
+      onMiss();
       return [];
     }
   };

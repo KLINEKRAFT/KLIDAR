@@ -202,17 +202,18 @@ type Geom = { type: 'Polygon'; coordinates: LngLat[][] } | { type: 'MultiPolygon
 
 /**
  * NHD lake, pond and reservoir outlines (outer rings, lng/lat) inside a bbox.
- * Never throws: a slow or failed lookup gives none and the lidar check still runs.
+ * Never throws: a slow or failed lookup gives none, calls onMiss, and the lidar check still runs.
  */
-export async function fetchWaterbodies(bounds: [number, number, number, number], fetcher: typeof fetch = fetch): Promise<LngLat[][]> {
+export async function fetchWaterbodies(bounds: [number, number, number, number], fetcher: typeof fetch = fetch, onMiss: () => void = () => {}): Promise<LngLat[][]> {
   const q = new URLSearchParams({
     geometry: bounds.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
     spatialRel: 'esriSpatialRelIntersects', outFields: 'ftype', returnGeometry: 'true', f: 'geojson',
   });
   try {
     const res = await fetcher(`${NHD_WATERBODY_URL}/query?${q}`);
-    if (!res.ok) return [];
-    const fc = (await res.json()) as { features?: { properties?: Record<string, unknown>; geometry?: Geom }[] };
+    if (!res.ok) { onMiss(); return []; }
+    const fc = (await res.json()) as { features?: { properties?: Record<string, unknown>; geometry?: Geom }[]; error?: unknown };
+    if (fc.error) { onMiss(); return []; }
     const out: LngLat[][] = [];
     for (const f of fc.features ?? []) {
       const t = Number(f.properties?.FTYPE ?? f.properties?.ftype);
@@ -223,6 +224,7 @@ export async function fetchWaterbodies(bounds: [number, number, number, number],
     }
     return out;
   } catch {
+    onMiss();
     return [];
   }
 }

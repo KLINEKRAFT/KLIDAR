@@ -14,8 +14,8 @@ export interface Road { name: string; line: LngLat[] }
 /** The same road in UTM metres. */
 export interface RoadUtm { name: string; line: [number, number][] }
 
-/** Roads crossing a lng/lat box. Never throws: a failed lookup gives none. */
-export async function fetchRoads(bounds: [number, number, number, number], fetcher: typeof fetch = fetch): Promise<Road[]> {
+/** Roads crossing a lng/lat box. Never throws: a failed lookup gives none and calls onMiss. */
+export async function fetchRoads(bounds: [number, number, number, number], fetcher: typeof fetch = fetch, onMiss: () => void = () => {}): Promise<Road[]> {
   const one = async (layer: number): Promise<Road[]> => {
     const q = new URLSearchParams({
       geometry: bounds.join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
@@ -23,8 +23,9 @@ export async function fetchRoads(bounds: [number, number, number, number], fetch
     });
     try {
       const res = await fetcher(`${ROADS_URL}/${layer}/query?${q}`);
-      if (!res.ok) return [];
-      const fc = (await res.json()) as { features?: { properties?: { NAME?: unknown }; geometry?: Geom }[] };
+      if (!res.ok) { onMiss(); return []; }
+      const fc = (await res.json()) as { features?: { properties?: { NAME?: unknown }; geometry?: Geom }[]; error?: unknown };
+      if (fc.error) { onMiss(); return []; }
       const out: Road[] = [];
       for (const f of fc.features ?? []) {
         const name = typeof f.properties?.NAME === 'string' ? f.properties.NAME : '';
@@ -34,6 +35,7 @@ export async function fetchRoads(bounds: [number, number, number, number], fetch
       }
       return out;
     } catch {
+      onMiss();
       return [];
     }
   };
