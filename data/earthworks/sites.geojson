@@ -532,6 +532,34 @@
         "access_scope": "publicly interpreted protected complex; verify access",
         "record_status": "documented site; not a prospecting target"
       }
+    },
+    {
+      "type": "Feature",
+      "id": "US-020",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -84.9,
+          31.4
+        ]
+      },
+      "properties": {
+        "site_id": "US-020",
+        "site_name": "Kolomoki Mounds",
+        "reference_locality": "Blakely",
+        "state": "GA",
+        "site_type": "Woodland mound center",
+        "occupation_period": "c. 350–600 CE",
+        "documentation_milestone": "1948–1953",
+        "documentation_note": "Excavations led by William Sears.",
+        "historical_source_url": "https://www.georgiaencyclopedia.org/articles/history-archaeology/kolomoki-mounds/",
+        "site_reference_url": "https://gastateparks.org/KolomokiMounds",
+        "lidar_publication_years": "",
+        "country": "US",
+        "location_precision": "approximate municipal anchor; not archaeological coordinates",
+        "access_scope": "publicly interpreted protected complex; verify access",
+        "record_status": "documented site; not a prospecting target"
+      }
     }
   ]
 }

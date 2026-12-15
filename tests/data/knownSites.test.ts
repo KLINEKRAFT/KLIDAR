@@ -1,4 +1,4 @@
-import { listSites, addSites, toKnownPoints, toKnownLatLng, engineLine, parkId, boundsOf, type KnownSite } from '../../src/data/knownSites';
+import { listSites, addSites, toKnownPoints, toKnownLatLng, engineLine, parkId, boundsOf, naturalCompare, hasParkRow, parkMounds, engineShort, type KnownSite } from '../../src/data/knownSites';
 import { toUtm } from '../../src/geo/utm';
 
 const signedOut = () => {
@@ -67,4 +67,28 @@ test('parkId rejects anything that is not a park id with an optional suffix', ()
 test('boundsOf gives west, south, east, north', () => {
   expect(boundsOf([{ lat: 1, lng: 5 }, { lat: 3, lng: 2 }])).toEqual([2, 1, 5, 3]);
   expect(boundsOf([])).toBeNull();
+});
+
+test('names sort the way a person reads them', () => {
+  expect(['Mound C', 'Mound B1', 'Mound 10', 'Mound B', 'Mound 2', 'mound a'].sort(naturalCompare))
+    .toEqual(['Mound 2', 'Mound 10', 'mound a', 'Mound B', 'Mound B1', 'Mound C']);
+});
+
+test('hasParkRow matches the bare park row and suffixed rows, in any case', () => {
+  expect(hasParkRow([{ ext_id: 'US-001' }], 'US-001')).toBe(true);
+  expect(hasParkRow([{ ext_id: 'us-001:x' }], 'us-001')).toBe(true);
+  expect(hasParkRow([{ ext_id: 'US-002:a' }, { ext_id: null }, { ext_id: 'K-7' }], 'US-001')).toBe(false);
+});
+
+test('parkMounds keeps only the suffixed rows of one park, sorted by name', () => {
+  const row = (ext_id: string | null, name: string): KnownSite => ({ id: name, ext_id, name, kind: 'other', lat: 1, lng: 2, precision_m: 15, is_test: true });
+  const out = parkMounds([row('US-001:b', 'Mound B'), row('US-001', 'Park'), row('US-002:a', 'Other'), row(null, 'Loose'), row('US-001:a', 'Mound A')], 'us-001');
+  expect(out.map((s) => s.name)).toEqual(['Mound A', 'Mound B']);
+});
+
+test('engineShort', () => {
+  expect(engineShort({ engine_version: '0.10.1', engine_score: 66.6 })).toBe('found 67');
+  expect(engineShort({ engine_version: '0.10.1', engine_score: null })).toBe('missed');
+  expect(engineShort({ engine_version: null, engine_score: 67 })).toBeNull();
+  expect(engineShort({})).toBeNull();
 });

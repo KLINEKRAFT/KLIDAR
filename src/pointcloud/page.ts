@@ -81,15 +81,19 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
   const d25Tiles = deps.d25Tiles ?? d25TilesFor;
   let openKey = '';
   let teardown: () => void = () => {};
+  let setBack: (fromSite?: string) => void = () => {};
 
+  // fromSite is not part of the key: it changes where back goes, not which points are shown.
   const render = (s: AppState) => {
     const key = s.page.name === 'points' ? `${s.page.lat},${s.page.lng},${s.page.sizeM ?? ''}` : '';
+    if (s.page.name === 'points') setBack(s.page.fromSite);
     if (key === openKey) return;
     openKey = key;
     teardown();
     teardown = () => {};
+    setBack = () => {};
     root.replaceChildren();
-    if (s.page.name === 'points') teardown = open(s.page.lat, s.page.lng, s.page.label, s.page.sizeM);
+    if (s.page.name === 'points') { teardown = open(s.page.lat, s.page.lng, s.page.label, s.page.sizeM); setBack(s.page.fromSite); }
   };
 
   const open = (lat: number, lng: number, label: string, sizeM?: number): (() => void) => {
@@ -108,7 +112,9 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     let reading: AbortController | null = null;
 
     const back = tapTarget(frame(el('button', { className: 'panel btn', attrs: { 'aria-label': 'Back to map' } }, icon('chevronLeft'))));
-    back.addEventListener('click', () => store.set({ page: { name: 'map' } }));
+    let backTo: string | undefined;
+    setBack = (fromSite) => { backTo = fromSite; back.setAttribute('aria-label', fromSite ? 'Back to site' : 'Back to map'); };
+    back.addEventListener('click', () => store.set({ page: backTo ? { name: 'site', slug: backTo } : { name: 'map' } }));
     const canvasHost = el('div', { className: 'pc-canvas' });
     const status = el('div', { className: 'pc-status mono', text: 'Finding the point cloud…' });
     const info = el('p', { className: 'mono hint pc-info' });

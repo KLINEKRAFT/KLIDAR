@@ -1,7 +1,7 @@
 {
   "schema_version": "1.2.0",
   "dataset_name": "Indigenous Earthworks — Digital Site Profiles",
-  "record_count": 19,
+  "record_count": 20,
   "source_dataset": "indigenous_earthworks_sites.csv",
   "last_compiled": "2026-12-11",
   "notes": [
@@ -2305,6 +2305,40 @@
       ],
       "related_site_ids": [],
       "cultural_context_note": "Archaeological cultural labels are not necessarily the names used by the original communities; consult culturally associated Tribal nations for authoritative cultural interpretation."
+    },
+    {
+      "site_id": "US-020",
+      "slug": "kolomoki-mounds",
+      "name": "Kolomoki Mounds",
+      "location": {
+        "locality": "Blakely",
+        "state": "GA",
+        "country": "US",
+        "precision": "approximate municipal anchor; not archaeological coordinates"
+      },
+      "classification": "Woodland mound center",
+      "culture": "Swift Creek and Weeden Island",
+      "occupation_period": "c. 350–600 CE (main mound-building era)",
+      "timeline": [],
+      "lidar_research": [],
+      "media": {
+        "candidates": []
+      },
+      "source_ids_for_overview": [],
+      "sources": [
+        {
+          "source_id": "US-020-S01",
+          "title": "Kolomoki Mounds State Park",
+          "url": "https://gastateparks.org/KolomokiMounds",
+          "category": "official_site"
+        },
+        {
+          "source_id": "US-020-S02",
+          "title": "Kolomoki Mounds (New Georgia Encyclopedia)",
+          "url": "https://www.georgiaencyclopedia.org/articles/history-archaeology/kolomoki-mounds/",
+          "category": "reference"
+        }
+      ]
     }
   ]
 }

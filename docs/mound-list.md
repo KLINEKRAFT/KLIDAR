@@ -17,6 +17,7 @@ ext_id,name,kind,lat,lng,size_m,town,state,culture,period,source,source_url,is_t
 ## Columns
 
 - `ext_id`: `US-nnn:<suffix>` for a mound in a profiled park, where `US-nnn` is the park's id and the suffix is lower case letters, digits and hyphens (`US-001:example-a`). Any other unique id works for a mound outside the profiled parks. The sheet's View profile button matches on the `US-nnn` part.
+  A mound at a park with no profile yet uses the `US-nnn` reserved for that park. Add the park's minimal profile (see `data/earthworks/README.md`) before the import, so the pin, the park's Mounds list and View profile all connect.
 - `name`: the mound's published name or number.
 - `kind`: one of `burial`, `platform`, `house`, `effigy`, `earthwork`, `other`.
 - `lat`, `lng`: decimal degrees with 5 decimals, placed on the centre of the rise in the lidar.

@@ -384,3 +384,21 @@ test('adopting a file while D25 is available adds My file to the one row', async
   expect(s.root.querySelectorAll('.pc-source').length).toBe(1);
   setOwnFile(null);
 });
+
+test('3D opened from a park page goes back to that park', async () => {
+  const store = createStore<AppState>(initialState());
+  const root = document.createElement('div');
+  mountPointsPage(root, store, { load: vi.fn(async (): Promise<PointResult> => ({ data: POINTS })), createScene: async () => fakeScene().api });
+  store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'A', fromSite: 'spiro-mounds' } });
+  expect(root.querySelector('button[aria-label="Back to map"]')).toBeNull();
+  root.querySelector<HTMLButtonElement>('button[aria-label="Back to site"]')!.click();
+  expect(store.get().page).toEqual({ name: 'site', slug: 'spiro-mounds' });
+});
+
+test('where back goes does not reload the points', async () => {
+  const s = openSized(150, 150);
+  await vi.waitFor(() => expect(s.load).toHaveBeenCalledTimes(1));
+  s.store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'A', sizeM: 150, fromSite: 'spiro-mounds' } });
+  expect(s.load).toHaveBeenCalledTimes(1);
+  expect(s.root.querySelector('button[aria-label="Back to site"]')).not.toBeNull();
+});
