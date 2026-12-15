@@ -4,14 +4,14 @@ import { inCore } from '../src/hunt/tiles.js';
 import { tilesOf, type Job, type JobCandidate, type TileOverview, OVERVIEW_MAX_PX } from './jobs.js';
 import { raster, circle, line, text, setPx, type Raster, type Rgb } from './png.js';
 
-const MARK: Rgb = [255, 140, 60];
-const DOT: Rgb = [255, 220, 120];
+export const MARK: Rgb = [255, 140, 60];
+export const DOT: Rgb = [255, 220, 120];
 const EDGE: Rgb = [217, 232, 255];
 /** Size of a rank label at text scale 3: each character is 3 cells plus a gap, 5 cells high. */
 const LABEL_CHAR_PX = 12;
 const LABEL_H_PX = 15;
 
-export function composeOverview(job: Job, cands: JobCandidate[], tileImage: (idx: number) => TileOverview | null, numbered = 30): Raster {
+export function composeOverview(job: Job, cands: JobCandidate[], tileImage: (idx: number) => TileOverview | null, numbered = 30, marks = true): Raster {
   const { west, south, east, north } = job.area;
   const midLat = (south + north) / 2;
   const wM = (east - west) * 111000 * Math.cos((midLat * Math.PI) / 180), hM = (north - south) * 111000;
@@ -41,6 +41,7 @@ export function composeOverview(job: Job, cands: JobCandidate[], tileImage: (idx
     }
   }
 
+  if (!marks) return out;
   line(out, 0, 0, W - 1, 0, EDGE); line(out, 0, H - 1, W - 1, H - 1, EDGE);
   line(out, 0, 0, 0, H - 1, EDGE); line(out, W - 1, 0, W - 1, H - 1, EDGE);
   const placed: [number, number, number, number][] = [];

@@ -4,7 +4,7 @@ import { readWindow, windowBounds, windowForView } from '../src/elevation/read.j
 import { fillNoData, type Grid } from '../src/scan/grid.js';
 import { toUtm } from '../src/geo/utm.js';
 import type { JobCandidate } from './jobs.js';
-import { candidatePanels, VIEW_HALF_M } from './views.js';
+import { candidatePanels, panelSet, VIEW_HALF_M, type PanelSet } from './views.js';
 import type { Raster } from './png.js';
 import type { ReliefPatch } from './reportHtml.js';
 
@@ -34,7 +34,7 @@ export function sharedLookup(find: (b: Box) => Promise<TileRef[]>): (b: Box) => 
 const lookup = sharedLookup((b) => findTiles(b));
 
 type Spot = Pick<JobCandidate, 'lat' | 'lng' | 'diameter_m'>;
-interface Around { g: Grid; cx: number; cy: number }
+interface Around { g: Grid; cx: number; cy: number; zone: number }
 
 // The panels and the relief are asked for one after the other for the same candidate, so the
 // last few reads are kept and the lidar is fetched once.
@@ -51,7 +51,7 @@ function around(c: Spot): Promise<Around> {
     const win = windowForView([c.lng - dLng, c.lat - dLat, c.lng + dLng, c.lat + dLat]);
     const g = fillNoData(await readWindow(await lookup(windowBounds(win)), win));
     const [x, y] = toUtm(c.lng, c.lat, win.zone);
-    return { g, cx: (x - g.x0) / g.cell - 0.5, cy: (g.y0 - y) / g.cell - 0.5 };
+    return { g, cx: (x - g.x0) / g.cell - 0.5, cy: (g.y0 - y) / g.cell - 0.5, zone: win.zone };
   })();
   recent.set(key, p);
   p.catch(() => recent.delete(key));
@@ -63,6 +63,25 @@ export async function lidarViews(c: Spot): Promise<Raster | null> {
   try {
     const { g, cx, cy } = await around(c);
     return candidatePanels(g, cx, cy, c.diameter_m, g.w > 200 ? 1 : 2);
+  } catch {
+    return null;
+  }
+}
+
+/** The pick's diameter over the window's width. */
+export const ringFracOf = (diameterM: number, g: Pick<Grid, 'w' | 'cell'>): number => diameterM / (g.w * g.cell);
+
+/** The ground window a set of panels covers: north-west corner in UTM metres, cell size, size in cells. */
+export interface PickWindow { zone: number; x0: number; y0: number; cell: number; w: number; h: number; ringFrac: number }
+
+/** Clean panels (no ring) for one pick, with the window they cover; null on any failure. */
+export async function lidarPanels(c: Spot): Promise<{ panels: PanelSet; win: PickWindow } | null> {
+  try {
+    const { g, zone } = await around(c);
+    return {
+      panels: panelSet(g),
+      win: { zone, x0: g.x0, y0: g.y0, cell: g.cell, w: g.w, h: g.h, ringFrac: ringFracOf(c.diameter_m, g) },
+    };
   } catch {
     return null;
   }
