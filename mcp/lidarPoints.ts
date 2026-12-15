@@ -29,8 +29,12 @@ export interface PointPatch {
   int: string;
 }
 
-/** Most points kept per candidate: enough to read the ground, light enough for ten on one page. */
-export const REPORT_POINTS = 160_000;
+/**
+ * Most points kept per candidate: enough to read the ground, light enough for ten on one page (about 1.3 MB of
+ * page data each at the cap). The early thinning aims at four times this, as the stored tile counts reach well
+ * past the box and thinned real reads two to three times over.
+ */
+export const REPORT_POINTS = 120_000;
 /** Fewer points than this means the dataset footprint was loose; try the next one. */
 const MIN_POINTS = 1000;
 const INDEX_URL = 'https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson';
@@ -69,18 +73,27 @@ const loadLaz = () => (laz ??= import('laz-perf').then((m) => {
   return (create.createLazPerf ?? create.default!.createLazPerf!)() as Promise<LazModule>;
 }).catch((e) => { laz = null; throw e; }));
 
+/** Why a pick has no points, for the connector's log; nothing about the place is written. */
+const why = (t: string) => console.error(`klidar points: ${t}`);
+
 export async function lidarPoints(c: Pick<JobCandidate, 'lat' | 'lng'>): Promise<PointPatch | null> {
   try {
     const [idx, lp] = await Promise.all([loadIndex(), loadLaz()]);
-    for (const d of coveringDatasets(idx, c.lat, c.lng).slice(0, 3)) {
-      const p = await readPointsInBox(d.base, c.lat, c.lng, lp, { cap: REPORT_POINTS, fetcher: timedFetch(POINTS_TIMEOUT_MS) }).catch(() => null);
-      if (!p || p.n < MIN_POINTS) continue;
+    const sets = coveringDatasets(idx, c.lat, c.lng).slice(0, 3);
+    if (!sets.length) { why('no 3DEP point cloud covers this pick'); return null; }
+    let fewest = Infinity, failed = 0;
+    for (const d of sets) {
+      const p = await readPointsInBox(d.base, c.lat, c.lng, lp, { cap: REPORT_POINTS, strideCap: REPORT_POINTS * 4, fetcher: timedFetch(POINTS_TIMEOUT_MS) }).catch(() => null);
+      if (!p) { failed++; continue; }
+      if (p.n < MIN_POINTS) { fewest = Math.min(fewest, p.n); continue; }
       p.dataset = d.name;
       p.year = d.year;
       return packPoints(p);
     }
+    why(failed === sets.length ? `the point files could not be read (${failed} dataset${failed === 1 ? '' : 's'} tried)` : `too few points in the box (${fewest})`);
     return null;
-  } catch {
+  } catch (e) {
+    why(`the point index or reader could not be loaded (${e instanceof Error ? e.message : 'failed'})`);
     return null;
   }
 }

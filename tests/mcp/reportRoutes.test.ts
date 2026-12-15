@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -43,10 +43,10 @@ async function setup(over: Partial<ReportDeps> = {}, opts: { retryMs?: number } 
   const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
   const surveys = new SurveyManager(d, jobs);
   const panels = vi.fn(async () => ({ panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN }));
-  const relief = vi.fn(async () => ({ n: 2, cellM: 10, z: [0, 10, 20, 0] }));
+  const surface = vi.fn(async () => ({ w: 2, h: 2, cellM: 10, riseM: 0.2, z: 'AAAKABQAAAA=' }));
   const points = vi.fn(async () => POINTS);
   const aerial = vi.fn(async () => JPEG as Uint8Array | null);
-  const deps: ReportDeps = { views: vi.fn(async () => null), panels, relief, points, aerial, ...over };
+  const deps: ReportDeps = { views: vi.fn(async () => null), panels, surface, points, aerial, ...over };
   const decisions = new DecisionStore(jobs);
   const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, surveys, decisions, deps, ...opts })] });
   open.push(server);
@@ -57,7 +57,7 @@ async function setup(over: Partial<ReportDeps> = {}, opts: { retryMs?: number } 
   const cands = jobs.candidates(id);
   const base = `http://127.0.0.1:${server.port}/report/${id}`;
   const q = `?t=${server.token}`;
-  return { jobs, server, id, cands, base, q, panels, relief, points, aerial, decisions };
+  return { jobs, server, id, cands, base, q, panels, surface, points, aerial, decisions };
 }
 
 const raw = (port: number, path: string, headers: Record<string, string>) =>
@@ -167,7 +167,7 @@ describe('report routes', () => {
       contours: `/report/${id}/pick/${p}/contours.png${q}`,
     });
     expect(d.aerial).toBe(`/report/${id}/pick/${p}/aerial.jpg${q}`);
-    expect(d.relief).toEqual({ n: 2, cellM: 10, z: [0, 10, 20, 0] });
+    expect(d.surface).toEqual({ w: 2, h: 2, cellM: 10, riseM: 0.2, z: 'AAAKABQAAAA=' });
     expect(d.points).toEqual(POINTS);
     for (const k of ['hillshade', 'open', 'contours']) {
       const img = await fetch(`${base}/pick/${p}/${k}.png${q}`);
@@ -217,7 +217,7 @@ describe('report routes', () => {
   });
 
   it('a pick whose lidar cannot be read gives its detail without panels', async () => {
-    const { base, q, id, cands, relief } = await setup({ panels: vi.fn(async () => null) });
+    const { base, q, id, cands, surface } = await setup({ panels: vi.fn(async () => null) });
     const p = pickId(id, cands[0]);
     const res = await fetch(`${base}/pick/${p}${q}`);
     expect(res.status).toBe(200);
@@ -227,7 +227,7 @@ describe('report routes', () => {
     expect(d.panels).toBeUndefined();
     expect(d.aerial).toBeUndefined();
     expect(d.ringFrac).toBeUndefined();
-    expect(relief).not.toHaveBeenCalled();
+    expect(surface).not.toHaveBeenCalled();
     for (const k of ['hillshade.png', 'open.png', 'contours.png']) {
       const img = await fetch(`${base}/pick/${p}/${k}${q}`);
       expect(img.status, k).toBe(404);
@@ -252,10 +252,25 @@ describe('report routes', () => {
     expect([...png.subarray(1, 4)]).toEqual([80, 78, 71]);
     const d = await (await fetch(`${base}/pick/${p}${q}`)).json() as PickDetail;
     expect(d.panels?.contours).toBe(`/report/${id}/pick/${p}/contours.png${q}`);
-    expect(d.relief).toEqual({ n: 2, cellM: 10, z: [0, 10, 20, 0] });
+    expect(d.surface).toEqual({ w: 2, h: 2, cellM: 10, riseM: 0.2, z: 'AAAKABQAAAA=' });
     expect(d.points).toEqual(POINTS);
     expect(panels).toHaveBeenCalledTimes(1);
     expect(points).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pick kept by an older build, with panels but no surface, gets its surface read once and kept', async () => {
+    const { base, q, id, cands, panels, surface, jobs } = await setup();
+    const p = pickId(id, cands[0]);
+    await (await fetch(`${base}/pick/${p}${q}`)).json();
+    const file = join(jobs.folder(id), 'cache', p, 'surface.json');
+    rmSync(file);
+    const d = await (await fetch(`${base}/pick/${p}${q}`)).json() as PickDetail;
+    expect(d.surface).toEqual({ w: 2, h: 2, cellM: 10, riseM: 0.2, z: 'AAAKABQAAAA=' });
+    expect(panels).toHaveBeenCalledTimes(1);
+    expect(surface).toHaveBeenCalledTimes(2);
+    expect(existsSync(file)).toBe(true);
+    await (await fetch(`${base}/pick/${p}${q}`)).json();
+    expect(surface).toHaveBeenCalledTimes(2);
   });
 
   it('answers a pick as soon as its panels are in, while points and the aerial photo are still on their way', async () => {
@@ -267,7 +282,7 @@ describe('report routes', () => {
     expect(Date.now() - t0).toBeLessThan(1000);
     const d = await res.json() as PickDetail;
     expect(d.panels?.hillshade).toBe(`/report/${id}/pick/${p}/hillshade.png${q}`);
-    expect(d.relief).toEqual({ n: 2, cellM: 10, z: [0, 10, 20, 0] });
+    expect(d.surface).toEqual({ w: 2, h: 2, cellM: 10, riseM: 0.2, z: 'AAAKABQAAAA=' });
     expect(d.points).toBeUndefined();
     expect(d.aerial).toBeUndefined();
     expect(d.pending).toEqual(['points', 'aerial']);

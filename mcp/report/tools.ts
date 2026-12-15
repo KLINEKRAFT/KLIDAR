@@ -52,8 +52,9 @@ interface DetailItem { x: JobCandidate; id: string; folder: string }
 
 /**
  * The point clouds of several picks. Ones kept in the scan folder are always used, as kept aerial photos are.
- * The rest are read a few at a time until the time is up, and each is kept when it arrives, even after the
- * time is up, so the next report or showcase has it.
+ * The rest are read a few at a time. What is in when the time is up goes in the file; the reading goes on in
+ * the background through every pick, and each cloud is kept when it arrives, so the next report, the served
+ * report or the showcase has it.
  */
 async function gatherPoints(items: DetailItem[], deps: ToolDeps): Promise<Map<JobCandidate, PointPatch>> {
   const got = new Map<JobCandidate, PointPatch>();
@@ -66,7 +67,7 @@ async function gatherPoints(items: DetailItem[], deps: ToolDeps): Promise<Map<Jo
   const workers = Math.min(POINTS_AT_ONCE, queue.length);
   let open = true;
   const worker = async () => {
-    for (let it = queue.shift(); it && open; it = queue.shift()) {
+    for (let it = queue.shift(); it; it = queue.shift()) {
       const p = await deps.points!(it.x).catch(() => null);
       if (!p) continue;
       keepPoints(it.folder, it.id, p);
@@ -102,7 +103,7 @@ function aerialInTime(deps: ReportDeps): InTime {
 }
 
 /**
- * The file's full detail for each item: panels, aerial photo, relief and points. Panels and points are read a
+ * The file's full detail for each item: panels, aerial photo, surface and points. Panels and points are read a
  * few at a time; every aerial request starts at once, under inTime's budget, because a pick's window is known
  * without its lidar, so a slow lidar read does not push its photo past the deadline.
  */
@@ -141,7 +142,7 @@ async function gatherDetails(items: DetailItem[], deps: ReportDeps, inTime: InTi
       ...(g.panels ? { ringFrac: g.panels.win.ringFrac } : {}),
       ...(pngs ? { panels: { hillshade: pngUrl(pngs.hillshade), open: pngUrl(pngs.open), contours: pngUrl(pngs.contours) } } : {}),
       ...(photo ? { aerial: jpegUrl(photo) } : {}),
-      ...(g.relief ? { relief: g.relief } : {}),
+      ...(g.surface ? { surface: g.surface } : {}),
       ...(points.has(x) ? { points: points.get(x)! } : {}),
       ...(note ? { note } : {}),
       ...(o.coordinates ? { coords: [x.lat, x.lng] as [number, number] } : {}),
@@ -159,7 +160,7 @@ function countOf(picks: PickSummary[]): DecisionCounts {
 
 /**
  * The file-mode data for one scan: the clean overview, every pick's summary, and for the top `top` picks
- * their panels, aerial photo, relief and points. Photos kept in the folder are always used, and anything
+ * their panels, aerial photo, surface and points. Photos kept in the folder are always used, and anything
  * not in by the budget is left out, so the report always arrives.
  */
 export async function buildScanData(job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps, o: { top: number; coordinates: boolean; decisions?: Decisions }): Promise<ReportData> {

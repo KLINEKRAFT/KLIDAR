@@ -14,7 +14,7 @@ import { ENGINE_VERSION } from '../../src/scan/pipeline.js';
 import { readCachedAerial } from '../aerial.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { SHEET_TIMEOUT_MS, orNull } from '../tools.js';
-import type { ReliefPatch } from './data.js';
+import type { HeightPatch } from './data.js';
 import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
 import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
 
@@ -78,7 +78,7 @@ export function wordsFor(n: number): string {
 
 export interface Chapter {
   n: string; rank: number; score: number; held: boolean; d: number; h: number; alt: string; evidence: string[]; doubt: string;
-  ringFrac?: number; hillshade?: string; open?: string; contours?: string; aerial?: string; relief?: ReliefPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; coords?: [number, number];
+  ringFrac?: number; hillshade?: string; open?: string; contours?: string; aerial?: string; surface?: HeightPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; coords?: [number, number];
 }
 
 export interface ShowcaseData {
@@ -156,7 +156,7 @@ async function assemble<T extends JobCandidate>(
       ch.open = pngUrl(pngs.open);
       ch.contours = pngUrl(pngs.contours);
       if (photoBytes) ch.aerial = jpegUrl(photoBytes);
-      if (read.relief) ch.relief = read.relief;
+      if (read.surface) ch.surface = read.surface;
     }
     if (points) {
       // The 3DEP project name usually holds a place name, so it stays out unless coordinates are asked for.

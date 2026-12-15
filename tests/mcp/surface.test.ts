@@ -1,28 +1,44 @@
 // @vitest-environment node
-import { reliefPatch, sharedLookup } from '../../mcp/lidarViews';
+import { heightPatch, sharedLookup } from '../../mcp/lidarViews';
 import { openCommand } from '../../mcp/openFile';
 import { dome, flat } from '../scan/synth';
 
-test('the relief patch is a small square of heights in centimetres above its lowest point', () => {
-  const g = dome(flat(200, 160, 120), 100, 80, 20, 3);
-  const r = reliefPatch(g, 16);
-  expect(r.n).toBe(16);
-  expect(r.z).toHaveLength(256);
-  expect(Math.min(...r.z)).toBe(0);
-  // The dome's 3 m top, a little lower after averaging 10 m blocks.
-  expect(Math.max(...r.z)).toBeGreaterThan(150);
-  expect(Math.max(...r.z)).toBeLessThanOrEqual(300);
-  expect(r.cellM).toBe(10);
-  // The highest cell sits in the middle.
-  const top = r.z.indexOf(Math.max(...r.z));
-  expect(Math.abs((top % 16) - 7.5)).toBeLessThan(1.6);
+const unpack = (b64: string) => { const b = Buffer.from(b64, 'base64'); return new Uint16Array(b.buffer, b.byteOffset, b.byteLength / 2); };
+
+test('the height patch keeps every 1 m cell of a pick-sized window, in centimetres above its lowest point', () => {
+  const g = dome(flat(160, 160, 120), 80, 80, 20, 3);
+  const r = heightPatch(g);
+  expect([r.w, r.h, r.cellM]).toEqual([160, 160, 1]);
+  const z = unpack(r.z);
+  expect(z).toHaveLength(160 * 160);
+  expect(Math.min(...z)).toBe(0);
+  // The dome's 3 m top, to the centimetre (cell centres sit half a metre off its peak).
+  const peak = Math.max(...z);
+  expect(peak).toBeGreaterThanOrEqual(298);
+  expect(r.riseM).toBeCloseTo(3, 1);
+  const top = z.indexOf(peak);
+  expect(Math.abs((top % 160) - 79.5)).toBeLessThanOrEqual(1);
+  expect(Math.abs(Math.floor(top / 160) - 79.5)).toBeLessThanOrEqual(1);
 });
 
-test('missing lidar cells do not break the relief', () => {
+test('a window over 256 cells a side is sampled down by whole cells, keeping its shape', () => {
+  const g = dome(flat(600, 600, 50), 300, 300, 60, 4);
+  const r = heightPatch(g);
+  expect(Math.max(r.w, r.h)).toBeLessThanOrEqual(256);
+  expect(r.cellM).toBe(3);
+  expect([r.w, r.h]).toEqual([200, 200]);
+  const z = unpack(r.z);
+  // Block means lower a sharp top a little, never raise it.
+  expect(Math.max(...z)).toBeGreaterThan(380);
+  expect(Math.max(...z)).toBeLessThanOrEqual(400);
+});
+
+test('missing lidar cells do not break the patch', () => {
   const g = flat(64, 64, 50);
   g.data.fill(NaN, 0, 64 * 8);
-  const r = reliefPatch(g, 8);
-  expect(r.z.every((v) => Number.isFinite(v))).toBe(true);
+  const r = heightPatch(g);
+  expect(unpack(r.z).every((v) => Number.isFinite(v))).toBe(true);
+  expect(r.riseM).toBe(0);
 });
 
 test('files are opened by the system opener with the path as a single argument', () => {

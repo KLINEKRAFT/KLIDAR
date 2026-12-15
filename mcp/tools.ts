@@ -5,7 +5,7 @@ import type { JobManager, Job, JobCandidate } from './jobs.js';
 import { encodePng, shrink, type Raster } from './png.js';
 import { composeOverview } from './overview.js';
 import { candidateLine } from './report.js';
-import type { ReliefPatch } from './report/data.js';
+import type { HeightPatch } from './report/data.js';
 import type { PointPatch } from './lidarPoints.js';
 import { pickId } from './pickId.js';
 import { DECISION_FILTERS, decisionText, passes, type DecisionStore } from './decisions.js';
@@ -27,7 +27,7 @@ export interface ToolDeps {
   /** Hillshade, openness and contours around one candidate; null when the lidar cannot be read. */
   views(c: JobCandidate): Promise<Raster | null>;
   /** A small square of ground heights around one candidate, for the 3D view in the interactive report. */
-  relief?(c: JobCandidate): Promise<ReliefPatch | null>;
+  surface?(c: JobCandidate): Promise<HeightPatch | null>;
   /** Longest one sheet may take before it is left out. */
   sheetTimeoutMs?: number;
   /** The lidar points around one candidate, for the 3D view in the interactive report; null when there are none. */
@@ -58,8 +58,8 @@ export const orNull = <T>(work: Promise<T | null>, ms: number): Promise<T | null
   work.then((v) => { clearTimeout(timer); done(v); }, () => { clearTimeout(timer); done(null); });
 });
 
-/** Longest write_report waits for lidar points before finishing without the rest. */
-export const POINTS_BUDGET_MS = 40_000;
+/** Longest write_report waits for lidar points before finishing without the rest; the rest keep loading. */
+export const POINTS_BUDGET_MS = 60_000;
 
 const text = (t: string): Content => ({ type: 'text', text: t });
 const image = (r: Raster): Content => ({ type: 'image', data: Buffer.from(encodePng(r)).toString('base64'), mimeType: 'image/png' });

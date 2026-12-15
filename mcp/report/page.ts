@@ -6,13 +6,11 @@
 //   the coordinates only when Show coordinates is pressed. Its pictures are route addresses, never data URLs.
 // It never loads anything from the internet. The page script is plain script with no template strings.
 import { STRONG_SCORE } from '../live/snapshot.js';
-import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../../src/pointcloud/colors.js';
+import { POINT_VIEW_CSS, POINT_VIEW_JS } from './view3d.js';
 import type { PickDetail, ReportData } from './data.js';
 import { esc, safeJson } from './html.js';
 
 export type ReportPageInput = { mode: 'file'; data: ReportData } | { mode: 'served'; id: string; token: string; name: string; kind?: ReportData['kind'] };
-
-const PALETTE = { low: hexToRgb(DEFAULT_PALETTE.low), high: hexToRgb(DEFAULT_PALETTE.high), groups: LAYER_ORDER.map((g) => ({ label: GROUP_LABEL[g], hex: DEFAULT_PALETTE[g], rgb: hexToRgb(DEFAULT_PALETTE[g]) })) };
 
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 const OPENING = 'Every item here is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.';
@@ -249,7 +247,7 @@ select option{background:#0E131A;color:var(--text)}
 .coords .ll{font:13px var(--mono);font-variant-numeric:tabular-nums;margin-right:4px}
 .chip{color:var(--text)}
 .opennote{margin:0;color:var(--dim);font-size:14px}
-.pick .pv{margin-top:30px;max-width:820px}
+.pick .pv3{max-width:1180px}
 @media (max-width:760px){.ptop{grid-template-columns:1fr}.panels{gap:6px}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
 @media (max-width:760px){main{padding:20px 18px 40px}.bar{column-gap:12px}#name{flex:1 1 0}.meta{margin-left:0;width:100%;order:3}.build{padding:0 10px;letter-spacing:.12em}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}.area{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.abar{grid-column:1/-1}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -670,8 +668,12 @@ const JS = `
 
   /** The 3D view of a pick, made once and kept, so going back to a pick does not start a new drawing context. */
   function viewFor(p, d) {
-    if (views[p.id] === undefined) views[p.id] = PV.view({ rank: p.rank, points: d.points, relief: d.relief });
-    return views[p.id];
+    // Made again only when what it shows changes: points arriving, or the wait for them ending.
+    var waiting = !!(d.pending && d.pending.indexOf('points') >= 0);
+    var key = (d.surface ? 's' : '') + (d.points ? 'p' : '') + (waiting ? 'w' : '');
+    var had = views[p.id];
+    if (!had || had.key !== key) views[p.id] = had = { key: key, node: PV.view({ rank: p.rank, surface: d.surface, points: d.points, ringFrac: d.ringFrac, pointsPending: waiting }) };
+    return had.node;
   }
 
   function reasonLabel(k) {
@@ -914,8 +916,6 @@ const JS = `
     getJson('/pick/' + id, function (d) {
       delete state.loading[id];
       var had = state.data.details[id];
-      // Points that arrive later replace the relief view drawn before them.
-      if (had && !had.points && d.points) delete views[id];
       if (d.pending && d.pending.length) {
         if (tries + 1 < POLLS) setTimeout(function () { fetchPick(id, tries + 1); }, POLL);
         else delete d.pending;
@@ -1071,151 +1071,4 @@ const JS = `
 })();
 `;
 
-/** Styles for the 3D point view and its relief fallback. Plain colours, so any page can carry it. */
-export const POINT_VIEW_CSS = `
-.pv h4{margin:0 0 10px;font:11px "Geist Mono",ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:#93A1B3;font-weight:400}
-.pv canvas{width:100%;height:auto;border:1px solid rgba(214,226,240,0.13);background:#0a0e13;touch-action:none;cursor:grab;display:block}
-.pv .gl{aspect-ratio:4/3;height:auto}
-.pv .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#93A1B3;margin-top:8px}
-.pv .legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
-.pv .ctl3{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:12px;color:#93A1B3;margin-top:10px}
-.pv .ctl3 label{display:flex;gap:8px;align-items:center}
-.pv .outline,.pv select{font:11px/1 "Geist Mono",ui-monospace,Menlo,monospace;letter-spacing:.1em;color:#E6ECF3;background:transparent;border:1px solid rgba(214,226,240,0.13);height:30px;padding:0 10px;cursor:pointer;clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
-.pv select option{background:#0E131A;color:#E6ECF3}
-.pv .outline:hover,.pv select:hover,.pv .outline:focus-visible,.pv select:focus-visible{border-color:#D9E8FF;outline:none}
-.pv .outline:disabled{opacity:.4;cursor:default}
-.pv input[type=range]{accent-color:#93A1B3;width:110px}
-.pv output{font:12px "Geist Mono",ui-monospace,Menlo,monospace;color:#E6ECF3}
-.pv .hint{color:#93A1B3;font-size:12px;margin:8px 0 0}
-.pv .mono{font-family:"Geist Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
-`;
-
-/**
- * The 3D view of the lidar points around a pick, as on the phone, with the turning relief as its
- * fallback. Plain script that defines PV; PV.view({ rank, points, relief, turnMs }) gives an element or null.
- * turnMs, when given, is the time for one full turn; without it the views turn at their usual pace.
- * One timer turns every view that is in the page; hidden pages do no work.
- */
-export const POINT_VIEW_JS = `
-var PV = (function () {
-var PAL = ${safeJson(PALETTE)};
-var still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-var spins = [], looping = false;
-function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
-function relief3d(c){var R=c.relief,box=el('div','pv');box.appendChild(el('h4','','Relief in 3D'));
-  var cv=el('canvas');cv.width=560;cv.height=360;cv.setAttribute('role','img');cv.setAttribute('aria-label','Turning 3D relief of the ground around rank '+c.rank+'. Drag to turn.');box.appendChild(cv);
-  var ctl=el('div','ctl3');var lab=el('label','','Height x');var ex=el('input');ex.type='range';ex.min='1';ex.max='8';ex.step='0.5';ex.value='3';var out=el('output','','3');lab.appendChild(ex);ctl.appendChild(lab);ctl.appendChild(out);
-  var tog=el('button','outline',still?'Turn':'Pause');tog.type='button';ctl.appendChild(tog);box.appendChild(ctl);
-  var g=null;try{g=cv.getContext('2d');}catch(e){g=null;}var N=R.n,z=R.z,zmax=0;for(var i=0;i<z.length;i++)if(z[i]>zmax)zmax=z[i];
-  var ang=0.6,spin=!still,drag=null,S={c:c,box:box,alive:true};
-  function draw(){if(!g)return;var W=cv.width,H=cv.height,tilt=0.62,ca=Math.cos(ang),sa=Math.sin(ang),e=Number(ex.value),half=(N-1)/2,s=W*0.62/(N-1),k=e*0.01/R.cellM;
-    g.clearRect(0,0,W,H);
-    function P(x,y){var X=x-half,Y=y-half,rx=X*ca-Y*sa,ry=X*sa+Y*ca,zz=z[y*N+x]*k;return [W/2+rx*s,H*0.56+ry*s*Math.sin(tilt)-zz*s*Math.cos(tilt),ry];}
-    var q=[];for(var y=0;y<N-1;y++)for(var x=0;x<N-1;x++){var X=x+0.5-half,Y=y+0.5-half;q.push([X*sa+Y*ca,x,y]);}
-    q.sort(function(m,n2){return m[0]-n2[0];});
-    for(var i2=0;i2<q.length;i2++){var x2=q[i2][1],y2=q[i2][2],p0=P(x2,y2),p1=P(x2+1,y2),p2=P(x2+1,y2+1),p3=P(x2,y2+1);
-      var dzx=(z[y2*N+x2+1]-z[y2*N+x2])*k,dzy=(z[(y2+1)*N+x2]-z[y2*N+x2])*k;
-      // Light from the north-west, fixed to the ground so shading turns with it.
-      var sh=0.62+(dzx*-0.7+dzy*-0.7)*1.6;sh=Math.max(0.12,Math.min(1,sh));
-      var hi=zmax?z[y2*N+x2]/zmax:0,v=Math.round(40+sh*150);
-      g.fillStyle='rgb('+Math.round(v*(0.86+0.14*hi))+','+Math.round(v*(0.92+0.04*hi))+','+v+')';
-      g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.lineTo(p3[0],p3[1]);g.closePath();g.fill();}
-    g.fillStyle='#93A1B3';g.font='12px ui-monospace,Menlo,monospace';g.fillText(Math.round((N-1)*R.cellM)+' m across · rises '+(zmax/100).toFixed(1)+' m in view',10,H-10);}
-  S.tick=function(dt){if(spin&&!drag){ang+=c.turnMs?Math.PI*2*dt/c.turnMs:0.006;draw();}};
-  ex.addEventListener('input',function(){out.textContent=ex.value;draw();});
-  tog.addEventListener('click',function(){spin=!spin;tog.textContent=spin?'Pause':'Turn';});
-  cv.addEventListener('pointerdown',function(ev){drag={x:ev.clientX,a:ang};cv.setPointerCapture(ev.pointerId);});
-  cv.addEventListener('pointermove',function(ev){if(drag){ang=drag.a+(ev.clientX-drag.x)*0.01;draw();}});
-  cv.addEventListener('pointerup',function(){drag=null;});cv.addEventListener('pointercancel',function(){drag=null;});
-  draw();spins.push(S);return box;}
-
-// The lidar points themselves, as on the phone's 3D page: drag to turn and tilt, pinch or the slider to zoom.
-function bytes(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
-var VS=['attribute vec2 aXY;attribute float aZ,aCls,aInt,aLayer;','uniform mat4 uM;uniform float uHalf,uExag,uGap,uExplode,uSize,uRise,uMode;uniform vec3 uLow,uHigh;uniform vec3 uG[6];','varying vec3 vC;',
- 'void main(){float h=aZ*0.01;vec4 c=uM*vec4(aXY.x*uHalf,h*uExag+aLayer*uGap*uExplode,-aXY.y*uHalf,1.0);gl_Position=c;gl_PointSize=clamp(uSize/c.w,1.0,7.0);',
- 'if(uMode<0.5)vC=mix(uLow,uHigh,clamp(h/uRise,0.0,1.0));else if(uMode>1.5)vC=mix(uLow,uHigh,aInt);else{vC=uG[0];for(int i=1;i<6;i++)if(abs(aCls-float(i))<0.5)vC=uG[i];}}'].join('');
-var FS='precision mediump float;varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.0);}';
-var LVS='attribute vec3 aP;uniform mat4 uM;void main(){gl_Position=uM*vec4(aP,1.0);}';
-var LFS='precision mediump float;uniform vec4 uC;void main(){gl_FragColor=uC;}';
-function prog(gl,v,f){function sh(t,src){var s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s)||'shader');return s;}
-  var p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error('link');return p;}
-function persp(fov,asp,n,f){var t=1/Math.tan(fov/2);return [t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0];}
-function look(e,c){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot(z[0],z[1],z[2]);z=[z[0]/l,z[1]/l,z[2]/l];
-  var x=[z[2],0,-z[0]],xl=Math.hypot(x[0],x[2])||1;x=[x[0]/xl,0,x[2]/xl];var y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
-  return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]),-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]),-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]),1];}
-function mul(a,b){var o=[];for(var c=0;c<4;c++)for(var r=0;r<4;r++){var s=0;for(var k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
-
-// The facts under the points. The dataset name is left out when the data has none (coordinates off).
-function line(P){var t=P.n.toLocaleString()+' points · '+Math.round(P.halfM*2)+' m across';
-  if(P.dataset)t+=' · '+P.dataset+(P.year?' ('+P.year+')':'');else if(P.year)t+=' · '+P.year;return t;}
-function points3d(c){var P=c.points,box=el('div','pv');box.appendChild(el('h4','','Lidar points in 3D'));
-  var cv=el('canvas','gl');cv.width=960;cv.height=720;cv.setAttribute('role','img');cv.setAttribute('aria-label','3D view of the lidar points around rank '+c.rank+'. Drag to turn and tilt, pinch to zoom.');
-  var gl=null;try{gl=cv.getContext('webgl',{antialias:false})||cv.getContext('experimental-webgl');}catch(e){gl=null;}
-  var pp,lp;if(gl){try{pp=prog(gl,VS,FS);lp=prog(gl,LVS,LFS);}catch(e){gl=null;}}
-  if(!gl){if(c.relief)return relief3d(c);box.appendChild(el('p','hint','This browser cannot draw the 3D points.'));return box;}
-  box.appendChild(cv);
-  var xy=new Int16Array(bytes(P.xy).buffer),z=new Uint16Array(bytes(P.z).buffer),cls=bytes(P.cls),inten=bytes(P.int),layer=new Uint8Array(P.n),seen=[0,0,0,0,0,0];
-  for(var i=0;i<P.n;i++)seen[cls[i]]=1;
-  // Only the classes that are here get a layer, stacked without gaps.
-  var slot=[],layers=0;for(var g=0;g<6;g++)slot[g]=seen[g]?layers++:0;for(var j=0;j<P.n;j++)layer[j]=slot[cls[j]];
-  function attr(name,data,size,type,norm){var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);var l=gl.getAttribLocation(pp,name);return function(){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,type,norm,0,0);};}
-  var binds=[attr('aXY',xy,2,gl.SHORT,true),attr('aZ',z,1,gl.UNSIGNED_SHORT,false),attr('aCls',cls,1,gl.UNSIGNED_BYTE,false),attr('aInt',inten,1,gl.UNSIGNED_BYTE,true),attr('aLayer',layer,1,gl.UNSIGNED_BYTE,false)];
-  var U={};['uM','uHalf','uExag','uGap','uExplode','uSize','uRise','uMode','uLow','uHigh','uG'].forEach(function(k){U[k]=gl.getUniformLocation(pp,k);});
-  var lbuf=gl.createBuffer(),lM=gl.getUniformLocation(lp,'uM'),lC=gl.getUniformLocation(lp,'uC'),lA=gl.getAttribLocation(lp,'aP');
-  var gcol=[];PAL.groups.forEach(function(q){gcol.push(q.rgb[0],q.rgb[1],q.rgb[2]);});
-
-  var ctl=el('div','ctl3');
-  function pick(label,opts){var l=el('label','',label),s=el('select');opts.forEach(function(o,k){var x=el('option','',o);x.value=String(k);s.appendChild(x);});l.appendChild(s);ctl.appendChild(l);return s;}
-  function range(label,lo,hi,step,v){var l=el('label','',label),r=el('input');r.type='range';r.min=lo;r.max=hi;r.step=step;r.value=v;l.appendChild(r);ctl.appendChild(l);return r;}
-  var mode=pick('Colour',['Height','Class','Brightness']),ex=range('Height x','1','8','0.5','2'),zoom=range('Zoom','0.4','3','0.05','1.3');
-  function btn(t){var b=el('button','outline',t);b.type='button';ctl.appendChild(b);return b;}
-  var lay=btn('Split layers'),tog=btn(still?'Turn':'Pause'),reset=btn('Reset');if(layers<2)lay.disabled=true;
-  box.appendChild(ctl);
-  var legend=el('div','legend');PAL.groups.forEach(function(q,k){if(!seen[k])return;var s=el('span'),sw=el('i');sw.style.background=q.hex;s.appendChild(sw);s.appendChild(document.createTextNode(q.label));legend.appendChild(s);});legend.style.display='none';box.appendChild(legend);
-  box.appendChild(el('p','hint mono',line(P)));
-  box.appendChild(el('p','hint','Drag to turn and tilt. Pinch or use Zoom to move in. The post marks the spot.'));
-
-  var half=P.halfM,rise=Math.max(2,P.riseM),yaw=0.6,pitch=0.5,explode=0,target=0,spin=!still,ptrs={},pinch=0,S={c:c,box:box};
-  function gap(){return rise*Number(ex.value)+Math.max(8,half*0.15);}
-  function top(e){return rise*Number(ex.value)+gap()*Math.max(0,layers-1)*e;}
-  function draw(){var dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(2,Math.round((cv.clientWidth||480)*dpr)),h=Math.round(w*0.75);
-    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
-    var e=Number(ex.value),tp=top(explode),fov=50*Math.PI/180,asp=w/h,rad=Math.hypot(half*Math.SQRT2,tp/2),dist=rad/Math.sin(Math.min(fov/2,Math.atan(Math.tan(fov/2)*asp)))/Number(zoom.value);
-    var tg=[0,tp/2,0],eye=[tg[0]+dist*Math.cos(pitch)*Math.sin(yaw),tg[1]+dist*Math.sin(pitch),tg[2]+dist*Math.cos(pitch)*Math.cos(yaw)];
-    var M=new Float32Array(mul(persp(fov,asp,Math.max(0.5,dist/200),dist*4+rad*4),look(eye,tg)));
-    gl.viewport(0,0,w,h);gl.clearColor(0.043,0.059,0.078,1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(pp);for(var k=0;k<binds.length;k++)binds[k]();
-    gl.uniformMatrix4fv(U.uM,false,M);gl.uniform1f(U.uHalf,half);gl.uniform1f(U.uExag,e);gl.uniform1f(U.uGap,gap());gl.uniform1f(U.uExplode,explode);
-    gl.uniform1f(U.uSize,1.6*h*0.42);gl.uniform1f(U.uRise,rise);gl.uniform1f(U.uMode,Number(mode.value));gl.uniform3fv(U.uLow,PAL.low);gl.uniform3fv(U.uHigh,PAL.high);gl.uniform3fv(U.uG,gcol);
-    gl.drawArrays(gl.POINTS,0,P.n);
-    // A frame under each layer shown, and a post and ring on the spot the view is centred on.
-    var L=[],nl=explode>0.01?layers:1;for(var q=0;q<nl;q++){var y=q*gap()*explode;L.push(-half,y,-half,half,y,-half, half,y,-half,half,y,half, half,y,half,-half,y,half, -half,y,half,-half,y,-half);}
-    var fr=L.length/3,r=Math.max(2,half*0.03);L.push(0,0,0,0,tp+r*2,0);for(var a2=0;a2<32;a2++){var t0=a2/32*Math.PI*2,t1=(a2+1)/32*Math.PI*2;L.push(r*Math.cos(t0),0.2,r*Math.sin(t0),r*Math.cos(t1),0.2,r*Math.sin(t1));}
-    gl.useProgram(lp);gl.bindBuffer(gl.ARRAY_BUFFER,lbuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(L),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(lA);gl.vertexAttribPointer(lA,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(lM,false,M);
-    gl.uniform4f(lC,0.85,0.91,1,0.35);gl.drawArrays(gl.LINES,0,fr);gl.uniform4f(lC,0.85,0.91,1,1);gl.drawArrays(gl.LINES,fr,L.length/3-fr);}
-  var dirty=true;function touch(){dirty=true;}
-  S.tick=function(dt){var held=false;for(var k in ptrs){held=true;break;}if(spin&&!held){yaw+=c.turnMs?Math.PI*2*dt/c.turnMs:0.004;dirty=true;}
-    if(Math.abs(explode-target)>0.002){explode+=(target-explode)*0.15;dirty=true;}else if(explode!==target){explode=target;dirty=true;}
-    if(dirty){dirty=false;draw();}};
-  mode.addEventListener('change',function(){legend.style.display=mode.value==='1'?'flex':'none';touch();});ex.addEventListener('input',touch);zoom.addEventListener('input',touch);
-  lay.addEventListener('click',function(){target=target?0:1;lay.textContent=target?'Stack layers':'Split layers';});
-  tog.addEventListener('click',function(){spin=!spin;tog.textContent=spin?'Pause':'Turn';});
-  reset.addEventListener('click',function(){yaw=0.6;pitch=0.5;zoom.value='1.3';ex.value='2';touch();});
-  function span(){var a=[];for(var k in ptrs)a.push(ptrs[k]);return a.length>1?Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y):0;}
-  cv.addEventListener('pointerdown',function(ev){ptrs[ev.pointerId]={x:ev.clientX,y:ev.clientY};pinch=span();try{cv.setPointerCapture(ev.pointerId);}catch(e){}});
-  cv.addEventListener('pointermove',function(ev){var p=ptrs[ev.pointerId];if(!p)return;var dx=ev.clientX-p.x,dy=ev.clientY-p.y;p.x=ev.clientX;p.y=ev.clientY;
-    var sp=span();if(sp&&pinch){zoom.value=String(Math.max(0.4,Math.min(3,Number(zoom.value)*sp/pinch)));pinch=sp;}
-    else{yaw-=dx*0.008;pitch=Math.max(0.03,Math.min(1.5,pitch+dy*0.006));}touch();});
-  function up(ev){delete ptrs[ev.pointerId];pinch=span();}cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-  cv.addEventListener('webglcontextlost',function(ev){ev.preventDefault();});
-  window.addEventListener('resize',touch);
-  S.draw=draw;spins.push(S);return box;}
-
-// dt is the time since the last frame in ms, held to 100 so a page coming back from hiding does not jump.
-var last=0;
-function loop(t){var dt=last?Math.min(100,Math.max(0,t-last)):16;last=t;if(!document.hidden)for(var i=0;i<spins.length;i++){var s=spins[i];if(s.box.isConnected)s.tick(dt);}requestAnimationFrame(loop);}
-function start(){if(!looping&&typeof requestAnimationFrame==='function'){looping=true;requestAnimationFrame(loop);}}
-function view(c){var v=c.points?points3d(c):(c.relief?relief3d(c):null);if(v)start();return v;}
-return {view:view,line:line};
-})();
-`;
+export { POINT_VIEW_CSS, POINT_VIEW_JS } from './view3d.js';

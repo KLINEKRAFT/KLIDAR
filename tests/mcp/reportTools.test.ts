@@ -40,16 +40,16 @@ const setup = (over: Partial<ReportDeps> & { ensureServer?: () => Promise<LiveSe
   const d = mkdtempSync(join(tmpdir(), 'klidar-report-'));
   const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
   const views = vi.fn(async () => raster(12, 6, [90, 90, 90]));
-  const relief = vi.fn(async () => ({ n: 4, cellM: 10, z: [0, 0, 0, 0, 0, 50, 60, 0, 0, 55, 70, 0, 0, 0, 0, 0] }));
+  const surface = vi.fn(async () => ({ w: 4, h: 4, cellM: 10, riseM: 0.7, z: 'AAAAAAAAAAAAADIAPAAAAAAANwBGAAAAAAAAAAAAAAA=' }));
   const open = vi.fn(async () => {});
   const points = vi.fn(async () => ({ n: 2, halfM: 75, riseM: 4, dataset: 'TEST_Lidar_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' }));
   const panels = fakePanels();
   const aerial = vi.fn(async () => JPEG as Uint8Array | null);
-  const deps: ReportDeps = { views, relief, open, points, panels, aerial, ...over };
+  const deps: ReportDeps = { views, surface, open, points, panels, aerial, ...over };
   const decisions = new DecisionStore(jobs);
   const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
   const tools = { ...createTools(jobs, { ...deps, decisions }), ...createReportTools({ jobs, surveys, decisions, ...deps }) };
-  return { d, jobs, surveys, views, relief, open, points, panels, aerial, decisions, tools };
+  return { d, jobs, surveys, views, surface, open, points, panels, aerial, decisions, tools };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
@@ -262,17 +262,17 @@ describe('write_report and the new page', () => {
     expect(data.details[pickId(id, c)].coords).toEqual([c.lat, c.lng]);
   });
 
-  it('a pick whose lidar cannot be read keeps its evidence and has no panels or relief', async () => {
+  it('a pick whose lidar cannot be read keeps its evidence and has no panels or surface', async () => {
     const panels = vi.fn(async (c: { rank: number }) => (c.rank === 2 ? null : { panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }));
-    const { tools, id, d, jobs, relief, aerial } = await scanned({ panels });
+    const { tools, id, d, jobs, surface, aerial } = await scanned({ panels });
     await tools.write_report.handler({ job_id: id, top: 3 });
     const data = dataOf(pageOf(d, id));
     const second = data.details[pickId(id, jobs.candidates(id)[1])];
     expect(second.evidence).toEqual(['Round rise', 'Sharp edge']);
     expect(second.panels).toBeUndefined();
     expect(second.aerial).toBeUndefined();
-    expect(second.relief).toBeUndefined();
-    expect(relief).toHaveBeenCalledTimes(2);
+    expect(second.surface).toBeUndefined();
+    expect(surface).toHaveBeenCalledTimes(2);
   });
 
   it('lidar panels that never arrive are left out and the report is still written', async () => {
@@ -328,7 +328,7 @@ describe('write_report and open_report', () => {
   });
 
   it('write_report saves a self-contained interactive page', async () => {
-    const { tools, id, d, relief } = await scanned();
+    const { tools, id, d, surface } = await scanned();
     await tools.write_report.handler({ job_id: id, top: 3 });
     const html = pageOf(d, id);
     expect(html).toMatch(/^<!doctype html>/i);
@@ -338,11 +338,11 @@ describe('write_report and open_report', () => {
     expect(html).toMatch(/data:image\/png;base64,/);
     expect(html).toMatch(/possib/i);
     expect(html).not.toMatch(/confirmed (mound|site)/i);
-    expect(relief).toHaveBeenCalledTimes(3);
+    expect(surface).toHaveBeenCalledTimes(3);
     const data = dataOf(html);
     expect(data.picks).toHaveLength(9);
     expect(data.picks[0].rank).toBe(1);
-    expect(data.details[data.picks[0].id].relief!.n).toBe(4);
+    expect(data.details[data.picks[0].id].surface!.w).toBe(4);
     expect(data.details[data.picks[5].id]).toBeUndefined();
   });
 
@@ -357,7 +357,8 @@ describe('write_report and open_report', () => {
     expect(first.points!.dataset).toBe('TEST_Lidar_2018');
     expect(data.details[data.picks[5].id]).toBeUndefined();
     expect(html).toMatch(/getContext\('webgl'/);
-    expect(html).toMatch(/Lidar points in 3D/);
+    expect(html).toMatch(/3D view of the lidar points/);
+    expect(html).not.toMatch(/Relief in 3D/);
   });
 
   it('a point cloud kept in the scan folder is used when the points service gives nothing', async () => {
@@ -410,6 +411,20 @@ describe('write_report and open_report', () => {
     expect(slow).toHaveBeenCalledTimes(1);
   });
 
+  it('picks still waiting for their points when the wait ends are read in the background and kept', async () => {
+    const patch = { n: 6, halfM: 75, riseM: 4, dataset: 'TEST_Lidar_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
+    // Each read takes 60 ms and three run at once: with a 30 ms wait, none is in the file and the fourth has not started.
+    const slow = vi.fn(() => new Promise<typeof patch>((done) => setTimeout(() => done(patch), 60)));
+    const { tools, id, jobs } = await scanned({ points: slow, pointsBudgetMs: 30 });
+    const picks = [...jobs.candidates(id)].sort((a, b) => a.rank - b.rank).slice(0, 4);
+    expect(picks).toHaveLength(4);
+    await tools.write_report.handler({ job_id: id, top: 4 });
+    await vi.waitFor(() => {
+      for (const c of picks) expect(existsSync(join(jobs.folder(id), 'cache', pickId(id, c), 'points.json'))).toBe(true);
+    }, { timeout: 2000 });
+    expect(slow).toHaveBeenCalledTimes(4);
+  });
+
   it('points that are slow to arrive do not hold the report up', async () => {
     const never = vi.fn(() => new Promise<null>(() => {}));
     const { tools, id, d } = await scanned({ points: never, pointsBudgetMs: 30 });
@@ -417,7 +432,7 @@ describe('write_report and open_report', () => {
     const data = dataOf(pageOf(d, id));
     const first = data.details[data.picks[0].id];
     expect(first.points).toBeUndefined();
-    expect(first.relief!.n).toBe(4);
+    expect(first.surface!.w).toBe(4);
   });
 
   it('sheets are drawn a few at a time, not one after the other', async () => {
