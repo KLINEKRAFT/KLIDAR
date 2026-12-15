@@ -144,7 +144,7 @@ test('a new scan with the same number of candidates redraws the summary', () => 
 });
 
 test('a ridge card says long and crest, titles itself as a possibility, and has no look-alike line', () => {
-  const ridge = { ...CANDS[0], id: 'C-09', title: 'Possible effigy or linear earthwork', alt: 'Possible effigy or linear earthwork', diameterM: 310, riseM: 0.5 };
+  const ridge = { ...CANDS[0], id: 'C-09', title: 'Possible effigy or linear earthwork', alt: 'Possible effigy or linear earthwork', diameterM: 310, riseM: 0.5, evidence: ['Winding ridge about 310 m long and 3 m wide'] };
   const { store, root } = setup([ridge]);
   store.set({ dock: { expanded: true, index: 0 } });
   const card = root.querySelector('.cand')!.textContent!;
