@@ -22,7 +22,7 @@ export function flankSlope(g: Grid, rise: Float32Array, b: Blob): number {
   const { w, h, data, cell } = g;
   let sum = 0, n = 0;
   for (const i of b.cells) {
-    const r = rise[i];
+    const r = rise[i] - b.baseM;
     if (r < 0.2 * b.heightM || r > 0.8 * b.heightM) continue;
     const y = (i / w) | 0, x = i - y * w;
     if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue;
