@@ -42,7 +42,7 @@ export function choosePicks<T extends JobCandidate>(cands: T[], decisionOf: (c: 
     return { picks: out.slice(0, limit), reviewed: true };
   }
   const kept = sorted.filter((c) => decisionOf(c)?.decision === 'keep');
-  if (kept.length || rule === 'kept') return { picks: kept.slice(0, MAX_CHAPTERS), reviewed: true };
+  if (kept.length) return { picks: kept.slice(0, MAX_CHAPTERS), reviewed: true };
   return { picks: sorted.slice(0, DEFAULT_PICKS), reviewed: false };
 }
 

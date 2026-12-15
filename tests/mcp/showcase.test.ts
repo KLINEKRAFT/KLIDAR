@@ -52,6 +52,12 @@ describe('choosePicks', () => {
     expect(r.picks.map((c) => c.rank)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('a kept rule with nothing kept behaves like no rule', () => {
+    const r = choosePicks(many(9), none, 'kept');
+    expect(r.reviewed).toBe(false);
+    expect(r.picks.map((c) => c.rank)).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it('a rule of min_score 85 and limit 3 returns three picks at 85 or more', () => {
     const r = choosePicks(many(30), none, { min_score: 85, limit: 3 });
     expect(r.picks).toHaveLength(3);
