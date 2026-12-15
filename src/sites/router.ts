@@ -1,11 +1,12 @@
 import type { AppState, Page, Store } from '../state/store';
 
 /**
- * Hash routes: '' (map), '#/sites', '#/sites/<slug>', '#/notebook', '#/hunts', '#/3d'. The map stays the home page.
+ * Hash routes: '' (map), '#/sites', '#/sites/<slug>', '#/notebook', '#/known', '#/hunts', '#/3d'. The map stays the home page.
  * The 3D page never puts its spot in the URL; opened cold (a reload), '#/3d' falls back to the map.
  */
 export function parseRoute(hash: string): Page {
   if (/^#\/notebook\/?$/i.test(hash)) return { name: 'notebook' };
+  if (/^#\/known\/?$/i.test(hash)) return { name: 'known' };
   if (/^#\/hunts\/?$/i.test(hash)) return { name: 'hunts' };
   const m = /^#\/sites(?:\/([a-z0-9-]+))?\/?$/i.exec(hash);
   if (!m) return { name: 'map' };
@@ -15,6 +16,7 @@ export function parseRoute(hash: string): Page {
 export function routeHash(p: Page): string {
   if (p.name === 'map') return '';
   if (p.name === 'notebook') return '#/notebook';
+  if (p.name === 'known') return '#/known';
   if (p.name === 'hunts') return '#/hunts';
   if (p.name === 'points') return '#/3d';
   return p.name === 'sites' ? '#/sites' : `#/sites/${p.slug}`;

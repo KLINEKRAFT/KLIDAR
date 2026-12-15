@@ -377,6 +377,13 @@ Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs
 - **Profile link:** `US-nnn:<suffix>` rows link to their park's profile, and the profile shows "Mounds on the map" when signed in and the park has mound pins.
 - **Not done:** the mound list itself (made on the Mac by Claude in the chat app), saved point clouds for offline use, and a found or missed mark on the map pin.
 
+## Known sites list (2026-12-15)
+
+- **The list:** Settings, Known sites, List opens `#/known`: every saved known site by name (numbers in order, so Mound 2 comes before Mound 10), with kind, town and state, size and the engine result. A search box narrows it by name, town, state, kind or `ext_id`.
+- **Tap a row:** goes back to the map, flies to the site at zoom 17 and opens its sheet, so 3D, View profile and Delete are one tap away.
+- **Private:** it reads the signed-in list already in memory and shows a sign-in line when signed out. Nothing new is stored or sent.
+- **Not done:** sorting by anything but name, and filters (test sites only, missed by the engine).
+
 ## Live survey map (2026-12-15, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-live-survey-map-design.md`. Plan: `docs/superpowers/plans/2026-12-14-live-survey-map.md`.
