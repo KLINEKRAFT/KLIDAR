@@ -22,7 +22,7 @@ import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type Decision
 import { reportPage } from './page.js';
 import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
 import { composeSurveyMap, surveyFacts, surveySummaries } from './surveyData.js';
-import { AERIAL_BUDGET_MS, SHOWCASE_EMPTY, SURVEY_SHOWCASE_EMPTY, pngSize, writeShowcase, writeSurveyShowcase, type ReportDeps } from './tools.js';
+import { AERIAL_BUDGET_MS, SHOWCASE_EMPTY, SURVEY_SHOWCASE_EMPTY, pngSize, writeShowcase, writeSurveyShowcase, type ReportDeps, type ShowcaseOutcome } from './tools.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const PICK = /^[0-9a-f]{12}$/;
@@ -399,7 +399,8 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
 
   /**
    * POST /report/<id>/showcase, with an empty body: writes showcase.html from the kept picks (the top five when
-   * nothing is kept), coordinates left out, and opens it. Presses at the same time share one build.
+   * nothing is kept), coordinates left out, and opens it. Presses at the same time share one build, and the file is
+   * opened once for it.
    */
   const showcase = async (c: RouteCtx, t: { job: Job } | { survey: Survey }): Promise<void> => {
     const { res, send, json } = c;
@@ -409,16 +410,23 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
       return send(res, 413, 'Too large', { connection: 'close' });
     }
     if (body === 'failed' || body.trim() !== '') return send(res, 400, 'Bad request');
+    // Build, then open, inside the shared work: a second press at the same time waits for both and opens nothing more.
+    const thenOpen = async (build: Promise<ShowcaseOutcome>): Promise<ShowcaseOutcome> => {
+      const r = await build;
+      if (deps.open && 'file' in r) {
+        try { await deps.open(r.file); } catch { /* written all the same; it is in the scan's or survey's folder */ }
+      }
+      return r;
+    };
     const out = 'job' in t
-      ? await once(`${t.job.id}/showcase`, () => writeShowcase(t.job, jobs.candidates(t.job.id), jobs.folder(t.job.id), deps, {
+      ? await once(`${t.job.id}/showcase`, () => thenOpen(writeShowcase(t.job, jobs.candidates(t.job.id), jobs.folder(t.job.id), deps, {
         decisions: decisions.all(t.job.id), rule: 'kept', coordinates: false,
-      }))
-      : await once(`${t.survey.id}/showcase`, () => writeSurveyShowcase(t.survey, jobs, surveys, decisions, deps, {
+      })))
+      : await once(`${t.survey.id}/showcase`, () => thenOpen(writeSurveyShowcase(t.survey, jobs, surveys, decisions, deps, {
         rule: 'kept', coordinates: false, map: surveyMap(t.survey),
-      }));
+      })));
     if ('error' in out) return json(res, 500, { error: 'The showcase could not be saved.' });
     if ('nothing' in out) return json(res, 409, { error: 'job' in t ? SHOWCASE_EMPTY : SURVEY_SHOWCASE_EMPTY });
-    if (deps.open) { try { await deps.open(out.file); } catch { /* written all the same; it is in the scan's folder */ } }
     return json(res, 200, { ok: true, chapters: out.chapters, reviewed: out.reviewed });
   };
 

@@ -509,6 +509,28 @@ describe('report routes: the showcase', () => {
     expect(await (await build(base, q, server.port)).json()).toEqual({ ok: true, chapters: Math.min(5, cands.length), reviewed: false });
   });
 
+  it('two presses at the same time share one build and open the file once', async () => {
+    const open = vi.fn(async () => {});
+    // A slow build, so the second press arrives while the first is still building.
+    const panels = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 150));
+      return { panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN };
+    });
+    const { base, q, id, cands, server, decisions, jobs } = await setup({ open, panels });
+    decisions.set(id, pickId(id, cands[0]), { decision: 'keep' });
+    const [a, b] = await Promise.all([build(base, q, server.port), build(base, q, server.port)]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    expect(await a.json()).toEqual({ ok: true, chapters: 1, reviewed: true });
+    expect(await b.json()).toEqual({ ok: true, chapters: 1, reviewed: true });
+    expect(panels).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(join(jobs.folder(id), 'showcase.html'));
+    // A later press builds and opens again.
+    expect((await build(base, q, server.port)).status).toBe(200);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
   it('the showcase route refuses another Origin', async () => {
     const open = vi.fn(async () => {});
     const { base, q, id, server, jobs } = await setup({ open });
