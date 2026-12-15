@@ -111,3 +111,26 @@ export function boundsOf(sites: Pick<KnownSite, 'lat' | 'lng'>[]): [number, numb
   const lats = sites.map((s) => s.lat);
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
+
+/** Names in reading order: Mound 2 before Mound 10, Mound B before Mound B1, case ignored. */
+export const naturalCompare = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
+/** True when any row belongs to the park: the bare park row or one of its mounds. */
+export function hasParkRow(sites: Pick<KnownSite, 'ext_id'>[], park: string): boolean {
+  const p = park.toUpperCase();
+  return sites.some((s) => parkId(s.ext_id) === p);
+}
+
+/** A park's mound rows (US-nnn:suffix), sorted by name. The bare park row is left out. */
+export function parkMounds(sites: KnownSite[], park: string): KnownSite[] {
+  const p = park.toUpperCase();
+  return sites
+    .filter((s) => (s.ext_id ?? '').includes(':') && parkId(s.ext_id) === p)
+    .sort((a, b) => naturalCompare(a.name, b.name) || naturalCompare(a.ext_id ?? '', b.ext_id ?? ''));
+}
+
+/** The engine result in a few words for a list row; null when never tested. */
+export function engineShort(s: Pick<KnownSite, 'engine_score' | 'engine_version'>): string | null {
+  if (!s.engine_version) return null;
+  return s.engine_score == null ? 'missed' : `found ${Math.round(s.engine_score)}`;
+}
