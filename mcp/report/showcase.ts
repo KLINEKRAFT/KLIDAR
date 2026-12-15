@@ -76,7 +76,7 @@ export function wordsFor(n: number): string {
 
 export interface Chapter {
   n: string; rank: number; score: number; held: boolean; d: number; h: number; alt: string; evidence: string[]; doubt: string;
-  ringFrac?: number; hillshade?: string; open?: string; contours?: string; aerial?: string; relief?: ReliefPatch; points?: PointPatch; coords?: [number, number];
+  ringFrac?: number; hillshade?: string; open?: string; contours?: string; aerial?: string; relief?: ReliefPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; coords?: [number, number];
 }
 
 export interface ShowcaseData {
@@ -143,7 +143,12 @@ export async function buildShowcaseData(
       if (photoBytes) ch.aerial = jpegUrl(photoBytes);
       if (read.relief) ch.relief = read.relief;
     }
-    if (points) ch.points = points;
+    if (points) {
+      // The 3DEP project name usually holds a place name, so it stays out unless coordinates are asked for.
+      const { dataset, ...rest } = points;
+      ch.points = o.coordinates ? points : rest;
+      void dataset;
+    }
     if (o.coordinates) ch.coords = [c.lat, c.lng];
     return ch;
   };

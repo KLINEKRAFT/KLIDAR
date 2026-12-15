@@ -125,6 +125,18 @@ describe('buildShowcaseData', () => {
     expect(named.title).toBe('North field');
   });
 
+  it('leaves the point set dataset name out when coordinates are off and keeps it when on', async () => {
+    const patch = { n: 2, halfM: 75, riseM: 4, dataset: 'XX_Sampleville_2020', year: 2020, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
+    const deps = baseDeps({ points: async () => patch });
+    const off = await buildShowcaseData(JOB, [cand(1, 90)], folder(), deps, { decisions: {}, coordinates: false });
+    expect(JSON.stringify(off)).not.toContain('Sampleville');
+    expect(off.chapters[0].points).toBeDefined();
+    expect('dataset' in off.chapters[0].points!).toBe(false);
+    expect(off.chapters[0].points!.year).toBe(2020);
+    const on = await buildShowcaseData(JOB, [cand(1, 90)], folder(), deps, { decisions: {}, coordinates: true });
+    expect(JSON.stringify(on)).toContain('XX_Sampleville_2020');
+  });
+
   it('a scan with no possibilities throws ShowcaseEmpty', async () => {
     await expect(buildShowcaseData(JOB, [], folder(), baseDeps(), { decisions: {}, coordinates: false })).rejects.toBeInstanceOf(ShowcaseEmpty);
   });
