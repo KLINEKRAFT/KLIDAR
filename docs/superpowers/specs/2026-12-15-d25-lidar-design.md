@@ -53,16 +53,17 @@ writes a compact run-length coverage file (committed under `api/`, small). The f
 only, never anything private. Tiles are 2000 ft squares in NAD83(2011) Oklahoma North ftUS (EPSG:6553,
 blocks 1-4) or South ftUS (EPSG:6555, blocks 5-6); the tile key is floor(coordinate / 2000) * 2000.
 
-Function, two narrow endpoints:
-- `GET /api/d25?lat&lng&box` returns the covered tiles `{block, x, y}` touching the 150 m box, or an
-  empty list. Validates numbers and an Oklahoma bounding box.
-- `GET /api/d25-tile?block&x&y` streams the tile bytes from the one USGS host. Block must be 1-6 and the
-  tile must be in the coverage file, so the function cannot be pointed elsewhere. `cache-control:
-  private, no-store`. Streams the body (no buffering, avoiding the non-streaming size limit).
+Function, one narrow endpoint (changed from two while planning): the tile list is worked out on the phone
+from the committed coverage table, so the server never learns the spot, only the 610 m tile.
+- `GET /api/d25-tile?block&x&y` with the signed-in user's Supabase access token as a bearer. It streams
+  the tile bytes from the one USGS host. Block must be 1-6 and the tile must be in the coverage table, so
+  the function cannot be pointed elsewhere; redirects are refused. The sign-in gate is there because the
+  production address is open and a 24 MB relay would otherwise be a free bandwidth tap. `cache-control:
+  private, no-store`. The body is streamed, not buffered (avoids the non-streaming size limit).
 
-Client. `datasetsAt` stays. A new `d25At(lat, lng)` asks `/api/d25`; the 3D page builds its Source
+Client. `datasetsAt` stays. `d25TilesFor(lat, lng, sizeM)` maps the box to covered tiles locally; the 3D page builds its Source
 segment dynamically: 3DEP, plus "2025 lidar" when tiles come back, plus "My file" when a file is loaded.
-Choosing 2025 loads the tiles with progress ("Tile 2 of 3"). Switching source or leaving the page
+Choosing 2025 loads the tiles (token passed to the worker) with progress ("Tile 2 of 3"). Switching source or leaving the page
 cancels the read (the worker is terminated), which also closes the deferred COPC minor "stale read keeps running".
 
 Worker read (`src/pointcloud/d25Read.ts`). Each tile is fetched, decoded with laz-perf `LASZip`, and
