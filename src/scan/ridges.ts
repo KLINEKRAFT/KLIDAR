@@ -27,6 +27,13 @@ export const RIDGE_STEP_M = 5;
 /** A ridge whose centreline stays this near a mapped road for half its length or more is a road bank. */
 export const RIDGE_ROAD_REACH_M = 8;
 export const RIDGE_ROAD_SHARE = 0.5;
+/**
+ * A ridge whose centreline stays this near open water for half its length or more is a bank or levee. Banks wind
+ * for hundreds of metres beside a river or creek, and the benchmark's background ground gave two such false effigies
+ * in 13.6 km2. They sat 4 to 14 m from the water; Serpent Mound is never nearer than 49 m.
+ */
+export const RIDGE_WATER_REACH_M = 20;
+export const RIDGE_WATER_SHARE = 0.5;
 /** Ground this far around the crest is compared with it for its height. */
 const RELIEF_RADIUS_M = 8;
 /** Highest score a ridge can get: the ridge pass is new and has few known effigies to be checked against. */
@@ -178,13 +185,33 @@ function turning(line: [number, number][]): number {
 
 /**
  * Ridges that are long, narrow and wind. Takes the cleaned grid. Roads are optional: a winding bank along
- * a mapped road is road fill, not an effigy.
+ * a mapped road is road fill, not an effigy. `openWater` is asked for at most once, and only when a ridge has
+ * passed every other check: it should give a mask of every water surface of any size, river or pond, because a
+ * winding bank beside water is a bank.
  */
-export function findRidges(g: Grid, roads: RoadUtm[] = []): Ridge[] {
+export function findRidges(g: Grid, roads: RoadUtm[] = [], openWater?: () => Uint8Array): Ridge[] {
   const { w, h, cell } = g;
   const around = meanFilter(g, RELIEF_RADIUS_M);
   const slot = new Int32Array(w * h).fill(-1);
   const out: Ridge[] = [];
+  let water: Uint8Array | undefined;
+  const besideWater = (line: [number, number][]): boolean => {
+    if (!openWater) return false;
+    water ??= openWater();
+    const r = Math.ceil(RIDGE_WATER_REACH_M / cell);
+    let near = 0;
+    for (const [x, y] of line) {
+      const col = Math.floor((x - g.x0) / cell), row = Math.floor((g.y0 - y) / cell);
+      let hit = false;
+      for (let yy = Math.max(0, row - r); yy <= Math.min(h - 1, row + r) && !hit; yy++) {
+        for (let xx = Math.max(0, col - r); xx <= Math.min(w - 1, col + r); xx++) {
+          if (water[yy * w + xx] && Math.hypot(xx - col, yy - row) * cell <= RIDGE_WATER_REACH_M) { hit = true; break; }
+        }
+      }
+      if (hit) near++;
+    }
+    return near / line.length >= RIDGE_WATER_SHARE;
+  };
   for (const cells of groups(crestMask(g), w, h, RIDGE_MIN_CELLS)) {
     const { length, path } = longestPath(cells, w, slot);
     const lengthM = length * cell;
@@ -199,6 +226,7 @@ export function findRidges(g: Grid, roads: RoadUtm[] = []): Ridge[] {
       const near = line.filter(([x, y]) => roads.some((r) => distanceToLine(x, y, r.line) <= RIDGE_ROAD_REACH_M)).length;
       if (near / line.length >= RIDGE_ROAD_SHARE) continue;
     }
+    if (besideWater(line)) continue;
     let relief = 0;
     for (const i of path) relief += g.data[i] - around[i];
     let sx = 0, sy = 0;

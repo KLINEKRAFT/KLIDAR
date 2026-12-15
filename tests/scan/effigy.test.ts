@@ -61,3 +61,11 @@ test('Man Mound: the winding-ridge pass leaves this short straight figure and it
   const g = loadFixture('man-mound');
   expect(runPipeline(g, { minScore: 30 }).filter((k) => k.alt === EFFIGY)).toEqual([]);
 });
+
+// A river bank: the crest of a bank or levee beside open water winds for hundreds of metres, so the ridge pass
+// once reported it as an effigy. Missouri River bluffs, ordinary ground with no known site. The bank was found in
+// the engine benchmark's background areas (2 false effigies in 13.6 km2) and again beside Brush Creek at Serpent Mound.
+test('a river bank beside open water is not an effigy', () => {
+  const g = loadFixture('river-bank');
+  expect(runPipeline(g, { minScore: 30 }).filter((k) => k.alt === EFFIGY)).toEqual([]);
+});
