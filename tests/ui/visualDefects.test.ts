@@ -80,3 +80,12 @@ test('the scale bar is hidden by default, shown on a wide screen with a mouse, i
   expect(rule('.maplibregl-ctrl-scale')).toMatch(/var\(--mono\)/);
   expect(rule('.maplibregl-ctrl-scale')).toMatch(/border-radius:\s*0/);
 });
+
+test('on a wide screen with a mouse the sheet docks to the right and the backdrop goes away', () => {
+  const m = /@media \(min-width: 1100px\) and \(pointer: fine\) \{([^@]*)\}\s*(?:\/\*|\n\.|\n@|$)/.exec(css);
+  expect(m, 'wide media block').not.toBeNull();
+  const block = m![1];
+  expect(block).toMatch(/\.sheet(?:, [^{]*)? \{[^}]*right:\s*0[^}]*width:\s*420px/);
+  expect(block).toMatch(/\.sheet(?:, [^{]*)? \{[^}]*left:\s*auto/);
+  expect(block).toMatch(/\.backdrop \{[^}]*display:\s*none/);
+});
