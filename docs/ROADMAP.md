@@ -346,3 +346,15 @@ Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing 
 - **How:** the app registers a search for the year (`POST .../mosaic/register`) and draws the returned mosaic as `{z}/{x}/{y}` tiles. The id is made per request and appears to expire after about a day, so it is registered while the app runs, again after 12 hours, and never saved. If the service does not answer, the newest photos stay on screen and Layers says so; it asks again after 30 seconds.
 - **Privacy and CSP:** the service sees the tiles for the area on screen, as the other context layers do. The existing CSP already allows `https:`; no change.
 - **Adding a year:** add it to `NAIP_PICKS` in `src/map/contextLayers.ts`. Checked live for Oklahoma: 2023 is 0.3 m, 2019 and 2021 are 0.6 m, 2010 to 2017 are 1.0 m. The USGS NAIP Plus service was checked and only has Oklahoma 2021, so it is not used.
+
+## Mound pins with 3D (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs/superpowers/plans/2026-12-15-mound-pins-3d.md`. File format: `docs/mound-list.md`.
+
+- **Mounds are ordinary known sites.** A row per confirmed public mound, owner-only as before, so the map pins, the sheet and Scan accuracy already cover them. Mound positions are never committed.
+- **3D from a pin:** the known-site sheet has a `3D` button on a saved site whose `precision_m` is 15 or less. The box is the site's size times 1.6, held between 150 m and 600 m (150 m when the size is unknown). The slice slider and the info line follow the box that was read.
+- **Engine result:** two new columns, `engine_score` and `engine_version` (migration `20261215_known_site_engine.sql`). The sheet shows `Engine <version> · found · score <n>` or `Engine <version> · missed` from the version stored with the result. Scan accuracy refreshes both after each test site it scans.
+- **Import updates by `ext_id`:** a repeat import updates the saved rows and adds only new ones; the engine columns are read from the file.
+- **Profile link:** `US-nnn:<suffix>` rows link to their park's profile, and the profile shows "Mounds on the map" when signed in and the park has mound pins.
+- **Not done:** the mound list itself (made on the Mac by Claude in the chat app), saved point clouds for offline use, and a found or missed mark on the map pin.
+
