@@ -65,7 +65,6 @@ export function mountExportSheet(root: HTMLElement, store: Store<AppState>, svc:
     const count = el('p', { className: 'mono hint' });
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Export finds' })),
-      el('p', { className: 'warn-box', text: 'These files hold the exact locations of every find. Keep them private. Do not post them or share them publicly; disturbing possible burial or archaeological sites is a crime under Oklahoma law and ARPA. To report a find, call the Oklahoma Archeological Survey at (405) 325-7211.' }),
       count,
       el('div', { className: 'acct-row' }, kmz, zip),
     );
