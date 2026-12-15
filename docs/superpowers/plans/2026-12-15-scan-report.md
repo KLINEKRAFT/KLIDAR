@@ -42,7 +42,7 @@
 | `mcp/views.ts` (modify) | Clean separate panels beside the existing marked sheet |
 | `mcp/lidarViews.ts` (modify) | Read clean panels and their ground window for one pick |
 | `mcp/overview.ts` (modify) | Overview without rings and numbers |
-| `mcp/aerial.ts` (create) | Ask USGS for an aerial JPEG of a window; cache it in the job folder |
+| `mcp/aerial.ts` (create) | Ask the USDA NAIP service for an aerial JPEG of a window; cache it in the job folder |
 | `mcp/pickId.ts` (create) | Stable, opaque id for a pick |
 | `mcp/decisions.ts` (create) | Read and write `decisions.json` |
 | `mcp/report/data.ts` (create) | Build the report's data for a scan |
