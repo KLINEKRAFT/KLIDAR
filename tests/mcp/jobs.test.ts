@@ -240,6 +240,19 @@ describe('tile events', () => {
     ]);
   });
 
+  it('hasOverview is true only for tiles whose overview was saved', async () => {
+    const withView: TileRunner = async (tile) => (tile.idx === 0
+      ? { candidates: [], sources: ['S'], overview: { gray: new Uint8Array(4), w: 2, h: 2, factor: 2, win: { x0: 0, y0: 0, w: 2, h: 2, zone: 15 } } }
+      : { candidates: [], sources: ['S'] });
+    const jobs = new JobManager(dir(), withView, { retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    expect(jobs.hasOverview(r.data.id, 0)).toBe(true);
+    expect(jobs.hasOverview(r.data.id, 1)).toBe(false);
+    expect(jobs.hasOverview('no-such-job', 0)).toBe(false);
+  });
+
   it('inFlight lists tiles being scanned', async () => {
     const g = gate();
     const base = fakeRunner();

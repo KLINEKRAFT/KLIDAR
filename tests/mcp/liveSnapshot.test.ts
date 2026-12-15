@@ -2,7 +2,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { JobManager, type TileRunner, type TileOutcome } from '../../mcp/jobs';
+import { JobManager, tilesOf, type TileRunner, type TileOutcome } from '../../mcp/jobs';
 import { SurveyManager } from '../../mcp/surveys';
 import { parseSurvey, MAX_SURVEY_TILES, MAX_AREAS } from '../../mcp/surveyFile';
 import { buildProgress, buildSnapshot, projectionFor, resolveTarget, areaOf, type LiveTarget } from '../../mcp/live/snapshot';
@@ -45,9 +45,16 @@ const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 describe('live snapshot', () => {
   it('projects a box to 0..1 with the right aspect', () => {
     // A 5,000 km2 box is more than one scan may cover, so the projection is fed the job directly.
-    const jobs = { get: () => ({ area: AREA }) } as unknown as JobManager;
+    const jobs = { get: () => ({ name: 'Box', area: AREA, state: 'done', tiles: 0, done: [], failed: [] }) } as unknown as JobManager;
     const p = projectionFor({ kind: 'job', id: 'box' }, jobs, {} as SurveyManager);
-    expect(Math.abs(p.aspect / (0.5 / Math.cos((35.25 * Math.PI) / 180)) - 1)).toBeLessThan(0.01);
+    // The fit reaches the box and every tile core, which overhang it to the east and north.
+    const cores = tilesOf({ area: AREA }).map((t) => t.core);
+    const w = Math.min(AREA.west, ...cores.map((c) => c[0])), e = Math.max(AREA.east, ...cores.map((c) => c[2]));
+    const s = Math.min(AREA.south, ...cores.map((c) => c[1])), n = Math.max(AREA.north, ...cores.map((c) => c[3]));
+    const expected = (n - s) / ((e - w) * Math.cos((((s + n) / 2) * Math.PI) / 180));
+    expect(Math.abs(p.aspect / expected - 1)).toBeLessThan(0.01);
+    // With the tiles added it is still close to the box's own shape.
+    expect(Math.abs(p.aspect / (0.5 / Math.cos((35.25 * Math.PI) / 180)) - 1)).toBeLessThan(0.05);
     for (const [lng, lat] of [[-95, 35], [-94, 35], [-95, 35.5], [-94, 35.5]] as const) {
       const { x, y } = p.at(lng, lat);
       expect(x).toBeGreaterThanOrEqual(0);
@@ -57,6 +64,32 @@ describe('live snapshot', () => {
     }
     expect(p.at(-95, 35.5).x).toBeLessThan(p.at(-94, 35.5).x);
     expect(p.at(-95, 35.5).y).toBeLessThan(p.at(-95, 35).y);
+  });
+
+  it('keeps every tile and candidate inside the page, even when tiles overhang a small box', async () => {
+    const { jobs, surveys } = setup(quick());
+    // About 5 km across: the tiles are anchored west and south and overhang east and north.
+    const r = jobs.start({ west: -95, south: 35, east: -94.945, north: 35.045 }, { name: 'Small' });
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const snap = buildSnapshot({ kind: 'job', id: r.data.id }, jobs, surveys)!;
+    const eps = 1e-5;
+    expect(snap.tiles.length).toBeGreaterThan(4);
+    for (const t of snap.tiles) {
+      expect(t.x).toBeGreaterThanOrEqual(-eps);
+      expect(t.y).toBeGreaterThanOrEqual(-eps);
+      expect(t.x + t.w).toBeLessThanOrEqual(1 + eps);
+      expect(t.y + t.h).toBeLessThanOrEqual(snap.aspect + eps);
+    }
+    for (const c of snap.candidates) {
+      expect(c.x).toBeGreaterThanOrEqual(0); expect(c.x).toBeLessThanOrEqual(1);
+      expect(c.y).toBeGreaterThanOrEqual(0); expect(c.y).toBeLessThanOrEqual(snap.aspect);
+    }
+    // The tiles reach edge to edge, and the same fit comes from projectionFor.
+    expect(Math.max(...snap.tiles.map((t) => t.x + t.w))).toBeGreaterThan(0.9);
+    expect(Math.max(...snap.tiles.map((t) => t.y + t.h))).toBeGreaterThan(snap.aspect - 0.1);
+    const p = projectionFor({ kind: 'job', id: r.data.id }, jobs, surveys);
+    expect(Math.abs(p.aspect - snap.aspect)).toBeLessThan(1e-5);
   });
 
   it('fits the union of every survey area box', () => {

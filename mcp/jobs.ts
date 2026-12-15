@@ -264,6 +264,11 @@ export class JobManager {
   /** Resolves when the job stops running (for tests and shutdown). */
   async idle(id: string): Promise<void> { await this.running.get(id)?.done; }
 
+  /** Whether the runner saved an overview for this tile; cheap, since nothing is read. */
+  hasOverview(id: string, idx: number): boolean {
+    return this.jobs.has(id) && existsSync(join(this.folder(id), 'tiles', `${idx}.json`));
+  }
+
   /** Tile overview saved by the runner, if any. */
   overview(id: string, idx: number): TileOverview | null {
     const meta = join(this.folder(id), 'tiles', `${idx}.json`);

@@ -1,9 +1,8 @@
 // What the live survey page is shown: a scan or survey as tiles and candidates in page units.
 // Latitude and longitude stop here. Every position leaves this module projected into 0..1 across,
 // so the page, the feed and anything between hold no coordinates.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { tilesOf, type Area, type Job, type JobManager } from '../jobs.js';
+import type { HuntTile } from '../../src/hunt/tiles.js';
 import type { SurveyManager } from '../surveys.js';
 
 export type LiveTarget = { kind: 'survey' | 'job'; id: string };
@@ -53,26 +52,31 @@ export function resolveTarget(id: string | undefined, jobs: JobManager, surveys:
   return j ? { kind: 'job', id: j.id } : null;
 }
 
-function boxesOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): Area[] {
-  if (t.kind === 'job') { const j = jobs.get(t.id); return j ? [j.area] : []; }
-  return (surveys.get(t.id)?.areas ?? []).map((a) => a.box);
-}
-
-/** Fit the boxes into 0..1 across. Longitude is scaled by cos(mid latitude) so a degree runs the same distance both ways. */
-export function projectionFor(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): Projection {
-  const boxes = boxesOf(t, jobs, surveys);
-  const west = boxes.length ? Math.min(...boxes.map((b) => b.west)) : -1;
-  const east = boxes.length ? Math.max(...boxes.map((b) => b.east)) : 1;
-  const south = boxes.length ? Math.min(...boxes.map((b) => b.south)) : -1;
-  const north = boxes.length ? Math.max(...boxes.map((b) => b.north)) : 1;
+/** Fit the area boxes and every tile core into 0..1 across. Tiles start at an area's west and south edge and overhang it east and north, so the boxes alone would clip them. Longitude is scaled by cos(mid latitude) so a degree runs the same distance both ways. */
+function fit(boxes: Area[], tiles: HuntTile[][]): Projection {
+  let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+  for (const b of boxes) {
+    west = Math.min(west, b.west); east = Math.max(east, b.east);
+    south = Math.min(south, b.south); north = Math.max(north, b.north);
+  }
+  for (const list of tiles) for (const { core } of list) {
+    west = Math.min(west, core[0]); east = Math.max(east, core[2]);
+    south = Math.min(south, core[1]); north = Math.max(north, core[3]);
+  }
+  if (!Number.isFinite(west + east + south + north)) { west = -1; east = 1; south = -1; north = 1; }
   const k = Math.cos((((south + north) / 2) * Math.PI) / 180);
   const width = Math.max((east - west) * k, 1e-9), height = Math.max(north - south, 1e-9);
   const span = width * (1 + 2 * MARGIN);
-  const aspect = height / width;
   return {
-    aspect,
+    aspect: height / width,
     at: (lng, lat) => ({ x: (lng - west) * k / span + MARGIN / (1 + 2 * MARGIN), y: (north + MARGIN * height - lat) / span }),
   };
+}
+
+/** The projection for a target: its area boxes and all of its tile cores, with a small margin. */
+export function projectionFor(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): Projection {
+  const parts = partsOf(t, jobs, surveys);
+  return fit(parts.map((p) => p.area), parts.map((p) => tilesOf({ area: p.area, ring: p.ring })));
 }
 
 /** The index of the survey area a job belongs to: 0 for a lone job, -1 when the job is not part of the survey. */
@@ -142,8 +146,10 @@ export function buildProgress(t: LiveTarget, jobs: JobManager, surveys: SurveyMa
 export function buildSnapshot(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): LiveSnapshot | null {
   const name = t.kind === 'job' ? jobs.get(t.id)?.name : surveys.get(t.id)?.name;
   if (name === undefined) return null;
-  const proj = projectionFor(t, jobs, surveys);
   const parts = partsOf(t, jobs, surveys);
+  // Each area's tiles are worked out once and used for both the fit and the tile list.
+  const grids = parts.map((p) => tilesOf({ area: p.area, ring: p.ring }));
+  const proj = fit(parts.map((p) => p.area), grids);
 
   const tiles: LiveTile[] = [];
   parts.forEach((p, area) => {
@@ -152,9 +158,8 @@ export function buildSnapshot(t: LiveTarget, jobs: JobManager, surveys: SurveyMa
     const failed = new Set(job?.failed.map((f) => f.idx));
     const done = new Set(job?.done);
     // The overview image is what makes a finished tile "done"; without it the tile had no lidar.
-    // Only its presence matters here, so the file is not read.
-    const saved = (idx: number) => !!job && existsSync(join(jobs.folder(job.id), 'tiles', `${idx}.json`));
-    for (const tile of tilesOf({ area: p.area, ring: p.ring })) {
+    const saved = (idx: number) => !!job && jobs.hasOverview(job.id, idx);
+    for (const tile of grids[area]) {
       const nw = proj.at(tile.core[0], tile.core[3]), se = proj.at(tile.core[2], tile.core[1]);
       const state: TileState = flying.has(tile.idx) ? 'scanning'
         : failed.has(tile.idx) ? 'unread'
