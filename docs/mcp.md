@@ -50,12 +50,12 @@ To update later: `cd ~/KLIDAR && git pull && npm ci && npm run mcp:build`, then 
 
 Ask in plain words, for example:
 
-- "Scan west -81.7657, south 29.1849, east -81.7142, north 29.2301 with KLIDAR and call it Ocala."
-- "How is the Ocala scan going?"
+- "Scan west -100.05, south 30.00, east -100.00, north 30.05 with KLIDAR and call it Test Ridge."
+- "How is the Test Ridge scan going?"
 - "Show me the top 5 possibilities."
 - "Write the report with sheets for the top 10."
 - "Open the interactive report."
-- "What did I keep on the Ocala scan?"
+- "What did I keep on the Test Ridge scan?"
 - "How is the survey going? Open the live view."
 
 The tools:
@@ -118,9 +118,9 @@ The file is `.json` or `.geojson`, at most 20 MB, with up to 1,000 areas and 5,0
   "name": "River terraces",
   "min_score": 50,
   "areas": [
-    { "name": "Bend A", "lat": 35.31, "lng": -94.57, "radius_m": 800 },
-    { "name": "Field B", "west": -94.60, "south": 35.30, "east": -94.58, "north": 35.32 },
-    { "name": "Terrace C", "outline": [[-94.60, 35.30], [-94.58, 35.30], [-94.59, 35.32]] }
+    { "name": "Bend A", "lat": 30.02, "lng": -100.03, "radius_m": 800 },
+    { "name": "Field B", "west": -100.05, "south": 30.00, "east": -100.03, "north": 30.02 },
+    { "name": "Terrace C", "outline": [[-100.05, 30.00], [-100.03, 30.00], [-100.04, 30.02]] }
   ]
 }
 ```
@@ -149,7 +149,7 @@ The report is one page that opens two ways.
 - **Served** (`open_report`, or Review in the index): the connector's page server sends the page, the same server and address as the live view. Every possibility can be opened, not only the top ones: its pictures, points and aerial photo are read when you first select it and kept in the scan's `cache/` folder. This is where you review: each possibility has KEEP, NOT SURE and REJECT, and a reject can carry a reason (Pond dam or spoil, Pad or building, Road cut or fill, Natural knoll or terrace, Tree throw or brush pile, Pit or quarry, Fence or field edge, Lidar artifact, Other) and a note. Each choice is saved at once in `decisions.json` in the scan's folder, keyed by the possibility itself rather than its rank, so it stays put when a resumed scan moves the ranks and it is still there after Claude Desktop restarts. Latitude and longitude are sent to the page only when you press Show coordinates. If the page server cannot start, `open_report` opens the saved file instead and says so.
 - **Saved file** (`report.html` in the job folder): written by `write_report`, it loads nothing from the internet and is never uploaded. It is a snapshot: it shows the decisions as they stood when it was written, read-only, with the line "Open through Claude to review", and `write_report` writes it again.
 
-Claude can read the decisions: `list_candidates` and `survey_candidates` show each one and filter by it, so "what did I keep on the Ocala scan" works in the chat. A survey's decisions are saved in each area scan's own folder.
+Claude can read the decisions: `list_candidates` and `survey_candidates` show each one and filter by it, so "what did I keep on the Test Ridge scan" works in the chat. A survey's decisions are saved in each area scan's own folder.
 
 What the page shows:
 
