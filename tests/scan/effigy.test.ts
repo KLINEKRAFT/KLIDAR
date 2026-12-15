@@ -35,3 +35,29 @@ test('a round mound away from a winding ridge is still scored on its own, and th
   expect(mound).toHaveLength(1);
   expect(found.filter((k) => k !== ridge[0] && k !== mound[0])).toEqual([]);
 });
+
+// Man Mound, Baraboo, Wisconsin: a public county park and National Register site, so its fixture is committed.
+// A human-form effigy about 45 m long and only a few tenths of a metre high, with two long parallel limbs at the
+// north end and a rounded head at the south. Part of the original figure was cut away in the 1800s. It is short,
+// nearly straight and very low, so the winding-ridge pass (100 m or more, real bends) cannot see it, and the dome
+// scorer finds no candidate on it. The figure sits about 50 m south-west of the published park point.
+// Pass rule (Colin, 2026-12-15): one ranked, labelled effigy possibility on the figure.
+// The box is read from the fixture's hillshade: columns 245 to 285, rows 305 to 375 of the 600 m window.
+const MAN = { west: 245, east: 285, north: 305, south: 375 };
+
+// Known miss. Expected to fail until a detector for short, low, branched figures exists (not a ridge-pass tuning job:
+// loosening the winding gates would admit every field edge and berm). Change test.fails to test when it lands.
+test.fails('Man Mound: comes back as one ranked effigy possibility on the figure', () => {
+  const g = loadFixture('man-mound');
+  const found = runPipeline(g, { minScore: 30 }).filter((k) => {
+    const col = k.x - g.x0, row = g.y0 - k.y;
+    return col >= MAN.west && col <= MAN.east && row >= MAN.north && row <= MAN.south;
+  });
+  expect(found.filter((k) => k.alt === EFFIGY)).toHaveLength(1);
+  expect(found).toHaveLength(1);
+});
+
+test('Man Mound: the winding-ridge pass leaves this short straight figure and its field edges alone', () => {
+  const g = loadFixture('man-mound');
+  expect(runPipeline(g, { minScore: 30 }).filter((k) => k.alt === EFFIGY)).toEqual([]);
+});
