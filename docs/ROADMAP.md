@@ -21,20 +21,9 @@ Written 2026-12-11 for the handoff to Claude Code. Read `CLAUDE.md` first: its h
 - KMZ and ZIP exports.
 - The migration has been run on Supabase and Colin has checked the preview.
 
-**Not built yet**, from the original 12-screen design (`docs/superpowers/specs/2026-12-11-klidar-design.md`):
+**From the original 12-screen design** (`docs/superpowers/specs/2026-12-11-klidar-design.md`), checked 2026-12-15: candidate detail, the no-coverage screen, section-township-range search, sky view and the sun-angle slider, the rest of Settings, context layers, 3D point clouds, Canada, hunt mode and field mode are built (see the milestones below). The first-launch legal screen was built, then removed on 2026-12-15.
 
-- candidate detail
-- first-launch legal screen (built, then removed 2026-12-15)
-- the no-coverage screen
-- section-township-range search
-- sky view and the sun-angle slider
-- the rest of Settings
-- context layers
-- 3D point clouds
-- Canada
-- hunt mode
-- field mode
-- the Oklahoma Archeological Survey (OAS) report
+**Not built yet:** the Oklahoma Archeological Survey (OAS) report (M10).
 
 ## How to work
 
