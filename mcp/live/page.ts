@@ -204,8 +204,8 @@ const JS = `
     g.appendChild(el('rect', { x: u(t.x + pad), y: u(t.y + pad), width: u(t.w - 2 * pad), height: u(t.h - 2 * pad) }, cls));
   }
 
-  /** Draws one tile into its own group, replacing whatever was there. */
-  function drawTile(g, t) {
+  /** Draws one tile into its own group, replacing whatever was there. Only a tile event lands its image. */
+  function drawTile(g, t, animate) {
     clear(g);
     if (t.state === 'waiting') {
       g.appendChild(el('circle', { cx: u(t.x + t.w / 2), cy: u(t.y + t.h / 2), r: 1 }, 'dot'));
@@ -215,7 +215,7 @@ const JS = `
       line.setAttribute('style', '--h:' + u(t.h) + 'px');
       g.appendChild(line);
     } else if (t.state === 'done') {
-      var img = el('image', { href: base + '/tile/' + t.area + '/' + t.idx + '.png' + q, x: u(t.x), y: u(t.y), width: u(t.w), height: u(t.h), preserveAspectRatio: 'none' }, 'land');
+      var img = el('image', { href: base + '/tile/' + t.area + '/' + t.idx + '.png' + q, x: u(t.x), y: u(t.y), width: u(t.w), height: u(t.h), preserveAspectRatio: 'none' }, animate ? 'land' : '');
       img.addEventListener('error', function () { clear(g); outline(g, t, 'nolidar'); });
       g.appendChild(img);
     } else if (t.state === 'unread') {
@@ -232,7 +232,8 @@ const JS = `
     return c.score >= STRONG ? Math.min(0.62 * w, 9) : Math.min(0.34 * w, 5);
   }
 
-  function drawCandidates(area, idx, list) {
+  /** A tile event pops its finds in and rings the strong ones; a snapshot draws them still. */
+  function drawCandidates(area, idx, list, animate) {
     var k = key(area, idx);
     var old = candLayer.querySelectorAll('g[data-k="' + k + '"]');
     for (var i = 0; i < old.length; i++) candLayer.removeChild(old[i]);
@@ -240,8 +241,8 @@ const JS = `
     list.forEach(function (c) {
       var g = el('g', { 'data-k': k });
       var r = radius(c), at = { cx: u(c.x), cy: u(c.y), r: r };
-      if (c.score >= STRONG) g.appendChild(el('circle', at, 'ping'));
-      g.appendChild(el('circle', at, c.score >= STRONG ? 'cdot pop strong' : 'cdot pop'));
+      if (animate && c.score >= STRONG) g.appendChild(el('circle', at, 'ping'));
+      g.appendChild(el('circle', at, 'cdot' + (animate ? ' pop' : '') + (c.score >= STRONG ? ' strong' : '')));
       candLayer.appendChild(g);
     });
   }
@@ -285,12 +286,16 @@ const JS = `
     });
   }
 
+  var last = null;
+  function subLine(p, tail) { $('sub').textContent = fmt(p.done) + ' of ' + fmt(p.total) + ' tiles' + tail; }
+
   function onProgress(p) {
+    last = p;
     var pct = p.total > 0 ? Math.floor((p.done / p.total) * 100) : 0;
     $('pct').textContent = String(pct);
     var tail = p.state === 'done' ? ' \\u00b7 finished' : p.state === 'cancelled' ? ' \\u00b7 paused'
       : p.minLeft !== null && p.minLeft !== undefined ? ' \\u00b7 ' + minutes(p.minLeft) : '';
-    $('sub').textContent = fmt(p.done) + ' of ' + fmt(p.total) + ' tiles' + tail;
+    subLine(p, tail);
     $('f-cands').textContent = fmt(p.candidates);
     $('f-strong').textContent = fmt(p.strong);
     $('f-pace').textContent = p.perMin === null || p.perMin === undefined ? '-' : (p.perMin < 10 ? p.perMin.toFixed(1) : fmt(Math.round(p.perMin)));
@@ -318,24 +323,32 @@ const JS = `
     $('name').textContent = s.name;
     document.title = 'KLIDAR live: ' + s.name;
     map.setAttribute('viewBox', '0 0 1000 ' + u(s.aspect));
-    clear(tilesLayer);
-    clear(candLayer);
-    tiles.clear();
-    found.clear();
-    s.tiles.forEach(function (t) {
-      var k = key(t.area, t.idx);
-      tiles.set(k, t);
-      var g = el('g', { id: 't-' + k });
-      drawTile(g, t);
-      tilesLayer.appendChild(g);
+    // Snapshots also arrive mid-survey (a new area starts), so a tile that has not changed keeps
+    // its element: no image is fetched again and nothing that already landed lands again.
+    var before = tiles;
+    tiles = new Map();
+    s.tiles.forEach(function (t) { tiles.set(key(t.area, t.idx), t); });
+    var groups = tilesLayer.children;
+    for (var i = groups.length - 1; i >= 0; i--) {
+      if (!tiles.has(groups[i].id.slice(2))) tilesLayer.removeChild(groups[i]);
+    }
+    var added = document.createDocumentFragment();
+    tiles.forEach(function (t, k) {
+      var g = $('t-' + k), old = before.get(k);
+      if (g && old && old.state === t.state && old.x === t.x && old.y === t.y && old.w === t.w && old.h === t.h) return;
+      if (!g) { g = el('g', { id: 't-' + k }); added.appendChild(g); }
+      drawTile(g, t, false);
     });
+    tilesLayer.appendChild(added);
+    clear(candLayer);
+    found.clear();
     var byTile = new Map();
     s.candidates.forEach(function (c) {
       var k = key(c.area, c.tile);
       if (!byTile.has(k)) byTile.set(k, []);
       byTile.get(k).push(c);
     });
-    byTile.forEach(function (list) { drawCandidates(list[0].area, list[0].tile, list); });
+    byTile.forEach(function (list) { drawCandidates(list[0].area, list[0].tile, list, false); });
     onProgress(s.progress);
   }
 
@@ -344,10 +357,10 @@ const JS = `
     var t = tiles.get(k), g = $('t-' + k);
     if (!t || !g) return;
     t.state = e.state;
-    drawTile(g, t);
+    drawTile(g, t, true);
     // A tile being picked up means the scan is running, even before the next progress arrives.
     if (e.state === 'scanning') setState('running');
-    else drawCandidates(e.area, e.idx, e.candidates || []);
+    else drawCandidates(e.area, e.idx, e.candidates || [], true);
     best();
   }
 
@@ -374,6 +387,7 @@ const JS = `
       $('stopped').hidden = false;
       // Nothing is running that this page can see or control until the connector is back.
       setState('offline');
+      if (last) subLine(last, ' \\u00b7 connector stopped');
       if (retry === null) retry = setTimeout(connect, RETRY_MS);
     });
   }

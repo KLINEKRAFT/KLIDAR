@@ -96,14 +96,15 @@ describe('livePage', () => {
       candidates: [{ area: 0, tile: 2, x: 0.705, y: 0.105, score: 72, diameter_m: 20, height_m: 1, alt: 'natural rise' }],
     }));
     source().emit('tile', { area: 0, idx: 1, state: 'done', candidates: [{ area: 0, tile: 1, x: 0.405, y: 0.105, score: 40, diameter_m: 12, height_m: 0.5, alt: 'field mound' }] });
-    const dots = [...doc.querySelectorAll('circle.pop')];
+    const dots = [...doc.querySelectorAll('#cands circle.cdot')];
     expect(dots).toHaveLength(2);
     const strong = dots.find((c) => c.classList.contains('strong'))!;
     const weak = dots.find((c) => !c.classList.contains('strong'))!;
     // A tile 0.01 page units wide is 10 map units.
     expect(Number(strong.getAttribute('r'))).toBeCloseTo(0.62 * 10);
     expect(Number(weak.getAttribute('r'))).toBeCloseTo(0.34 * 10);
-    expect(doc.querySelectorAll('circle.ping')).toHaveLength(1);
+    // The strong find came with the snapshot, so it is drawn larger but still, with no ring.
+    expect(doc.querySelectorAll('circle.ping')).toHaveLength(0);
     expect(strong.getAttribute('cx')).toBe('705');
   });
 
@@ -115,7 +116,7 @@ describe('livePage', () => {
         { area: 0, tile: 2, x: 0.7, y: 0.2, score: 30, diameter_m: 20, height_m: 1, alt: '' },
       ],
     }));
-    const r = [...doc.querySelectorAll('circle.pop')].map((c) => Number(c.getAttribute('r'))).sort((a, b) => a - b);
+    const r = [...doc.querySelectorAll('#cands circle.cdot')].map((c) => Number(c.getAttribute('r'))).sort((a, b) => a - b);
     expect(r).toEqual([5, 9]);
   });
 
@@ -124,6 +125,57 @@ describe('livePage', () => {
     const c = (score: number) => ({ area: 0, tile: 2, x: 0.8, y: 0.2, score, diameter_m: 20, height_m: 1, alt: 'natural rise' });
     source().emit('snapshot', snapshot({ candidates: [c(41), c(88), c(12), c(63)] }));
     expect([...doc.querySelectorAll('#best .bs')].map((e) => e.textContent)).toEqual(['88', '63', '41']);
+  });
+
+  it('draws a snapshot still, and animates only what a tile event changes', () => {
+    const { doc, source } = load();
+    const strong = { area: 0, tile: 2, x: 0.8, y: 0.2, score: 72, diameter_m: 20, height_m: 1, alt: '' };
+    source().emit('snapshot', snapshot({ candidates: [strong] }));
+    expect(doc.querySelector('#t-0-2 image')!.classList.contains('land')).toBe(false);
+    expect(doc.querySelectorAll('circle.pop')).toHaveLength(0);
+    expect(doc.querySelectorAll('circle.ping')).toHaveLength(0);
+    source().emit('tile', { area: 0, idx: 1, state: 'done', candidates: [{ ...strong, tile: 1, x: 0.5 }] });
+    expect(doc.querySelector('#t-0-1 image')!.classList.contains('land')).toBe(true);
+    expect(doc.querySelectorAll('circle.pop')).toHaveLength(1);
+    expect(doc.querySelectorAll('circle.ping')).toHaveLength(1);
+  });
+
+  it('keeps unchanged tiles from an earlier snapshot instead of drawing them again', () => {
+    const { doc, source } = load();
+    source().emit('snapshot', snapshot());
+    const image = doc.querySelector('#t-0-2 image');
+    const waiting = doc.querySelector('#t-0-0 circle');
+    // Mid-survey: tile 0 has started, tile 2 is unchanged, and a new area's tile appears.
+    source().emit('snapshot', snapshot({ tiles: [tile(0, 'scanning'), tile(1, 'scanning'), tile(2, 'done'), { ...tile(3, 'waiting'), area: 1 }] }));
+    expect(doc.querySelector('#t-0-2 image')).toBe(image);
+    expect(doc.querySelector('#t-0-0 circle')).not.toBe(waiting);
+    expect(doc.querySelector('#t-0-0 rect.scan')).not.toBeNull();
+    expect(doc.querySelectorAll('g[id^="t-"]')).toHaveLength(4);
+    expect(doc.querySelectorAll('image')).toHaveLength(1);
+    // A tile the newer snapshot no longer has is taken away.
+    source().emit('snapshot', snapshot({ tiles: [tile(0, 'waiting')] }));
+    expect(doc.querySelectorAll('g[id^="t-"]')).toHaveLength(1);
+  });
+
+  it('Pause asks first and posts to its own pause route; Resume posts without asking', () => {
+    const { dom, doc, source } = load();
+    const confirm = vi.fn(() => false);
+    const fetch = vi.fn(() => Promise.resolve({ ok: true }));
+    Object.assign(dom.window, { confirm, fetch });
+    source().emit('snapshot', snapshot());
+    const btn = doc.getElementById('ctl') as HTMLButtonElement;
+    btn.click();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    btn.click();
+    expect(fetch).toHaveBeenCalledWith('/live/demo-1/pause?t=tok', { method: 'POST' });
+    source().emit('progress', progress({ state: 'cancelled' }));
+    confirm.mockClear();
+    fetch.mockClear();
+    btn.click();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledWith('/live/demo-1/resume?t=tok', { method: 'POST' });
   });
 
   it('progress updates the percent', () => {
@@ -152,6 +204,8 @@ describe('livePage', () => {
     // Nothing can be paused while the connector is gone, and the scan tiles stop moving.
     expect(doc.getElementById('ctl')!.hidden).toBe(true);
     expect(doc.body.getAttribute('data-state')).toBe('offline');
+    // The last time left is not shown as if it were current.
+    expect(doc.getElementById('sub')!.textContent).toBe('1 of 3 tiles \u00b7 connector stopped');
     expect(FakeEventSource.made).toHaveLength(1);
     vi.advanceTimersByTime(9_999);
     expect(FakeEventSource.made).toHaveLength(1);
