@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Ring } from '../src/hunt/tiles.js';
-import { ARCHIVE_DIR, DEFAULT_MIN_SCORE, type Area, type Job, type JobCandidate, type JobManager } from './jobs.js';
+import { ARCHIVE_DIR, AREAS_DIR, SURVEYS_DIR, DEFAULT_MIN_SCORE, type Area, type Job, type JobCandidate, type JobManager } from './jobs.js';
 import type { ParsedSurvey } from './surveyFile.js';
 
 /** Areas scanned at the same time; each one's tiles still share the scan workers. */
@@ -60,8 +60,8 @@ export class SurveyManager {
 
   constructor(dir: string, private readonly jobs: JobManager, opts: { areasAtOnce?: number } = {}) {
     this.areasAtOnce = Math.max(1, opts.areasAtOnce ?? AREAS_AT_ONCE);
-    this.root = join(dir, 'surveys');
-    this.archiveRoot = join(dir, ARCHIVE_DIR, 'surveys');
+    this.root = join(dir, SURVEYS_DIR);
+    this.archiveRoot = join(dir, ARCHIVE_DIR, SURVEYS_DIR);
     mkdirSync(this.root, { recursive: true });
     for (const [root, archived] of [[this.root, false], [this.archiveRoot, true]] as const) {
       if (!existsSync(root)) continue;
@@ -91,6 +91,9 @@ export class SurveyManager {
 
   folder(id: string): string { return join(this.surveys.get(id)?.archived ? this.archiveRoot : this.root, id); }
 
+  /** The folder inside the survey's folder that holds its area scans. */
+  areasDir(id: string): string { return join(this.folder(id), AREAS_DIR); }
+
   /** The survey an area scan belongs to, if any. */
   owner(jobId: string): Survey | undefined {
     for (const s of this.surveys.values()) if (s.areas.some((a) => a.jobId === jobId)) return s;
@@ -104,13 +107,10 @@ export class SurveyManager {
     return null;
   }
 
+  /** Move the survey folder, area scans inside it, in one rename; then bring in any area scan still lying outside. */
   private move(s: Survey, to: boolean): Outcome {
-    for (const a of s.areas) {
-      if (!a.jobId || !this.jobs.get(a.jobId)) continue;
-      const r = to ? this.jobs.archive(a.jobId) : this.jobs.unarchive(a.jobId);
-      if ('error' in r) return r;
-    }
     const from = this.folder(s.id);
+    const oldAreas = this.areasDir(s.id);
     if (to) s.archived = true; else delete s.archived;
     try {
       mkdirSync(to ? this.archiveRoot : this.root, { recursive: true });
@@ -120,6 +120,13 @@ export class SurveyManager {
       return { error: `The survey folder could not be moved: ${e instanceof Error ? e.message : 'unknown error'}` };
     }
     this.save(s);
+    const areas = this.areasDir(s.id);
+    for (const a of s.areas) {
+      if (!a.jobId || !this.jobs.get(a.jobId)) continue;
+      if (this.jobs.folder(a.jobId) === join(oldAreas, a.jobId)) { this.jobs.relocated(a.jobId, areas, to); continue; }
+      const r = this.jobs.rehome(a.jobId, areas, to);
+      if ('error' in r) return r;
+    }
     return { data: true };
   }
 
@@ -285,7 +292,7 @@ export class SurveyManager {
         if ('data' in this.jobs.resume(j.id)) active++;
         continue;
       }
-      const r = this.jobs.start(a.box, { name: a.name, minScore: s.minScore, ring: a.ring });
+      const r = this.jobs.start(a.box, { name: a.name, minScore: s.minScore, ring: a.ring, home: this.areasDir(s.id) });
       if ('error' in r) { a.error = r.error; continue; }
       a.jobId = r.data.id;
       active++;

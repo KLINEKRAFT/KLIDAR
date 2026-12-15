@@ -102,7 +102,7 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
           return { content: [text(lines.join('\n'))] };
         }
         const s = surveys.start(p, { name: a.name, minScore: a.min_score });
-        lines.push('', `Started survey ${s.id}. It runs in the background while Claude Desktop is open and carries on if it is reopened. Check it with survey_status. Everything is saved in ${surveys.folder(s.id)} and the job folders beside it. ${POSSIBLE}`);
+        lines.push('', `Started survey ${s.id}. It runs in the background while Claude Desktop is open and carries on if it is reopened. Check it with survey_status. Everything is saved in ${surveys.folder(s.id)}. ${POSSIBLE}`);
         return { content: [text(lines.join('\n'))] };
       },
     },
