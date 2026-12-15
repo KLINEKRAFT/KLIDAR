@@ -1,4 +1,5 @@
-// The front page of the reports folder: every survey and scan on this Mac with a link to its report.
+// The front page of the reports folder: every survey and scan on this Mac with a link to its report
+// (the saved report.html, and the served report while the page server is up).
 // One self-contained file. It shows names, dates and counts, never coordinates, and loads nothing
 // from the internet.
 import { existsSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,8 @@ import type { LiveTarget } from './live/snapshot.js';
 
 /** The address of a scan or survey's live view, or null while the live view server is not running. */
 export type LiveUrl = (t: LiveTarget) => string | null;
+/** The address of a scan's served report, or null while the page server is not running. */
+export type ReportUrl = (id: string) => string | null;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const day = (iso: string) => iso.slice(0, 16).replace('T', ' ');
@@ -25,8 +28,8 @@ h1{font-size:28px;margin:6px 0 8px}h2{font-size:17px;margin:0 0 12px}h3{font-siz
 .lede,.hint{color:var(--dim);max-width:75ch;margin:0}.hint{font-size:13px}
 .panel{background:var(--panel);border:1px solid var(--line);padding:16px;margin:0 0 14px;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
 .wrap{overflow-x:auto}
-table{width:100%;min-width:920px;border-collapse:collapse;font-size:14px;table-layout:fixed}
-col.d{width:150px}col.s{width:130px}col.t{width:70px}col.p{width:120px}col.b{width:60px}col.e{width:104px}col.r{width:110px}
+table{width:100%;min-width:980px;border-collapse:collapse;font-size:14px;table-layout:fixed}
+col.d{width:150px}col.s{width:130px}col.t{width:70px}col.p{width:120px}col.b{width:60px}col.e{width:104px}col.r{width:170px}
 td.d{font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}
 th{text-align:left;font:500 11px "Geist Mono",ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
 td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
@@ -41,7 +44,7 @@ summary{cursor:pointer;font-size:17px;font-weight:600}
 details[open] summary{margin-bottom:12px}
 `;
 
-interface Ctx { jobs: JobManager; root: string; liveUrl?: LiveUrl }
+interface Ctx { jobs: JobManager; root: string; liveUrl?: LiveUrl; reportUrl?: ReportUrl }
 
 function link(ctx: Ctx, folder: string, file: string, label: string): string {
   if (!existsSync(join(folder, file))) return '';
@@ -56,6 +59,12 @@ function liveLink(ctx: Ctx, t: LiveTarget, running: boolean): string {
   return url ? `<a href="${esc(url)}">Live view</a>` : '';
 }
 
+/** A "Review" link to a scan's served report, where decisions are saved, while the page server is up. */
+function reviewLink(ctx: Ctx, id: string): string {
+  const url = ctx.reportUrl?.(id);
+  return url ? `<a href="${esc(url)}">Review</a>` : '';
+}
+
 /** A scan from an earlier engine is marked: its scores were worked out differently and do not compare with newer scans. */
 const engineCell = (j: Job) => j.engine === ENGINE_VERSION ? `<td class="n">${esc(j.engine)}</td>` : `<td class="n"><span class="old" title="Scanned on an older engine; scores are not comparable with newer scans">${esc(j.engine)} old</span></td>`;
 
@@ -63,7 +72,8 @@ const engineCell = (j: Job) => j.engine === ENGINE_VERSION ? `<td class="n">${es
 function jobRow(ctx: Ctx, j: Job, name = j.name, live = true): string {
   const c = ctx.jobs.candidates(j.id);
   const state = j.state === 'cancelled' ? 'stopped' : j.failed.length ? `${j.state}, ${j.failed.length} unread` : (j.noLidar ?? 0) >= j.tiles ? 'no 1 m lidar' : j.state;
-  const report = [link(ctx, ctx.jobs.folder(j.id), 'report.html', 'Report') || '<span class="hint">No report yet</span>', live ? liveLink(ctx, { kind: 'job', id: j.id }, j.state === 'running') : ''].filter(Boolean).join(' ');
+  const reports = [link(ctx, ctx.jobs.folder(j.id), 'report.html', 'Report'), reviewLink(ctx, j.id)].filter(Boolean).join(' ');
+  const report = [reports || '<span class="hint">No report yet</span>', live ? liveLink(ctx, { kind: 'job', id: j.id }, j.state === 'running') : ''].filter(Boolean).join(' ');
   return `<tr><td class="d">${day(j.created)}</td><td>${esc(name)}</td><td>${esc(state)}</td><td class="n">${j.done.length}/${j.tiles}</td><td class="n">${c.length}</td><td class="n">${c.length ? c[0].score : ''}</td>${engineCell(j)}<td>${report}</td></tr>`;
 }
 
@@ -80,8 +90,8 @@ function surveyBlock(ctx: Ctx, surveys: SurveyManager, s: Survey): string {
   return `<div class="survey"><div class="head"><h3>${esc(s.name)}</h3>${liveLink(ctx, { kind: 'survey', id: s.id }, s.state === 'running')}<span class="mono hint">${day(s.created)} · ${s.state === 'cancelled' ? 'stopped' : s.state} · ${c.areas} area${c.areas === 1 ? '' : 's'} · ${c.candidates} possibilit${c.candidates === 1 ? 'y' : 'ies'}</span>${list}</div>${table(rows)}</div>`;
 }
 
-export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager, liveUrl?: LiveUrl): string {
-  const ctx: Ctx = { jobs, root: jobs.dir, liveUrl };
+export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager, liveUrl?: LiveUrl, reportUrl?: ReportUrl): string {
+  const ctx: Ctx = { jobs, root: jobs.dir, liveUrl, reportUrl };
   const all = surveys.list(true);
   const owned = new Set(all.flatMap((s) => s.areas.map((a) => a.jobId).filter((x): x is string => !!x)));
   const lone = jobs.list(true).filter((j) => !owned.has(j.id));
@@ -119,8 +129,8 @@ export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager, liveUrl
 }
 
 /** Write index.html at the top of the reports folder and return its path. */
-export function writeIndex(jobs: JobManager, surveys: SurveyManager, liveUrl?: LiveUrl): string {
+export function writeIndex(jobs: JobManager, surveys: SurveyManager, liveUrl?: LiveUrl, reportUrl?: ReportUrl): string {
   const file = join(jobs.dir, 'index.html');
-  writeFileSync(file, buildIndexHtml(jobs, surveys, liveUrl));
+  writeFileSync(file, buildIndexHtml(jobs, surveys, liveUrl, reportUrl));
   return file;
 }

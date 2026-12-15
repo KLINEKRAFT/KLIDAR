@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { JobManager, type TileRunner } from '../../mcp/jobs';
 import { createTools, CHAT_IMAGE_BUDGET } from '../../mcp/tools';
 import { raster } from '../../mcp/png';
+import { DecisionStore } from '../../mcp/decisions';
+import { pickId } from '../../mcp/pickId';
 
 const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
 
@@ -23,7 +25,8 @@ const setup = () => {
   const relief = vi.fn(async () => ({ n: 4, cellM: 10, z: [0, 0, 0, 0, 0, 50, 60, 0, 0, 55, 70, 0, 0, 0, 0, 0] }));
   const open = vi.fn(async () => {});
   const points = vi.fn(async () => ({ n: 2, halfM: 75, riseM: 4, dataset: 'FL_Test_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' }));
-  return { d, jobs, views, relief, open, points, tools: createTools(jobs, { views, relief, open, points }) };
+  const decisions = new DecisionStore(jobs);
+  return { d, jobs, views, relief, open, points, decisions, tools: createTools(jobs, { views, relief, open, points, decisions }) };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
@@ -109,6 +112,30 @@ describe('MCP tools', () => {
     expect(t.match(/^#\d+/gm)).toHaveLength(4);
     expect(t).toMatch(/possib/i);
     expect(t).not.toMatch(/confirmed (mound|site)/i);
+  });
+
+  it('list_candidates with decision keep lists only kept picks', async () => {
+    const { tools, id, jobs, decisions } = await scanned();
+    const c = jobs.candidates(id);
+    decisions.set(id, pickId(id, c[0]), { decision: 'keep' });
+    decisions.set(id, pickId(id, c[1]), { decision: 'reject', reason: 'pond' });
+    decisions.set(id, pickId(id, c[2]), { decision: 'reject', reason: 'Cattle pen' });
+    decisions.set(id, pickId(id, c[3]), { decision: 'unsure' });
+    const kept = textOf(await tools.list_candidates.handler({ job_id: id, decision: 'keep' }));
+    expect(kept.match(/^#\d+/gm)).toEqual(['#1']);
+    expect(kept).toMatch(/^#1 .*decision: kept$/m);
+    const out = textOf(await tools.list_candidates.handler({ job_id: id, decision: 'reject' }));
+    expect(out).toMatch(/^#2 .*decision: rejected \(pond dam or spoil\)$/m);
+    expect(out).toMatch(/^#3 .*decision: rejected \(Cattle pen\)$/m);
+    expect(out.match(/^#\d+/gm)).toHaveLength(2);
+    expect(textOf(await tools.list_candidates.handler({ job_id: id, decision: 'unsure' }))).toMatch(/^#4 .*decision: not sure$/m);
+    const none = textOf(await tools.list_candidates.handler({ job_id: id, decision: 'none' }));
+    expect(none.match(/^#\d+/gm)).toHaveLength(c.length - 4);
+    expect(none).not.toMatch(/decision:/);
+    // Without a filter every pick is listed, each decided one with its decision.
+    const all = textOf(await tools.list_candidates.handler({ job_id: id }));
+    expect(all.match(/^#\d+/gm)).toHaveLength(c.length);
+    expect(all.match(/decision: /g)).toHaveLength(4);
   });
 
   it('candidate_views returns one PNG image per rank asked for', async () => {

@@ -12,6 +12,8 @@ import { MARK } from '../../mcp/overview';
 import { pickWindow } from '../../mcp/lidarViews';
 import { raster } from '../../mcp/png';
 import type { ReportData } from '../../mcp/report/data';
+import { DecisionStore } from '../../mcp/decisions';
+import type { LiveServer } from '../../mcp/live/server';
 
 // Made-up ground: a small box with no known site in it.
 const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.05 };
@@ -30,7 +32,7 @@ const WIN = { zone: 14, x0: 500000, y0: 3900000, cell: 1, w: 8, h: 8, ringFrac: 
 const layer = (v: number) => new Uint8ClampedArray(64).fill(v);
 const fakePanels = () => vi.fn(async () => ({ panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN }));
 
-const setup = (over: Partial<ReportDeps> = {}) => {
+const setup = (over: Partial<ReportDeps> & { ensureServer?: () => Promise<LiveServer> } = {}) => {
   const d = mkdtempSync(join(tmpdir(), 'klidar-report-'));
   const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
   const views = vi.fn(async () => raster(12, 6, [90, 90, 90]));
@@ -40,12 +42,13 @@ const setup = (over: Partial<ReportDeps> = {}) => {
   const panels = fakePanels();
   const aerial = vi.fn(async () => JPEG as Uint8Array | null);
   const deps: ReportDeps = { views, relief, open, points, panels, aerial, ...over };
-  const tools = { ...createTools(jobs, deps), ...createReportTools({ jobs, ...deps }) };
-  return { d, jobs, views, relief, open, points, panels, aerial, tools };
+  const decisions = new DecisionStore(jobs);
+  const tools = { ...createTools(jobs, { ...deps, decisions }), ...createReportTools({ jobs, decisions, ...deps }) };
+  return { d, jobs, views, relief, open, points, panels, aerial, decisions, tools };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
-async function scanned(over: Partial<ReportDeps> = {}, name = 'Demo ground') {
+async function scanned(over: Parameters<typeof setup>[0] = {}, name = 'Demo ground') {
   const s = setup(over);
   const r = await s.tools.scan_area.handler({ ...AREA, name });
   const id = /job ([^\s:]+)/.exec(textOf(r))![1];
@@ -353,7 +356,9 @@ describe('write_report and open_report', () => {
     const { tools, id, d } = await scanned();
     await tools.write_report.handler({ job_id: id, top: 1 });
     const html = pageOf(d, id);
-    expect(html).not.toMatch(/Laws and reporting|1168|ARPA|Archaeological Resources/i);
+    // Pictures and pick ids are left out first: their letters and digits can spell "1168" or "arpa" by chance.
+    const words = html.replace(/data:[a-z/]+;base64,[A-Za-z0-9+/=]+/g, '').replace(/"[0-9a-f]{12}"/g, '');
+    expect(words).not.toMatch(/Laws and reporting|\b1168\b|\bARPA\b|Archaeological Resources/i);
     expect(html).toMatch(/possib/i);
     expect(readFileSync(join(d, id, 'report.md'), 'utf8')).toMatch(/law/i);
   });
@@ -367,6 +372,49 @@ describe('write_report and open_report', () => {
     const r = await tools.open_report.handler({ job_id: id });
     expect(r.isError).toBeFalsy();
     expect(open).toHaveBeenCalledWith(join(d, id, 'report.html'));
+  });
+
+  it('open_report opens the served address', async () => {
+    const reportUrl = vi.fn((id: string) => `http://127.0.0.1:5123/report/${id}?t=secret-token`);
+    const ensureServer = vi.fn(async () => ({ reportUrl } as unknown as LiveServer));
+    const { tools, id, open } = await scanned({ ensureServer });
+    // No report.html is needed first.
+    const r = await tools.open_report.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    expect(ensureServer).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith(`http://127.0.0.1:5123/report/${id}?t=secret-token`);
+    const t = textOf(r);
+    expect(t).toMatch(/Opened the report/);
+    expect(t).toMatch(/only reachable from this Mac/);
+    expect(t).not.toContain('secret-token');
+    expect(t).not.toContain('127.0.0.1');
+  });
+
+  it('open_report falls back to the file when the server cannot start', async () => {
+    const ensureServer = vi.fn(async (): Promise<LiveServer> => { throw new Error('port in use'); });
+    const { tools, id, d, open } = await scanned({ ensureServer });
+    const none = await tools.open_report.handler({ job_id: id });
+    expect(none.isError).toBe(true);
+    expect(textOf(none)).toMatch(/write_report/);
+    expect(open).not.toHaveBeenCalled();
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    const r = await tools.open_report.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    expect(open).toHaveBeenCalledWith(join(d, id, 'report.html'));
+    expect(textOf(r)).toMatch(/could not be started/);
+  });
+
+  it('write_report writes the decisions as they stand into the file', async () => {
+    const { tools, id, d, jobs, decisions } = await scanned();
+    const [a, b] = jobs.candidates(id);
+    decisions.set(id, pickId(id, a), { decision: 'keep', note: 'Worth a second look' });
+    decisions.set(id, pickId(id, b), { decision: 'reject', reason: 'pond' });
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const data = dataOf(pageOf(d, id));
+    expect(data.picks.find((x) => x.id === pickId(id, a))).toMatchObject({ decision: 'keep' });
+    expect(data.picks.find((x) => x.id === pickId(id, b))).toMatchObject({ decision: 'reject', reason: 'pond' });
+    expect(data.details[pickId(id, a)].note).toBe('Worth a second look');
+    expect(data.counts).toEqual({ reviewed: 2, keep: 1, unsure: 0, reject: 1 });
   });
 
   it('a page with awkward text in a job name cannot break out of its data block', async () => {

@@ -7,6 +7,8 @@ import { composeOverview } from './overview.js';
 import { candidateLine } from './report.js';
 import type { ReliefPatch } from './report/data.js';
 import type { PointPatch } from './lidarPoints.js';
+import { pickId } from './pickId.js';
+import { DECISION_FILTERS, decisionText, passes, type DecisionStore } from './decisions.js';
 import { ENGINE_VERSION } from '../src/scan/pipeline.js';
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
@@ -34,7 +36,12 @@ export interface ToolDeps {
   pointsBudgetMs?: number;
   /** Open a file on this Mac in its default app (the browser, for report.html). */
   open?(path: string): Promise<void>;
+  /** Saved Keep / Not sure / Reject decisions, shown in the lists and used by their decision filter. */
+  decisions?: DecisionStore;
 }
+
+/** The list tools' decision filter. */
+export const decisionInput = z.enum(DECISION_FILTERS).optional().describe('Only list picks with this decision: keep, unsure (not sure), reject, or none for picks not decided yet');
 
 /** Most candidate sheets put in the chat by write_report; the rest are in the folder. */
 export const MAX_SHOWN = 6;
@@ -132,18 +139,24 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
 
     list_candidates: {
       title: 'List possibilities',
-      description: 'Possibilities from a scan job, best first, with score, position, size, likely look-alike and evidence.',
+      description: 'Possibilities from a scan job, best first, with score, position, size, likely look-alike, evidence, and the decision saved in the report (kept, not sure or rejected, with the reason). The decision filter lists only the picks kept, not sure, rejected, or not decided yet.',
       inputSchema: {
         ...jobId,
         min_score: z.number().optional().describe('Only list these scores and up'),
         limit: z.number().int().min(1).max(500).optional().describe('How many to list (default 50)'),
+        decision: decisionInput,
       },
       annotations: { readOnlyHint: true },
       async handler(a) {
         const j = need(a.job_id);
         if (!isJob(j)) return j;
-        const c = jobs.candidates(j.id).filter((x) => x.score >= (a.min_score ?? 0)).slice(0, a.limit ?? 50);
-        return { content: [text([`${c.length} possibilities from ${j.name}. ${POSSIBLE}`, '', ...c.map(candidateLine)].join('\n'))] };
+        const saved = deps.decisions?.all(j.id) ?? {};
+        const c = jobs.candidates(j.id)
+          .map((x) => ({ x, d: saved[pickId(j.id, x)] }))
+          .filter(({ x, d }) => x.score >= (a.min_score ?? 0) && passes(d, a.decision))
+          .slice(0, a.limit ?? 50);
+        const lines = c.map(({ x, d }) => [candidateLine(x), decisionText(d)].filter(Boolean).join('  '));
+        return { content: [text([`${c.length} possibilities from ${j.name}. ${POSSIBLE}`, '', ...lines].join('\n'))] };
       },
     },
 

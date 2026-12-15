@@ -4,6 +4,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { DecisionStore } from '../decisions.js';
+import type { LiveServer } from '../live/server.js';
 import { readTileOverview, type Job, type JobCandidate, type JobManager } from '../jobs.js';
 import { encodePng, shrink } from '../png.js';
 import { composeOverview } from '../overview.js';
@@ -13,7 +15,7 @@ import type { PickWindow } from '../lidarViews.js';
 import type { PanelSet } from '../views.js';
 import { aerialUrlForArea, readCachedAerial } from '../aerial.js';
 import { pickId } from '../pickId.js';
-import { factsFor, summarise, REJECT_REASONS, type DecisionKind, type PickDetail, type ReportData } from './data.js';
+import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type PickDetail, type ReportData } from './data.js';
 import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, type PickLidar } from './pick.js';
 import { reportPage } from './page.js';
 import { CHAT_IMAGE_BUDGET, CHAT_OVERVIEW_PX, MAX_SHOWN, POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull, type Tool, type ToolDeps, type ToolResult } from '../tools.js';
@@ -132,10 +134,17 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
     });
   });
 
+  const picks = summarise(job, cands, o.decisions);
   const data: ReportData = {
     kind: 'scan', id: job.id, facts: factsFor(job, cands), overview: pngUrl(encodePng(clean)), aspect: clean.h / clean.w,
-    picks: summarise(job, cands, o.decisions), details, reasons: REJECT_REASONS, coordinates: o.coordinates, written: new Date().toISOString(),
+    picks, details, reasons: REJECT_REASONS, coordinates: o.coordinates, written: new Date().toISOString(),
   };
+  if (o.decisions) {
+    // Over the picks still in the scan, as the served page counts them.
+    const counts: DecisionCounts = { reviewed: 0, keep: 0, unsure: 0, reject: 0 };
+    for (const x of picks) if (x.decision) { counts.reviewed++; counts[x.decision]++; }
+    data.counts = counts;
+  }
   if (ovPhoto) data.overviewAerial = jpegUrl(ovPhoto);
   return data;
 }
@@ -145,7 +154,7 @@ const fail = (t: string): ToolResult => ({ content: [text(t)], isError: true });
 const POSSIBLE = 'These are possibilities only, picked by shape from lidar; none is a known or recorded site.';
 const jobId = { job_id: z.string().describe('The job id that scan_area returned.') };
 
-export function createReportTools(d: { jobs: JobManager } & ReportDeps): Record<string, Tool> {
+export function createReportTools(d: { jobs: JobManager; decisions: DecisionStore; ensureServer?: () => Promise<LiveServer> } & ReportDeps): Record<string, Tool> {
   const { jobs } = d;
   const need = (id: string): Job | ToolResult => jobs.get(id) ?? fail(`No scan job ${id}. Use list_jobs to see the jobs on this Mac.`);
   const isJob = (x: Job | ToolResult): x is Job => 'tiles' in x;
@@ -173,7 +182,8 @@ export function createReportTools(d: { jobs: JobManager } & ReportDeps): Record<
         const want = Math.min(a.top ?? 10, c.length);
         if (want) mkdirSync(join(folder, 'sheets'), { recursive: true });
         // The page's pictures, aerial and points are gathered while the sheets are drawn.
-        const building = buildScanData(j, c, folder, d, { top: want, coordinates: a.coordinates ?? true });
+        // The decisions as they stand go into the file, which shows them read-only.
+        const building = buildScanData(j, c, folder, d, { top: want, coordinates: a.coordinates ?? true, decisions: d.decisions.all(j.id) });
         // Sheets are drawn a few at a time, and one that stalls is left out, so the report always arrives.
         const queue = c.slice(0, want);
         const drawn = new Map<number, Uint8Array>();
@@ -222,17 +232,28 @@ export function createReportTools(d: { jobs: JobManager } & ReportDeps): Record<
 
     open_report: {
       title: 'Open the interactive report',
-      description: 'Open a scan\'s interactive report (report.html) in the default browser on this Mac: the map and a ranked, sortable list, an aerial photo slider, and for each top possibility its three views, score parts and a 3D view of the lidar points. The page is a local file and loads nothing from the internet. Run write_report first.',
+      description: 'Open a scan\'s interactive report in the default browser on this Mac, served by the connector\'s page server (the same one as the live view): the map and a ranked, sortable list, an aerial photo slider, and for every possibility its three views, score parts and a 3D view of the lidar points, loaded on demand. Keep, Not sure and Reject (with a reason) are saved in the scan\'s folder as decisions.json; list_candidates and review_export read them. The page is only reachable from this Mac, at a private address, and loads nothing from the internet. If the page server cannot start, it opens the saved report.html instead, which is read-only.',
       inputSchema: jobId,
       annotations: { readOnlyHint: true, openWorldHint: false },
       async handler(a) {
         const j = need(a.job_id);
         if (!isJob(j)) return j;
+        let url: string | null = null;
+        if (d.ensureServer) {
+          try { url = (await d.ensureServer()).reportUrl(j.id); } catch { url = null; }
+        }
+        if (url) {
+          // The address carries the page server's token, so it is opened but never put in the chat.
+          if (!d.open) return fail('This connector cannot open the browser here.');
+          try { await d.open(url); } catch { return fail('The report is being served on this Mac but could not be opened in the browser from here. Try again in a moment.'); }
+          return { content: [text(`Opened the report of ${j.name} in the browser. Keep, Not sure and Reject are saved in the scan's folder as you go. The page is only reachable from this Mac. ${POSSIBLE}`)] };
+        }
         const file = join(jobs.folder(j.id), 'report.html');
-        if (!existsSync(file)) return fail('There is no interactive report for this scan yet. Run write_report first.');
-        if (!d.open) return fail(`This connector cannot open files here. The report is at ${file}.`);
-        try { await d.open(file); } catch { return fail(`Could not open the report. It is at ${file}.`); }
-        return { content: [text(`Opened ${file} in the browser. ${POSSIBLE}`)] };
+        const why = d.ensureServer ? 'The page server could not be started on this Mac, so decisions cannot be saved just now. ' : '';
+        if (!existsSync(file)) return fail(`${why}There is no saved report for this scan either. Run write_report first, or try again in a moment.`);
+        if (!d.open) return fail(`${why}This connector cannot open files here. The saved report is at ${file}.`);
+        try { await d.open(file); } catch { return fail(`${why}Could not open the saved report. It is at ${file}.`); }
+        return { content: [text(`${why}Opened the saved report ${file} in the browser. It is a read-only snapshot from the last write_report. ${POSSIBLE}`)] };
       },
     },
   };

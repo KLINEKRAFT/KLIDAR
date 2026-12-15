@@ -4,6 +4,9 @@ import { areaKm2 } from '../src/hunt/tiles.js';
 import type { ScoreComponents } from '../src/scan/score.js';
 import type { Job, JobCandidate, JobManager } from './jobs.js';
 import type { Survey, SurveyManager } from './surveys.js';
+import type { DecisionKind } from './report/data.js';
+import { isReasonKey, type Decision } from './decisions.js';
+import { pickId } from './pickId.js';
 
 export const REVIEW_NOTE = 'Private. Possibilities only, picked by shape from lidar; none is a known or recorded site. This file holds no coordinates, but keep it private all the same and share it only on purpose.';
 
@@ -17,7 +20,16 @@ export function scrubEvidence(line: string): string {
 export interface ReviewCandidate {
   rank: number; score: number; diameter_m: number; height_m: number; alt: string;
   evidence: string[]; components?: ScoreComponents;
+  /** The decision saved in the report, if any. */
+  decision?: DecisionKind;
+  /** A reject reason: one of the fixed keys always; free text only in the file that keeps names. */
+  reason?: string;
+  /** The free-text note, only in the file that keeps names. */
+  note?: string;
 }
+
+/** What a review takes besides the scan: its saved decisions and whether names (and free text) are kept. */
+export interface ReviewOpts { decisions?: Record<string, Decision>; includeNames?: boolean }
 
 export interface JobReview {
   note: string;
@@ -40,7 +52,7 @@ export interface JobReview {
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
 
 /** One scan, with the name given by the caller (the job's own name and id can give a place away). */
-export function jobReview(job: Job, cands: JobCandidate[], name: string): JobReview {
+export function jobReview(job: Job, cands: JobCandidate[], name: string, o: ReviewOpts = {}): JobReview {
   const a = job.area;
   const ring = job.ring ?? [[a.west, a.south], [a.east, a.south], [a.east, a.north], [a.west, a.north]] as [number, number][];
   return {
@@ -57,10 +69,20 @@ export function jobReview(job: Job, cands: JobCandidate[], name: string): JobRev
     tiles_no_lidar: job.noLidar ?? 0,
     tiles_failed: job.failed.map((f) => f.error),
     skipped: job.skipped ?? {},
-    candidates: cands.map((c) => ({
-      rank: c.rank, score: c.score, diameter_m: round(c.diameter_m, 1), height_m: round(c.height_m, 2), alt: c.alt,
-      evidence: c.evidence.map(scrubEvidence), ...(c.components ? { components: c.components } : {}),
-    })),
+    candidates: cands.map((c) => {
+      const r: ReviewCandidate = {
+        rank: c.rank, score: c.score, diameter_m: round(c.diameter_m, 1), height_m: round(c.height_m, 2), alt: c.alt,
+        evidence: c.evidence.map(scrubEvidence), ...(c.components ? { components: c.components } : {}),
+      };
+      const d = o.decisions?.[pickId(job.id, c)];
+      if (d) {
+        r.decision = d.decision;
+        // Free text can name a place or a person, so it stays out of the file without names.
+        if (d.reason && (isReasonKey(d.reason) || o.includeNames)) r.reason = d.reason;
+        if (d.note && o.includeNames) r.note = d.note;
+      }
+      return r;
+    }),
   };
 }
 
@@ -77,7 +99,8 @@ export interface SurveyReview {
   areas: (JobReview | { name: string; state: string; error?: string })[];
 }
 
-export function surveyReview(s: Survey, jobs: JobManager, surveys: SurveyManager, includeNames: boolean): SurveyReview {
+/** decisions gives the saved decisions of one area's scan (each area keeps its own). */
+export function surveyReview(s: Survey, jobs: JobManager, surveys: SurveyManager, includeNames: boolean, decisions?: (jobId: string) => Record<string, Decision>): SurveyReview {
   const c = surveys.counts(s.id);
   return {
     note: REVIEW_NOTE,
@@ -92,7 +115,7 @@ export function surveyReview(s: Survey, jobs: JobManager, surveys: SurveyManager
       const name = includeNames ? a.name : `Area ${i + 1}`;
       const j = a.jobId ? jobs.get(a.jobId) : undefined;
       if (!j) return { name, state: surveys.status(a), ...(a.error ? { error: a.error } : {}) };
-      return jobReview(j, jobs.candidates(j.id), name);
+      return jobReview(j, jobs.candidates(j.id), name, { includeNames, ...(decisions ? { decisions: decisions(j.id) } : {}) });
     }),
   };
 }

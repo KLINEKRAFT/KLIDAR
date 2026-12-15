@@ -80,3 +80,25 @@ export class DecisionStore {
     return c;
   }
 }
+
+/** The decision filter the list tools take: one of the three, or 'none' for picks not decided yet. */
+export type DecisionFilter = DecisionKind | 'none';
+export const DECISION_FILTERS = ['keep', 'unsure', 'reject', 'none'] as const;
+
+/** Whether a pick's decision (or the lack of one) passes the filter; no filter passes everything. */
+export function passes(d: Pick<Decision, 'decision'> | undefined, f: DecisionFilter | undefined): boolean {
+  if (!f) return true;
+  return f === 'none' ? !d : d?.decision === f;
+}
+
+const WORD: Record<DecisionKind, string> = { keep: 'kept', unsure: 'not sure', reject: 'rejected' };
+
+/** "decision: kept", "decision: not sure", "decision: rejected (pond dam or spoil)"; empty with no decision. */
+export function decisionText(d: Pick<Decision, 'decision' | 'reason'> | undefined): string {
+  if (!d) return '';
+  const label = d.reason ? (REASONS.find((r) => r.key === d.reason)?.label.toLowerCase() ?? d.reason) : '';
+  return `decision: ${WORD[d.decision]}${d.decision === 'reject' && label ? ` (${label})` : ''}`;
+}
+
+/** Whether a reason is one of the fixed keys (free text is anything else). */
+export const isReasonKey = (r: string): boolean => REASONS.some((x) => x.key === r);
