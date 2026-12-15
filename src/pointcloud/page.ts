@@ -5,7 +5,8 @@ import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 import { segment } from '../ui/sheet';
 import { colorize, DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, classGroup, type ColorMode, type Palette } from './colors';
-import { loadPoints } from './client';
+import { loadOwnPoints, loadPoints } from './client';
+import { adoptOwnFile, getOwnFile, OWN_ERROR_TEXT } from './ownFile';
 import { BOX_M } from './read';
 import type { PointResult, PointSet } from './types';
 
@@ -23,7 +24,10 @@ export interface SceneApi {
 export interface PointsDeps {
   load: (lat: number, lng: number, onProgress: (done: number, total: number) => void) => Promise<PointResult>;
   createScene: (host: HTMLElement) => Promise<SceneApi>;
+  /** Points from the user's own file; the default reads the file picked in Layers or on this page. */
+  loadOwn?: (lat: number, lng: number, onProgress: (done: number, total: number) => void) => Promise<PointResult>;
 }
+type Source = '3dep' | 'file';
 
 const PALETTE_KEY = 'klidar.pointPalette';
 const DEFAULT_EXAG = 2;
@@ -32,6 +36,11 @@ const ERRORS: Record<string, string> = {
   offline: 'Offline. The point cloud needs a connection.',
   unavailable: 'Could not read the point cloud here. Try again later.',
 };
+const NOT_COVERED = 'This file does not cover this spot.';
+const FILE_UNREADABLE = 'Could not read this file.';
+const NOTE: Record<Source, string> = { '3dep': 'Public 3DEP lidar points.', file: 'Your own file. It stays on this device.' };
+const KICKER: Record<Source, string> = { '3dep': '3D · USGS 3DEP', file: '3D · My file' };
+const density = (d: number) => (d >= 10 ? Math.round(d).toLocaleString('en-US') : d.toFixed(1));
 
 function savedPalette(): Palette {
   try { return { ...DEFAULT_PALETTE, ...JSON.parse(localStorage.getItem(PALETTE_KEY) ?? '{}') }; } catch { return { ...DEFAULT_PALETTE }; }
@@ -51,6 +60,10 @@ const defaultDeps: PointsDeps = {
 
 /** The 3D page, shown while `page.name` is 'points'. */
 export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps: PointsDeps = defaultDeps): void {
+  const loadOwn: NonNullable<PointsDeps['loadOwn']> = deps.loadOwn ?? (async (lat, lng, onProgress) => {
+    const file = getOwnFile(), own = store.get().ownCloud;
+    return file && own ? loadOwnPoints(file, own, lat, lng, onProgress) : { error: 'no-data' };
+  });
   let openKey = '';
   let teardown: () => void = () => {};
 
@@ -73,12 +86,26 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     let exag = DEFAULT_EXAG;
     const slice: Slice = { on: false, at: 0, width: 6 };
     let exploded = false;
+    const inside = (c: NonNullable<AppState['ownCloud']>) => lng >= c.bounds[0] && lng <= c.bounds[2] && lat >= c.bounds[1] && lat <= c.bounds[3];
+    const own0 = store.get().ownCloud;
+    let source: Source = own0 && inside(own0) ? 'file' : '3dep';
+    let loadSeq = 0;
 
     const back = tapTarget(frame(el('button', { className: 'panel btn', attrs: { 'aria-label': 'Back to map' } }, icon('chevronLeft'))));
     back.addEventListener('click', () => store.set({ page: { name: 'map' } }));
     const canvasHost = el('div', { className: 'pc-canvas' });
     const status = el('div', { className: 'pc-status mono', text: 'Finding the point cloud…' });
     const info = el('p', { className: 'mono hint pc-info' });
+    const note = el('p', { className: 'hint', text: NOTE[source] });
+    const kicker = el('span', { className: 'cap page-kicker', text: KICKER[source] });
+    const flyBtn = tapTarget(el('button', { className: 'outline cap pc-fly', text: 'Fly to file' }));
+    flyBtn.addEventListener('click', () => {
+      const c = store.get().ownCloud;
+      if (!c) return;
+      const [w, s, e, n] = c.bounds;
+      window.dispatchEvent(new CustomEvent('klidar:flyto', { detail: { lng: (w + e) / 2, lat: (s + n) / 2, zoom: 15 } }));
+      store.set({ page: { name: 'map' } });
+    });
 
     const recolor = () => { if (scene && points) scene.setColors(colorize(points, mode, palette)); };
     const pickers = el('div', { className: 'pc-pickers' });
@@ -119,11 +146,38 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     const explodeBtn = toggle('Exploded', (on) => { exploded = on; scene?.setExploded(on); legend.toggleAttribute('hidden', !on); });
     const legend = el('p', { className: 'mono hint pc-legend', attrs: { hidden: '' } });
 
+    // Source: public 3DEP lidar, or the user's own file once one is chosen.
+    const sourceSeg = segment<Source>([{ label: '3DEP', value: '3dep' }, { label: 'My file', value: 'file' }], (v) => {
+      if (v === source) return;
+      source = v;
+      run();
+    });
+    const sourceRow = el('div', { className: 'scale-row pc-source' }, el('span', { className: 'cap', text: 'Source' }), sourceSeg.node);
+    const syncOwnUi = () => sourceRow.toggleAttribute('hidden', !store.get().ownCloud);
+    syncOwnUi();
+    const fileInput = el('input', { attrs: { type: 'file', accept: '.laz', hidden: '', 'aria-label': 'Choose a point cloud file' } });
+    const chooseBtn = tapTarget(el('button', { className: 'outline cap pc-choose', text: 'Choose a file' }));
+    const pickMsg = el('p', { className: 'hint own-msg', attrs: { role: 'status' } });
+    chooseBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0] ?? null;
+      if (!file) return;
+      pickMsg.textContent = '';
+      const err = await adoptOwnFile(store, file);
+      try { fileInput.value = ''; } catch { /* not resettable */ }
+      if (closed) return;
+      pickMsg.textContent = err ? OWN_ERROR_TEXT[err] : '';
+      if (err) return;
+      syncOwnUi();
+      source = 'file';
+      run();
+    });
+
     const controls = el('div', { className: 'pc-controls' },
       el('div', { className: 'cap sec', text: 'Colour by' }), modeSeg.node, pickers,
       slider('Height exaggeration', 1, 8, exag, (v) => { exag = v; scene?.setExaggeration(v); }, (v) => `${v}×`),
-      el('div', { className: 'pc-toggles' }, sliceBtn, explodeBtn), sliceCtl, legend, info,
-      el('p', { className: 'hint', text: 'Public 3DEP lidar points.' }));
+      el('div', { className: 'pc-toggles' }, sliceBtn, explodeBtn), sliceCtl, legend,
+      sourceRow, chooseBtn, fileInput, pickMsg, info, note);
     const panel = frame(el('div', { className: 'panel pc-panel' }, controls));
     const hide = tapTarget(el('button', { className: 'outline cap pc-hide', text: 'Hide controls' }));
     const bottom = el('div', { className: 'pc-bottom' }, hide, panel);
@@ -143,30 +197,55 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
 
     root.append(el('div', { className: 'page pc-page', attrs: { role: 'main', 'aria-label': '3D view' } },
       canvasHost,
-      el('div', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, el('span', { className: 'cap page-kicker', text: '3D · USGS 3DEP' }), el('span', { className: 'pc-label', text: label }))),
+      el('div', { className: 'page-head pc-head' }, back, el('div', { className: 'pc-title' }, kicker, el('span', { className: 'pc-label', text: label }))),
       status,
       bottom));
 
-    void (async () => {
-      const r = await deps.load(lat, lng, (done, total) => { if (!closed) status.textContent = `Reading points · ${done} of ${total} tiles`; });
-      if (closed) return;
-      if ('error' in r) { status.textContent = ERRORS[r.error] ?? ERRORS.unavailable; return; }
-      points = r.data;
-      const s = await deps.createScene(canvasHost);
-      if (closed) { s.dispose(); return; }
-      scene = s;
-      status.remove();
-      s.setInset(coveredPx());
-      s.setPoints(points);
-      paintPickers();
-      recolor();
-      s.setExaggeration(exag);
-      s.setSlice({ ...slice });
-      s.setExploded(exploded);
-      info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${BOX_M} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
-      const present = new Set(Array.from(points.cls, classGroup));
-      legend.textContent = `Bottom to top: ${LAYER_ORDER.filter(g => present.has(g)).map(g => GROUP_LABEL[g]).join(' · ')}`;
-    })();
+    // Load the chosen source into a fresh scene. A switch while a read is running makes that read stale.
+    const run = () => {
+      const seq = ++loadSeq;
+      const src = source;
+      scene?.dispose();
+      scene = null;
+      points = null;
+      if (!status.isConnected) bottom.before(status);
+      status.textContent = src === 'file' ? 'Reading your file…' : 'Finding the point cloud…';
+      kicker.textContent = KICKER[src];
+      note.textContent = NOTE[src];
+      info.textContent = '';
+      sourceSeg.set(src);
+      const unit = src === 'file' ? 'nodes' : 'tiles';
+      void (async () => {
+        const r = await (src === 'file' ? loadOwn : deps.load)(lat, lng, (done, total) => { if (!closed && seq === loadSeq) status.textContent = `Reading points · ${done} of ${total} ${unit}`; });
+        if (closed || seq !== loadSeq) return;
+        if ('error' in r) {
+          if (src === 'file') status.replaceChildren(r.error === 'no-data' ? NOT_COVERED : FILE_UNREADABLE, ...(r.error === 'no-data' ? [flyBtn] : []));
+          else status.textContent = ERRORS[r.error] ?? ERRORS.unavailable;
+          return;
+        }
+        points = r.data;
+        const s = await deps.createScene(canvasHost);
+        if (closed || seq !== loadSeq) { s.dispose(); return; }
+        scene = s;
+        status.remove();
+        s.setInset(coveredPx());
+        s.setPoints(points);
+        paintPickers();
+        recolor();
+        s.setExaggeration(exag);
+        s.setSlice({ ...slice });
+        s.setExploded(exploded);
+        if (src === 'file') {
+          const st = points.stats;
+          info.textContent = [`${points.n.toLocaleString('en-US')} points`, points.dataset, ...(st ? [`${density(st.densityPerM2)} points/m2`, `${Math.round(st.groundShare * 100)}% ground`] : []), `${BOX_M} m box`].join(' · ');
+        } else {
+          info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${BOX_M} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
+        }
+        const present = new Set(Array.from(points.cls, classGroup));
+        legend.textContent = `Bottom to top: ${LAYER_ORDER.filter(g => present.has(g)).map(g => GROUP_LABEL[g]).join(' · ')}`;
+      })();
+    };
+    run();
 
     return () => { closed = true; insetObserver?.disconnect(); scene?.dispose(); scene = null; };
   };

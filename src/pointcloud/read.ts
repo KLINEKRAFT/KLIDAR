@@ -94,7 +94,7 @@ export async function readPointsInBox(
   return toPointSet(xs, ys, zs, is, cs);
 }
 
-function toPointSet(xs: number[], ys: number[], zs: number[], is: number[], cs: number[]): PointSet {
+export function toPointSet(xs: number[], ys: number[], zs: number[], is: number[], cs: number[]): PointSet {
   const z = Float32Array.from(zs);
   // Elevation range without noise classes, so a stray bird or pit does not flatten the ramp.
   const clean = zs.filter((_, i) => cs[i] !== 7 && cs[i] !== 18).sort((a, b) => a - b);

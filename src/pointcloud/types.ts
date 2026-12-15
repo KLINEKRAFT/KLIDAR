@@ -12,6 +12,8 @@ export interface PointSet {
   iMax: number;
   dataset: string;
   year: number;
+  /** Set for a COPC file: unthinned points per square metre in the box, and the share that is class 2 (ground). */
+  stats?: { densityPerM2: number; groundShare: number };
 }
 
 export type PointError = 'no-data' | 'offline' | 'unavailable';
