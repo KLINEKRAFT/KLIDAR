@@ -97,35 +97,134 @@ export class Heap {
 }
 
 /**
+ * Four-ary min-heap with Float32 priorities and a fixed capacity, for the priority floods
+ * (riseHeight, flowAccumulation). Every priority they push is read from a Float32Array, so the
+ * narrower type compares exactly as Float64 would; a flood's result does not depend on the order in
+ * which equal priorities come out. Half the memory traffic of Heap and a shallower tree.
+ */
+export class FloodHeap {
+  private p: Float32Array;
+  private v: Int32Array;
+  private n = 0;
+  /** Priority of the entry the last pop returned. */
+  top = 0;
+  constructor(capacity: number) {
+    this.p = new Float32Array(Math.max(1, capacity));
+    this.v = new Int32Array(Math.max(1, capacity));
+  }
+  get size() { return this.n; }
+  push(pri: number, val: number) {
+    const p = this.p, v = this.v;
+    let i = this.n++;
+    while (i > 0) {
+      const j = (i - 1) >> 2;
+      if (p[j] <= pri) break;
+      p[i] = p[j]; v[i] = v[j];
+      i = j;
+    }
+    p[i] = pri; v[i] = val;
+  }
+  pop(): number {
+    const p = this.p, v = this.v;
+    this.top = p[0];
+    const out = v[0];
+    const last = --this.n;
+    if (last > 0) {
+      const pri = p[last], val = v[last];
+      let i = 0;
+      for (;;) {
+        const a = 4 * i + 1;
+        if (a >= last) break;
+        let m = a, mp = p[a];
+        const end = Math.min(a + 4, last);
+        for (let c = a + 1; c < end; c++) if (p[c] < mp) { mp = p[c]; m = c; }
+        if (mp >= pri) break;
+        p[i] = mp; v[i] = v[m];
+        i = m;
+      }
+      p[i] = pri; v[i] = val;
+    }
+    return out;
+  }
+}
+
+/**
  * Flipped terrain (after Iowa's LiDAR Surveyor): invert the surface so rises
  * become pits, fill pits with a priority flood from the grid edge, and return
  * the fill depth, which is each cell's height above the level where its rise
  * would "spill" on the original surface.
  */
 export function riseHeight(g: Grid): Float32Array {
+  // The fill of the flipped surface is its reconstruction by erosion from the grid edge (Vincent's
+  // hybrid algorithm: a forward and a backward raster pass, then a queue for what they missed). It
+  // gives the same fill as a priority flood, cell for cell, with no heap.
   const { w, h, data } = g;
   const n = w * h;
-  const filled = new Float32Array(n);
-  const done = new Uint8Array(n);
-  const heap = new Heap(n);
-  const seed = (i: number) => { if (!done[i]) { done[i] = 1; filled[i] = -data[i]; heap.push(filled[i], i); } };
-  for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
-  for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
-  while (heap.size) {
-    const i = heap.pop(), lvl = heap.top;
+  const f = new Float32Array(n);
+  for (let i = 0; i < n; i++) f[i] = -data[i];
+  const F = new Float32Array(n).fill(Infinity);
+  for (let x = 0; x < w; x++) { F[x] = f[x]; F[(h - 1) * w + x] = f[(h - 1) * w + x]; }
+  for (let y = 0; y < h; y++) { F[y * w] = f[y * w]; F[y * w + w - 1] = f[y * w + w - 1]; }
+  // Forward pass: neighbours above and to the left.
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      let m = F[i];
+      const a = i - w;
+      if (F[a - 1] < m) m = F[a - 1];
+      if (F[a] < m) m = F[a];
+      if (F[a + 1] < m) m = F[a + 1];
+      if (F[i - 1] < m) m = F[i - 1];
+      F[i] = m > f[i] ? m : f[i];
+    }
+  }
+  // Backward pass: neighbours below and to the right; cells that can still lower a neighbour are queued.
+  let q = new Int32Array(Math.max(1024, w + h));
+  let head = 0, tail = 0, count = 0;
+  const enqueue = (i: number) => {
+    if (count === q.length) {
+      const bigger = new Int32Array(q.length * 2);
+      for (let k = 0; k < count; k++) bigger[k] = q[(head + k) % q.length];
+      q = bigger; head = 0; tail = count;
+    }
+    q[tail] = i; tail = (tail + 1) % q.length; count++;
+  };
+  for (let y = h - 2; y >= 1; y--) {
+    for (let x = w - 2; x >= 1; x--) {
+      const i = y * w + x;
+      let m = F[i];
+      const b = i + w;
+      if (F[b - 1] < m) m = F[b - 1];
+      if (F[b] < m) m = F[b];
+      if (F[b + 1] < m) m = F[b + 1];
+      if (F[i + 1] < m) m = F[i + 1];
+      const v = m > f[i] ? m : f[i];
+      F[i] = v;
+      for (const j of [i + 1, b - 1, b, b + 1]) {
+        if (F[j] > v && F[j] > f[j]) { enqueue(i); break; }
+      }
+    }
+  }
+  // Propagate: a cell lowers any neighbour still standing above both it and that neighbour's own ground.
+  while (count) {
+    const i = q[head]; head = (head + 1) % q.length; count--;
+    const v = F[i];
     const y = (i / w) | 0, x = i - y * w;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy) continue;
-      const yy = y + dy, xx = x + dx;
-      if (yy < 0 || xx < 0 || yy >= h || xx >= w) continue;
-      const j = yy * w + xx;
-      if (done[j]) continue;
-      done[j] = 1;
-      filled[j] = Math.max(-data[j], lvl);
-      heap.push(filled[j], j);
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= h) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx;
+        if ((!dx && !dy) || xx < 0 || xx >= w) continue;
+        const j = yy * w + xx;
+        if (F[j] > v && F[j] !== f[j]) {
+          F[j] = v > f[j] ? v : f[j];
+          enqueue(j);
+        }
+      }
     }
   }
   const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) out[i] = filled[i] + data[i];
+  for (let i = 0; i < n; i++) out[i] = F[i] + data[i];
   return out;
 }

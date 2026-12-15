@@ -1,6 +1,6 @@
 import type { Grid } from './grid.js';
 import type { Blob } from './blobs.js';
-import { Heap } from './relief.js';
+import { FloodHeap } from './relief.js';
 
 import type { WellUtm } from './wells.js';
 import { distanceToRing } from './ponds.js';
@@ -89,7 +89,7 @@ export function flowAccumulation(g: Grid): Float32Array {
   const done = new Uint8Array(n);
   const order = new Uint32Array(n);
   let k = 0;
-  const heap = new Heap(n);
+  const heap = new FloodHeap(n);
   const EPS = 1e-4;
   const seed = (i: number) => { if (!done[i]) { done[i] = 1; filled[i] = data[i]; heap.push(filled[i], i); } };
   for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
