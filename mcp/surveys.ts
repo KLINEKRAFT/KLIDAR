@@ -130,6 +130,28 @@ export class SurveyManager {
     return { data: true };
   }
 
+  /**
+   * Bring every area scan that lies outside its survey's areas folder into it, by rename only.
+   * Runs at every start, so scans an older build leaves outside later are brought in too. Where the
+   * survey lies decides whether the scan is archived. A scan that cannot be moved keeps working from where it is.
+   */
+  migrate(): { moved: number; skipped: { job: string; reason: string }[] } {
+    let moved = 0;
+    const skipped: { job: string; reason: string }[] = [];
+    for (const s of this.surveys.values()) {
+      const areas = this.areasDir(s.id);
+      for (const a of s.areas) {
+        if (!a.jobId || !this.jobs.get(a.jobId)) continue;
+        if (this.jobs.folder(a.jobId) === join(areas, a.jobId)) continue;
+        if (this.jobs.active(a.jobId)) { skipped.push({ job: a.jobId, reason: 'still running' }); continue; }
+        const r = this.jobs.rehome(a.jobId, areas, !!s.archived);
+        if ('error' in r) skipped.push({ job: a.jobId, reason: r.error });
+        else moved++;
+      }
+    }
+    return { moved, skipped };
+  }
+
   /** Move a stopped survey and its area scans into Archive. */
   archive(id: string): Outcome {
     const bad = this.busy(id);

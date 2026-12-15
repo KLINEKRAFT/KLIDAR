@@ -59,6 +59,11 @@ for (const [name, t] of Object.entries(tools)) {
   server.registerTool(name, { title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations }, (args: unknown) => t.handler(args));
 }
 
+// Area scans kept beside their surveys by older builds move into the survey folders, by rename only.
+// It runs before anything is resumed, so nothing being moved is running.
+const migrated = surveys.migrate();
+if (migrated.moved) console.error(`klidar: moved ${migrated.moved} area scans into their surveys`);
+for (const s of migrated.skipped) console.error(`klidar: left ${s.job} where it is: ${s.reason}`);
 const resumed = [...jobs.resumeInterrupted(), ...surveys.resumeInterrupted()];
 reindex();
 // stdout carries the protocol, so notes go to stderr (Claude Desktop keeps them in its MCP log).
