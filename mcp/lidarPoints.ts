@@ -5,6 +5,7 @@ import { readPointsInBox, type LazModule } from '../src/pointcloud/read.js';
 import { classGroup, LAYER_ORDER, type ClassGroup } from '../src/pointcloud/colors.js';
 import type { PointSet } from '../src/pointcloud/types.js';
 import type { JobCandidate } from './jobs.js';
+import { LOOKUP_TIMEOUT_MS, POINTS_TIMEOUT_MS, timedFetch } from '../src/elevation/deadline.js';
 
 /** Class groups by the number stored for each point, in the order the layers stack. */
 export const CLASS_GROUPS: readonly ClassGroup[] = LAYER_ORDER;
@@ -57,7 +58,7 @@ export function packPoints(p: PointSet): PointPatch {
 let index: Promise<unknown> | null = null;
 let laz: Promise<LazModule> | null = null;
 
-const loadIndex = () => (index ??= fetch(INDEX_URL).then((r) => {
+const loadIndex = () => (index ??= timedFetch(LOOKUP_TIMEOUT_MS)(INDEX_URL).then((r) => {
   if (!r.ok) throw new Error(`index ${r.status}`);
   return r.json();
 }).catch((e) => { index = null; throw e; }));
@@ -72,7 +73,7 @@ export async function lidarPoints(c: Pick<JobCandidate, 'lat' | 'lng'>): Promise
   try {
     const [idx, lp] = await Promise.all([loadIndex(), loadLaz()]);
     for (const d of coveringDatasets(idx, c.lat, c.lng).slice(0, 3)) {
-      const p = await readPointsInBox(d.base, c.lat, c.lng, lp, { cap: REPORT_POINTS }).catch(() => null);
+      const p = await readPointsInBox(d.base, c.lat, c.lng, lp, { cap: REPORT_POINTS, fetcher: timedFetch(POINTS_TIMEOUT_MS) }).catch(() => null);
       if (!p || p.n < MIN_POINTS) continue;
       p.dataset = d.name;
       p.year = d.year;

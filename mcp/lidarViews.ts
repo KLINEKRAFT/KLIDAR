@@ -1,6 +1,7 @@
 // Read the lidar again around one candidate, for its three panels and its 3D relief.
 import { findTiles, type TileRef } from '../src/elevation/tiles.js';
-import { readWindow, windowBounds, windowForView, type UtmWindow } from '../src/elevation/read.js';
+import { ElevationError, readWindow, windowBounds, windowForView, type UtmWindow } from '../src/elevation/read.js';
+import { LOOKUP_TIMEOUT_MS, READ_TIMEOUT_MS, timedFetch, withDeadline } from '../src/elevation/deadline.js';
 import { fillNoData, type Grid } from '../src/scan/grid.js';
 import { toUtm } from '../src/geo/utm.js';
 import type { JobCandidate } from './jobs.js';
@@ -31,7 +32,7 @@ export function sharedLookup(find: (b: Box) => Promise<TileRef[]>): (b: Box) => 
     return p;
   };
 }
-const lookup = sharedLookup((b) => findTiles(b));
+const lookup = sharedLookup((b) => findTiles(b, timedFetch(LOOKUP_TIMEOUT_MS)));
 
 type Spot = Pick<JobCandidate, 'lat' | 'lng' | 'diameter_m'>;
 interface Around { g: Grid; cx: number; cy: number; zone: number }
@@ -54,7 +55,8 @@ function around(c: Spot): Promise<Around> {
   if (had) return had;
   const p = (async () => {
     const win = viewWindow(c);
-    const g = fillNoData(await readWindow(await lookup(windowBounds(win)), win));
+    const read = readWindow(await lookup(windowBounds(win)), win);
+    const g = fillNoData(await withDeadline(read, READ_TIMEOUT_MS, () => new ElevationError('unavailable', 'Elevation download timed out')));
     const [x, y] = toUtm(c.lng, c.lat, win.zone);
     return { g, cx: (x - g.x0) / g.cell - 0.5, cy: (g.y0 - y) / g.cell - 0.5, zone: win.zone };
   })();
