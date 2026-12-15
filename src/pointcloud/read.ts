@@ -101,6 +101,12 @@ export async function readPointsInBox(
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL, nodes.length) }, worker));
   if (nodes.length && failed === nodes.length) throw lastError;
+  // The count guess above is rough, and runs low in a big box where more of each tile is inside it: thin what was kept to the cap.
+  const cap = opts.cap ?? MAX_POINTS;
+  if (xs.length > cap) {
+    const step = Math.ceil(xs.length / cap);
+    for (const a of [xs, ys, zs, is, cs]) { let k = 0; for (let i = 0; i < a.length; i += step) a[k++] = a[i]; a.length = k; }
+  }
   return { ...toPointSet(xs, ys, zs, is, cs), boxM };
 }
 

@@ -2,7 +2,7 @@ import type { AppState, Store } from '../state/store';
 import { THEMES, type ThemeId } from '../theme/themes';
 import { applyTheme } from '../theme/apply';
 import { defaultService, refreshSites, type SitesService } from '../data/service';
-import { parseImport, planImport } from '../data/importSites';
+import { parseImport, planImport, updateFields } from '../data/importSites';
 import { el, tapTarget } from './dom';
 import { mountSheet, segment } from './sheet';
 import { showToast } from './toast';
@@ -100,7 +100,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     file.addEventListener('change', async () => {
       const f = file.files?.[0];
       if (!f) return;
-      const { sites, errors } = parseImport(await readText(f), f.name);
+      const { sites, errors, columns } = parseImport(await readText(f), f.name);
       file.value = '';
       if (!sites.length) { showToast(errors[0] ?? 'No sites found in that file'); return; }
       // Read the saved list fresh so a repeat import updates rows instead of adding them twice.
@@ -109,9 +109,8 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       const { add, update } = planImport(have.data, sites);
       const results = [
         ...(add.length ? [await svc.add(add)] : []),
-        // A row with no engine result must not wipe the one already stored.
-        ...await Promise.all(update.map(({ id, patch: { engine_score, engine_version, ...rest } }) =>
-          svc.update(id, engine_version == null ? rest : { ...rest, engine_score, engine_version }))),
+        // An update writes only the columns the file had, and never clears a stored engine result.
+        ...await Promise.all(update.map(({ id, patch }) => svc.update(id, updateFields(patch, columns)))),
       ];
       await refreshSites(store, svc);
       if (results.some((r) => !('data' in r))) { showToast('Could not save every row. Import the file again.'); return; }

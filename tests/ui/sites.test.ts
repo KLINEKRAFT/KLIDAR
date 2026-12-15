@@ -127,6 +127,15 @@ test('a re-import with no engine columns does not wipe a stored engine result', 
   expect(patch).not.toHaveProperty('engine_version');
 });
 
+test('a re-import leaves alone the fields its file has no column for', async () => {
+  const { root, svc } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x'), list: vi.fn(async () => ({ data: [{ ...savedMound, kind: 'burial' as const, notes: 'mine' }] })) }));
+  importFile(root, 'ext_id,name,lat,lng\nUS-001:a,Mound A,1.50000,2.50000');
+  await vi.waitFor(() => expect(svc.update).toHaveBeenCalled());
+  const patch = (svc.update as ReturnType<typeof vi.fn>).mock.calls[0][1];
+  expect(patch).toMatchObject({ name: 'Mound A', lat: 1.5, lng: 2.5 });
+  for (const k of ['kind', 'is_test', 'size_m', 'notes']) expect(patch, k).not.toHaveProperty(k);
+});
+
 test('when a save fails the import says to run it again', async () => {
   const seen = toasts();
   const { root } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x'), list: vi.fn(async () => ({ data: [savedMound] })), update: vi.fn(async () => ({ error: 'offline' })) }));

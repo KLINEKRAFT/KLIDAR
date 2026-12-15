@@ -93,12 +93,14 @@ function fromRecord(r: Record<string, string>, line: string, errors: string[]): 
 
 type Feature = { properties?: Record<string, unknown> | null; geometry?: { type: string; coordinates: unknown } | null };
 
-function parseGeoJson(text: string): { sites: NewSite[]; errors: string[] } {
+function parseGeoJson(text: string): ParsedImport {
   const sites: NewSite[] = [], errors: string[] = [];
+  const columns = new Set<string>(['name', 'lat', 'lng']);
   let gj: { features?: Feature[] };
-  try { gj = JSON.parse(text); } catch { return { sites, errors: ['File is not valid GeoJSON'] }; }
+  try { gj = JSON.parse(text); } catch { return { sites, errors: ['File is not valid GeoJSON'], columns }; }
   (gj.features ?? []).forEach((f, i) => {
     const p = Object.fromEntries(Object.entries(f.properties ?? {}).map(([k, v]) => [ALIASES[k.toLowerCase()] ?? k, v == null ? '' : String(v)]));
+    Object.keys(p).forEach((k) => columns.add(k));
     const g = f.geometry;
     let lat: number, lng: number, outline: [number, number][] | null = null;
     if (g?.type === 'Point') {
@@ -117,16 +119,19 @@ function parseGeoJson(text: string): { sites: NewSite[]; errors: string[] } {
       sites.push(s);
     }
   });
-  return { sites, errors };
+  return { sites, errors, columns };
 }
 
+/** `columns` names the fields the file carried, so a re-import can leave the others as they are. */
+export interface ParsedImport { sites: NewSite[]; errors: string[]; columns: Set<string> }
+
 /** Parse a CSV, TSV or GeoJSON file of known sites. */
-export function parseImport(text: string, filename: string): { sites: NewSite[]; errors: string[] } {
+export function parseImport(text: string, filename: string): ParsedImport {
   if (/\.(geo)?json$/i.test(filename) || text.trimStart().startsWith('{')) return parseGeoJson(text);
   const first = text.split(/\r?\n/, 1)[0] ?? '';
   const delim = first.includes('\t') ? '\t' : ',';
   const all = rows(text, delim).filter((r) => r.some((c) => c.trim() !== ''));
-  if (!all.length) return { sites: [], errors: ['File is empty'] };
+  if (!all.length) return { sites: [], errors: ['File is empty'], columns: new Set() };
   const head = all[0].map((h) => ALIASES[h.trim().toLowerCase().replace(/\s+/g, '_')] ?? '');
   const hasHeader = head.includes('lat') && head.includes('lng');
   const cols = hasHeader ? head : RESEARCH_COLS;
@@ -138,7 +143,7 @@ export function parseImport(text: string, filename: string): { sites: NewSite[];
     const s = fromRecord(rec, `Line ${i + (hasHeader ? 2 : 1)}`, errors);
     if (s) sites.push(s);
   });
-  return { sites, errors };
+  return { sites, errors, columns: new Set(cols.filter(Boolean)) };
 }
 
 const extKey = (v?: string | null) => (v ?? '').trim().toLowerCase();
@@ -160,4 +165,15 @@ export function planImport(existing: KnownSite[], incoming: NewSite[]): { add: N
     if (id) update.push({ id, patch: row }); else add.push(row);
   });
   return { add, update };
+}
+
+/**
+ * What an update writes for a matched row: the name, place and id always, and a field only when the file
+ * had a column for it, so a column left out of the file cannot wipe what was set in the app. A row with no
+ * engine version leaves the stored engine result as it is.
+ */
+export function updateFields(row: NewSite, columns: Set<string>): Partial<NewSite> {
+  const keep = new Set(['ext_id', 'name', 'lat', 'lng', 'precision_m', ...columns]);
+  if (row.engine_version == null) { keep.delete('engine_score'); keep.delete('engine_version'); }
+  return Object.fromEntries(Object.entries(row).filter(([k]) => keep.has(k))) as Partial<NewSite>;
 }

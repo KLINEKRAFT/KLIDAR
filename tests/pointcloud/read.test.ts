@@ -132,3 +132,19 @@ test('a point file that fails once is fetched again', async () => {
 test('when every point file fails the load fails as offline', async () => {
   await expect(readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: cloud(() => true) as never, retryMs: 0 })).rejects.toThrow('offline');
 });
+
+test('a large box never returns more points than the cap, even when the stored tile counts under-state what is inside it', async () => {
+  const ept = { bounds: [CX - 400, CY - 400, -400, CX + 400, CY + 400, 400], points: 1, dataType: 'laszip', hierarchyType: 'json' };
+  const inside: [number, number, number, number][] = Array.from({ length: 60 }, (_, i) => [(i - 30) * K, (i % 7) * K, 200 + (i % 5), 2]);
+  const fetcher = async (u: string) => {
+    if (u.endsWith('/ept.json')) return new Response(JSON.stringify(ept));
+    if (u.includes('/ept-hierarchy/')) return new Response(JSON.stringify({ '0-0-0-0': 4 }));
+    return new Response(lasFile(inside) as unknown as BodyInit);
+  };
+  const p = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, sizeM: 600, cap: 10 });
+  expect(p.n).toBeLessThanOrEqual(10);
+  expect(p.n).toBeGreaterThanOrEqual(5);
+  expect(p.x.length).toBe(p.n);
+  expect(p.cls.length).toBe(p.n);
+  expect(p.boxM).toBe(600);
+});

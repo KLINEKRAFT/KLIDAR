@@ -1,4 +1,4 @@
-import { parseImport, planImport, precisionM } from '../../src/data/importSites';
+import { parseImport, planImport, precisionM, updateFields } from '../../src/data/importSites';
 import type { KnownSite, NewSite } from '../../src/data/knownSites';
 
 const COLIN = 'US-001\tSpiro Mounds\tSpiro\tOK\t35.2\t-94.6\tMississippian / ancestral Caddoan ceremonial center\tc. 850–1450 CE (mound center)\t1913–1914\tEarly archaeological visit by J. B. Thoburn; public center opened 1978.\thttps://www.jstor.org/stable/10.3998/mpub.11395516\thttps://www.okhistory.org/sites/spiromounds';
@@ -95,4 +95,22 @@ test('planImport with the same ext_id twice in a file keeps the later row only',
 test('planImport always adds rows that have no ext_id', () => {
   const a = incoming({ name: 'A' }), b = incoming({ name: 'B' });
   expect(planImport([saved({ ext_id: null })], [a, b])).toEqual({ add: [a, b], update: [] });
+});
+
+test('parseImport says which columns the file had, so a re-import can leave the others alone', () => {
+  const csv = parseImport('ext_id,name,lat,lng,notes\nUS-001:a,A,1.50000,2.50000,hello', 'm.csv');
+  expect([...csv.columns].sort()).toEqual(['ext_id', 'lat', 'lng', 'name', 'notes']);
+  const research = parseImport('US-001\tSpiro Mounds\tSpiro\tOK\t35.2\t-94.6', 'r.tsv');
+  expect(research.columns.has('kind')).toBe(false);
+  expect(research.columns.has('town')).toBe(true);
+  const gj = parseImport(JSON.stringify({ features: [{ properties: { name: 'A', kind: 'house' }, geometry: { type: 'Point', coordinates: [2.5, 1.5] } }] }), 'a.geojson');
+  expect(gj.columns.has('kind')).toBe(true);
+  expect(gj.columns.has('size_m')).toBe(false);
+});
+
+test('updateFields keeps only what the file had, and always the place and name', () => {
+  const row = parseImport('ext_id,name,lat,lng,notes\nUS-001:a,A,1.50000,2.50000,hello', 'm.csv');
+  const patch = updateFields(row.sites[0], row.columns);
+  expect(patch).toEqual({ ext_id: 'US-001:a', name: 'A', lat: 1.5, lng: 2.5, precision_m: 15, notes: 'hello' });
+  for (const k of ['kind', 'is_test', 'size_m', 'source', 'town']) expect(patch, k).not.toHaveProperty(k);
 });
