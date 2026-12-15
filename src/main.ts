@@ -50,7 +50,6 @@ import { mountHuntsPage } from './hunt/huntsPage';
 import { mountHuntDraw } from './hunt/drawArea';
 import { mountProfileTool } from './profile/profileTool';
 import { mountGps } from './field/gps';
-import { mountFieldSheet } from './field/fieldSheet';
 import { mountPositionLayer } from './field/positionLayer';
 import { mountOfflineSheet } from './offline/offlineSheet';
 import { registerServiceWorker } from './offline/register';
@@ -120,7 +119,6 @@ mountTerritoryLayer(map, store);
 mountLawsSheet(sheetRoot, store);
 // Field mode: location (memory only), the first-use notice and offline areas.
 mountGps(store);
-mountFieldSheet(sheetRoot, store);
 mountPositionLayer(map, store, maplibregl.Marker);
 mountOfflineSheet(sheetRoot, store, {
   getView: () => {

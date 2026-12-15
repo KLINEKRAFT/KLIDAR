@@ -50,7 +50,7 @@ export interface AppState {
   detailArea: { lng: number; lat: number; radiusM: number } | null;
   /** Radius the next pin uses, metres. */
   detailRadius: number;
-  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'field' | 'offline' | 'profile' | 'press';
+  sheet: 'none' | 'layers' | 'settings' | 'search' | 'site' | 'accuracy' | 'find' | 'export' | 'candidate' | 'laws' | 'offline' | 'profile' | 'press';
   dock: { expanded: boolean; index: number };
   candidates: Candidate[];
   terrainStatus: 'ok' | 'loading' | 'unavailable' | 'no-coverage';

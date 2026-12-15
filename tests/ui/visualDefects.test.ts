@@ -44,7 +44,7 @@ test('a long toast wraps inside the screen', () => {
 test('the two rows of terrain views share one line between them', () => {
   expect(css).toMatch(/\.view-seg \+ \.view-seg \{[^}]*margin-top:\s*-1px/);
 });
-test('the field notice has a gap before its first rule', () => {
+test('a hint before law cards has a gap', () => {
   expect(css).toMatch(/\.sheet \.hint \+ \.laws \{[^}]*margin-top/);
 });
 test('law cards use the same drawn frame as panels, so the cut corners have a border', () => {
