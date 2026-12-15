@@ -2,7 +2,8 @@
 // - file: a self-contained snapshot saved as report.html. Its data sits in a JSON block in the page,
 //   and the meta policy stops it loading anything at all from anywhere.
 // - served: the same page from the page server on this Mac. It carries only the scan id and token
-//   and loads its data from its own server (the fetch arrives in a later step).
+//   and loads its data from its own server: the data on load, a pick's detail when it is selected, and
+//   the coordinates only when Show coordinates is pressed. Its pictures are route addresses, never data URLs.
 // It never loads anything from the internet. The page script is plain script with no template strings.
 import { STRONG_SCORE } from '../live/snapshot.js';
 import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../../src/pointcloud/colors.js';
@@ -222,7 +223,10 @@ const JS = `
     sel: null,
     top: 0,
     fade: 0,
-    hideCoords: false
+    hideCoords: false,
+    loading: {},
+    failed: {},
+    coords: null
   };
   var ringEls = {}, views = {};
 
@@ -231,6 +235,16 @@ const JS = `
     size: function (a, b) { return b.d - a.d || a.rank - b.rank; },
     height: function (a, b) { return b.h - a.h || a.rank - b.rank; }
   };
+
+  /** A route on this page's own server, with the token. */
+  function addr(tail) { return '/report/' + encodeURIComponent(state.id) + tail + '?t=' + encodeURIComponent(state.token); }
+
+  function getJson(tail, done, fail) {
+    if (typeof window.fetch !== 'function') { fail(); return; }
+    window.fetch(addr(tail), { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); })
+      .then(done, fail);
+  }
 
   function shown(p) { return p.score >= state.min && (!state.alt || p.alt === state.alt); }
 
@@ -449,8 +463,8 @@ const JS = `
     else nope();
   }
 
-  function coordsFor(d) {
-    var box = h('div', 'coords'), t = d.coords[0].toFixed(5) + ', ' + d.coords[1].toFixed(5);
+  function coordsFor(c) {
+    var box = h('div', 'coords'), t = c[0].toFixed(5) + ', ' + c[1].toFixed(5);
     var ll = h('span', 'll', t), cp = h('button', 'chip', 'Copy'), hide = h('button', 'chip', 'Hide coordinates');
     cp.type = 'button';
     hide.type = 'button';
@@ -469,13 +483,35 @@ const JS = `
     return box;
   }
 
-  function evidenceFor(d) {
+  /** Served: the coordinates are asked for only when Show coordinates is pressed. */
+  function askCoords(p) {
+    if (state.coords && state.coords[p.id]) return coordsFor(state.coords[p.id]);
+    var box = h('div', 'coords'), b = h('button', 'chip', 'Show coordinates');
+    b.type = 'button';
+    b.id = 'show-coords';
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      getJson('/coords', function (m) {
+        state.coords = m || {};
+        state.hideCoords = false;
+        renderPick();
+      }, function () {
+        b.disabled = false;
+        b.textContent = 'Coordinates could not be loaded';
+      });
+    });
+    box.appendChild(b);
+    return box;
+  }
+
+  function evidenceFor(p, d) {
     var box = h('div');
     box.appendChild(h('h3', 'cap', 'EVIDENCE'));
     var ul = h('ul', 'ev'), lines = d.evidence && d.evidence.length ? d.evidence : ['None listed'];
     lines.forEach(function (t) { ul.appendChild(h('li', '', t)); });
     box.appendChild(ul);
-    if (state.data.coordinates && d.coords) box.appendChild(coordsFor(d));
+    if (state.data.coordinates && d.coords) box.appendChild(coordsFor(d.coords));
+    else if (state.mode === 'served') box.appendChild(askCoords(p));
     return box;
   }
 
@@ -503,21 +539,41 @@ const JS = `
     head.appendChild(h('span', 'pal', p.alt));
     sec.appendChild(head);
     if (!d) {
-      sec.appendChild(h('p', 'opennote', 'Open through Claude to see this pick.'));
+      var why = 'Open through Claude to see this pick.';
+      if (state.mode === 'served') why = state.failed[p.id] ? 'This pick could not be loaded. Select it again to try once more.' : 'Loading this pick.';
+      sec.appendChild(h('p', 'opennote', why));
       return;
     }
     if (d.panels) sec.appendChild(panelsFor(p, d));
     var cols = h('div', 'pcols');
     cols.appendChild(partsFor(d));
-    cols.appendChild(evidenceFor(d));
+    cols.appendChild(evidenceFor(p, d));
     sec.appendChild(cols);
     var v = viewFor(p, d);
     if (v) sec.appendChild(v);
   }
 
+  /** Served: a pick's detail is loaded when it is first selected, and kept. */
+  function loadPick(id) {
+    if (state.loading[id] || state.data.details[id]) return;
+    state.loading[id] = true;
+    delete state.failed[id];
+    getJson('/pick/' + id, function (d) {
+      delete state.loading[id];
+      state.data.details[id] = d;
+      $('fadebar').hidden = !hasAerial();
+      if (state.sel === id) renderPick();
+    }, function () {
+      delete state.loading[id];
+      state.failed[id] = true;
+      if (state.sel === id) renderPick();
+    });
+  }
+
   function select(id, from) {
     if (!state.byId[id]) return;
     state.sel = id;
+    if (state.mode === 'served') loadPick(id);
     if (from === 'ring') { reveal(); renderList(); }
     else markRows();
     renderRings();
@@ -534,6 +590,12 @@ const JS = `
     renderAlts();
     renderMap();
     var oa = $('ov-aerial');
+    // A served photo may not be had after all: the slider goes with it unless a pick has one.
+    oa.onerror = function () {
+      oa.hidden = true;
+      delete state.data.overviewAerial;
+      $('fadebar').hidden = !hasAerial();
+    };
     if (d.overviewAerial) { oa.src = d.overviewAerial; oa.hidden = false; }
     else oa.hidden = true;
     $('fadebar').hidden = !hasAerial();
@@ -581,6 +643,14 @@ const JS = `
   else {
     $('status').textContent = 'Loading the report.';
     $('status').hidden = false;
+    if (state.mode === 'served') {
+      getJson('/data', function (d) {
+        d.details = d.details || {};
+        init(d);
+      }, function () {
+        $('status').textContent = 'The report could not be loaded. Ask Claude to open it again.';
+      });
+    }
   }
 })();
 `;

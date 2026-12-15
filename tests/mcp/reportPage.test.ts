@@ -165,7 +165,8 @@ describe('reportPage', () => {
     expect(html).not.toContain('t"ok<');
     expect(html).not.toMatch(/https?:\/\//);
     expect(html).not.toContain('id="data"');
-    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok' });
+    // A fetch that has not answered yet.
+    const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok', beforeParse(w) { w.fetch = (() => new Promise(() => {})) as never; } });
     const doc = dom.window.document;
     expect(doc.getElementById('name')?.textContent).toBe('</script><b>');
     expect(doc.getElementById('status')?.textContent).toContain('Loading');
@@ -318,5 +319,78 @@ describe('reportPage: list details', () => {
   it('the map clips rings that sit on its edge', () => {
     const html = reportPage({ mode: 'file', data: data([pick(0)]) });
     expect(html).toMatch(/\.map\{[^}]*overflow:hidden/);
+  });
+});
+
+describe('reportPage: served loading', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  /** The served page with a fetch that answers from routes, and a log of the addresses asked for. */
+  function served(routes: Record<string, unknown>) {
+    const asked: string[] = [];
+    const html = reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' });
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok',
+      beforeParse(w) {
+        w.HTMLCanvasElement.prototype.getContext = (() => null) as never;
+        w.fetch = (async (u: string) => {
+          asked.push(u);
+          const path = u.slice(0, u.indexOf('?'));
+          const body = routes[path];
+          return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => JSON.parse(JSON.stringify(body)) };
+        }) as never;
+      },
+    });
+    return { dom, doc: dom.window.document, asked };
+  }
+  const settle = async () => { for (let i = 0; i < 5; i++) await tick(); };
+  const p = pick(0, { score: 72 }), q = pick(1);
+  const routes = () => ({
+    '/report/demo-1/data': data([p, q], { overview: '/report/demo-1/overview.png?t=tok' }),
+    [`/report/demo-1/pick/${p.id}`]: detail(p, { panels: { hillshade: '/report/demo-1/pick/' + p.id + '/hillshade.png?t=tok', open: '/o?t=tok', contours: '/c?t=tok' } }),
+    '/report/demo-1/coords': { [p.id]: [35.12345, -98.54321], [q.id]: [35.2, -98.6] },
+  });
+
+  it('loads the data with the token, then a pick when it is selected', async () => {
+    const { doc, asked } = served(routes());
+    await settle();
+    expect(asked).toEqual(['/report/demo-1/data?t=tok']);
+    expect(doc.getElementById('status')?.hidden).toBe(true);
+    expect(doc.getElementById('f-poss')?.textContent).toBe('2');
+    expect(doc.querySelectorAll('#rows .row')).toHaveLength(2);
+    expect(doc.getElementById('ov')?.getAttribute('src')).toBe('/report/demo-1/overview.png?t=tok');
+    choose(doc, p.id);
+    expect(pickText(doc)).toContain('Loading this pick.');
+    await settle();
+    expect(asked).toEqual(['/report/demo-1/data?t=tok', `/report/demo-1/pick/${p.id}?t=tok`]);
+    expect(pickText(doc)).toContain('Round rise on a flat');
+    expect(doc.querySelector('#pick .panel img')?.getAttribute('src')).toBe(`/report/demo-1/pick/${p.id}/hillshade.png?t=tok`);
+    // Chosen again: kept, not asked for twice.
+    choose(doc, q.id);
+    await settle();
+    // q has no route here, so it cannot be loaded.
+    expect(pickText(doc)).toContain('This pick could not be loaded.');
+    choose(doc, p.id);
+    await settle();
+    expect(asked.filter((u) => u.includes(`/pick/${p.id}`))).toHaveLength(1);
+    expect(pickText(doc)).toContain('Round rise on a flat');
+  });
+
+  it('asks for coordinates only when Show coordinates is pressed', async () => {
+    const { doc, asked } = served(routes());
+    await settle();
+    choose(doc, p.id);
+    await settle();
+    expect(pickText(doc)).not.toContain('35.12345');
+    expect(asked.some((u) => u.includes('/coords'))).toBe(false);
+    doc.querySelector<HTMLButtonElement>('#show-coords')!.click();
+    await settle();
+    expect(asked).toContain('/report/demo-1/coords?t=tok');
+    expect(pickText(doc)).toContain('35.12345, -98.54321');
+  });
+
+  it('says so when the data cannot be loaded', async () => {
+    const { doc } = served({});
+    await settle();
+    expect(doc.getElementById('status')?.textContent).toBe('The report could not be loaded. Ask Claude to open it again.');
   });
 });

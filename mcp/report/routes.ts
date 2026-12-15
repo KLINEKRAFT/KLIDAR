@@ -1,0 +1,204 @@
+// The report's routes on the page server: the page in served mode, its data, and each pick's detail and
+// pictures on demand. Everything a pick needs from the lidar is read once and kept in the scan's folder
+// under cache/<pick>/, and requests for the same pick at the same time share one read. Nothing here sends
+// latitude or longitude except the coords route, which the page asks for only when Show coordinates is pressed.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readTileOverview, type Job, type JobCandidate, type JobManager } from '../jobs.js';
+import { encodePng } from '../png.js';
+import { composeOverview } from '../overview.js';
+import { aerialUrlForArea, readCachedAerial } from '../aerial.js';
+import type { DecisionStore } from '../decisions.js';
+import type { PointPatch } from '../lidarPoints.js';
+import { pickId } from '../pickId.js';
+import { CSP, type PageRoute, type RouteCtx } from '../live/server.js';
+import { POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull } from '../tools.js';
+import { factsFor, summarise, REJECT_REASONS, type ReliefPatch, type ReportData } from './data.js';
+import { reportPage } from './page.js';
+import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
+import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
+
+const ID = /^[a-z0-9][a-z0-9-]{0,119}$/;
+const PICK = /^[0-9a-f]{12}$/;
+const PANEL_FILE: Record<string, PanelKey> = { 'hillshade.png': 'hillshade', 'open.png': 'open', 'contours.png': 'contours' };
+
+const PNG = { 'content-type': 'image/png' };
+const JPEG = { 'content-type': 'image/jpeg' };
+const HTML = { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP };
+
+/** What the cache keeps for a pick's lidar once it has been read. */
+interface Meta { ringFrac: number }
+interface Lidar { meta: Meta; relief?: ReliefPatch; pngs?: Record<PanelKey, Uint8Array> }
+
+const readJson = <T>(file: string): T | null => {
+  try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as T : null; } catch { return null; }
+};
+const readBytes = (file: string): Uint8Array | null => {
+  try { return existsSync(file) ? new Uint8Array(readFileSync(file)) : null; } catch { return null; }
+};
+/** Best effort: what cannot be kept is still served this time. */
+const keep = (dir: string, name: string, body: string | Uint8Array) => {
+  try { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), body); } catch { /* served without keeping */ }
+};
+
+/** Width and height from a PNG's header. */
+const pngSize = (png: Uint8Array): { w: number; h: number } => {
+  const v = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  return { w: v.getUint32(16), h: v.getUint32(20) };
+};
+
+export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; deps: ReportDeps }): PageRoute {
+  const { jobs, decisions, deps } = d;
+  const lidarLimit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
+  const aerial = aerialOf(deps);
+
+  // Work in flight, by what it reads, so requests at the same time share it.
+  const flying = new Map<string, Promise<unknown>>();
+  const once = <T>(key: string, work: () => Promise<T>): Promise<T> => {
+    const had = flying.get(key);
+    if (had) return had as Promise<T>;
+    const p = work().finally(() => flying.delete(key));
+    flying.set(key, p);
+    return p;
+  };
+
+  const cacheDir = (job: Job, p: string) => join(jobs.folder(job.id), 'cache', p);
+
+  /** The pick's panels and relief, from the cache or read once and kept; null when the lidar cannot be read. */
+  const lidar = (job: Job, x: JobCandidate, p: string): Promise<Lidar | null> => {
+    const dir = cacheDir(job, p);
+    const meta = readJson<Meta>(join(dir, 'meta.json'));
+    if (meta) {
+      const relief = readJson<ReliefPatch>(join(dir, 'relief.json'));
+      return Promise.resolve(relief ? { meta, relief } : { meta });
+    }
+    return once(`${job.id}/${p}/lidar`, async () => {
+      const read = await readPickLidar(x, deps, lidarLimit);
+      if (!read) return null;
+      const pngs = panelPngs(read.panels.panels);
+      for (const k of PANEL_KEYS) keep(dir, `${k}.png`, pngs[k]);
+      if (read.relief) keep(dir, 'relief.json', JSON.stringify(read.relief));
+      const m: Meta = { ringFrac: read.panels.win.ringFrac };
+      // Last, so a half-written cache is never taken for a whole one.
+      keep(dir, 'meta.json', JSON.stringify(m));
+      return { meta: m, pngs, ...(read.relief ? { relief: read.relief } : {}) };
+    });
+  };
+
+  const points = (job: Job, x: JobCandidate, p: string): Promise<PointPatch | null> => {
+    const dir = cacheDir(job, p);
+    const kept = readJson<PointPatch>(join(dir, 'points.json'));
+    if (kept) return Promise.resolve(kept);
+    if (!deps.points) return Promise.resolve(null);
+    return once(`${job.id}/${p}/points`, async () => {
+      const got = await orNull(deps.points!(x), deps.pointsBudgetMs ?? POINTS_BUDGET_MS);
+      if (got) keep(dir, 'points.json', JSON.stringify(got));
+      return got;
+    });
+  };
+
+  /** An aerial photo kept as aerial/<name>.jpg, asked for once when it is not there yet. */
+  const photo = (job: Job, name: string, url: string): Promise<Uint8Array | null> => {
+    const folder = jobs.folder(job.id);
+    const kept = readCachedAerial(folder, name);
+    if (kept) return Promise.resolve(kept);
+    return once(`${job.id}/aerial/${name}`, async () => {
+      let work: Promise<Uint8Array | null>;
+      try { work = aerial(folder, name, url); } catch { return null; }
+      const got = await orNull(work, deps.aerialBudgetMs ?? AERIAL_BUDGET_MS);
+      if (got && !readCachedAerial(folder, name)) keep(join(folder, 'aerial'), `${name}.jpg`, got);
+      return got;
+    });
+  };
+
+  /** The clean overview (no rings or numbers), kept as cache/overview.png until the scan reads more tiles. */
+  const overview = (job: Job, cands: JobCandidate[]): Uint8Array => {
+    const folder = jobs.folder(job.id), dir = join(folder, 'cache');
+    const stamp = `${job.state}|${job.done.length}|${job.failed.length}|${job.finished ?? ''}`;
+    if (job.state !== 'running') {
+      const key = readBytes(join(dir, 'overview.key'));
+      const png = key && Buffer.from(key).toString('utf8') === stamp ? readBytes(join(dir, 'overview.png')) : null;
+      if (png) return png;
+    }
+    const png = encodePng(composeOverview(job, cands, (i) => readTileOverview(folder, i), 30, false));
+    if (job.state !== 'running') {
+      keep(dir, 'overview.png', png);
+      keep(dir, 'overview.key', stamp);
+    }
+    return png;
+  };
+
+  const handle = async (c: RouteCtx, job: Job, sub: string | undefined, p: string | undefined, file: string | undefined): Promise<void> => {
+    const { res, send, json, token } = c;
+    const q = `?t=${token}`;
+    const at = (tail: string) => `/report/${job.id}${tail}${q}`;
+    const notFound = () => send(res, 404, 'Not found');
+    const cands = jobs.candidates(job.id);
+
+    if (sub === undefined) return send(res, 200, reportPage({ mode: 'served', id: job.id, token, name: job.name }), HTML);
+
+    if (sub === 'data') {
+      const { w, h } = pngSize(overview(job, cands));
+      const data: ReportData = {
+        kind: 'scan', id: job.id, facts: factsFor(job, cands), overview: at('/overview.png'), overviewAerial: at('/aerial.jpg'), aspect: h / w,
+        picks: summarise(job, cands, decisions.all(job.id)), details: {}, reasons: REJECT_REASONS, coordinates: false, written: new Date().toISOString(),
+      };
+      return json(res, 200, data);
+    }
+    if (sub === 'overview.png') return send(res, 200, overview(job, cands), PNG);
+    if (sub === 'aerial.jpg') {
+      const { w, h } = pngSize(overview(job, cands));
+      const jpg = await photo(job, 'overview', aerialUrlForArea(job.area, w, h));
+      return jpg ? send(res, 200, jpg, JPEG) : notFound();
+    }
+    if (sub === 'coords') {
+      const all: Record<string, [number, number]> = {};
+      for (const x of cands) all[pickId(job.id, x)] = [x.lat, x.lng];
+      return json(res, 200, all);
+    }
+
+    // A pick.
+    const x = cands.find((k) => pickId(job.id, k) === p);
+    if (!x || !p) return notFound();
+    if (file === undefined) {
+      const [l, pts, jpg] = await Promise.all([lidar(job, x, p), points(job, x, p), photo(job, p, pickAerialUrl(x))]);
+      const base = `/pick/${p}/`;
+      const note = decisions.all(job.id)[p]?.note;
+      return json(res, 200, pickDetail(p, x, {
+        ...(l ? { ringFrac: l.meta.ringFrac, panels: { hillshade: at(base + 'hillshade.png'), open: at(base + 'open.png'), contours: at(base + 'contours.png') } } : {}),
+        ...(l?.relief ? { relief: l.relief } : {}),
+        ...(jpg ? { aerial: at(base + 'aerial.jpg') } : {}),
+        ...(pts ? { points: pts } : {}),
+        ...(note ? { note } : {}),
+      }));
+    }
+    if (file === 'aerial.jpg') {
+      const jpg = await photo(job, p, pickAerialUrl(x));
+      return jpg ? send(res, 200, jpg, JPEG) : notFound();
+    }
+    const k = PANEL_FILE[file];
+    const kept = readBytes(join(cacheDir(job, p), `${k}.png`));
+    if (kept) return send(res, 200, kept, PNG);
+    const l = await lidar(job, x, p);
+    const png = l?.pngs?.[k] ?? readBytes(join(cacheDir(job, p), `${k}.png`));
+    return png ? send(res, 200, png, PNG) : notFound();
+  };
+
+  return async (c) => {
+    if (!c.path.startsWith('/report/')) return false;
+    const parts = c.path.slice('/report/'.length).split('/');
+    const [id, sub, p, file] = [parts[0], parts[1], parts[2], parts[3]];
+    const shapeOk = ID.test(id) && (
+      parts.length === 1
+      || (parts.length === 2 && ['data', 'overview.png', 'aerial.jpg', 'coords'].includes(sub))
+      || (sub === 'pick' && PICK.test(p) && (parts.length === 3 || (parts.length === 4 && (file === 'aerial.jpg' || Object.hasOwn(PANEL_FILE, file)))))
+    );
+    if (!shapeOk) { c.send(c.res, 404, 'Not found'); return true; }
+    if (c.method !== 'GET') { c.send(c.res, 405, 'Method not allowed', { allow: 'GET' }); return true; }
+    c.req.resume();
+    const job = jobs.get(id);
+    if (!job) { c.send(c.res, 404, 'Not found'); return true; }
+    await handle(c, job, sub === 'pick' ? 'pick' : sub, sub === 'pick' ? p : undefined, sub === 'pick' ? file : undefined);
+    return true;
+  };
+}

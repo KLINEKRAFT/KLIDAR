@@ -16,8 +16,27 @@ export interface LiveServer {
   /** The address the server is bound to: always 127.0.0.1. */
   address: string;
   url(t: LiveTarget): string;
+  /** The served report page for a scan. */
+  reportUrl(id: string): string;
   close(): Promise<void>;
 }
+
+/** What a page route is handed: the request after the Host and token checks have passed. */
+export interface RouteCtx {
+  path: string;
+  method: string;
+  params: URLSearchParams;
+  req: IncomingMessage;
+  res: ServerResponse;
+  token: string;
+  /** The request names this server as its Origin (what a POST from its own page carries). */
+  sameOrigin: boolean;
+  send: typeof send;
+  json: typeof json;
+}
+
+/** Answers a request and returns true, or returns false to leave it to the next route. */
+export type PageRoute = (c: RouteCtx) => boolean | Promise<boolean>;
 
 export interface LiveServerDeps {
   jobs: JobManager;
@@ -27,23 +46,25 @@ export interface LiveServerDeps {
   token?: string;
   /** The port to try first (the one the page last used). If it cannot be had, any free port and a fresh token. */
   port?: number;
+  /** Extra routes, tried in order after the Host and token checks and before the live view's own. */
+  routes?: PageRoute[];
 }
 
 const HOST = '127.0.0.1';
 const PING_MS = 15_000;
-const CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'";
+export const CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'";
 /** Ids are made of a time stamp and a slug: lower-case letters, digits and hyphens. Anything else is not an id. */
 const ROUTE = /^\/live\/([a-z0-9][a-z0-9-]{0,119})(?:\/(events|pause|resume|tile\/(\d{1,4})\/(\d{1,6})\.png))?$/;
 
 const BASE_HEADERS = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 
-function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}): void {
+export function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}): void {
   if (res.headersSent) { res.end(); return; }
   res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...BASE_HEADERS, ...headers });
   res.end(body);
 }
 
-const json = (res: ServerResponse, status: number, body: unknown) => send(res, status, JSON.stringify(body), { 'content-type': 'application/json; charset=utf-8' });
+export const json = (res: ServerResponse, status: number, body: unknown) => send(res, status, JSON.stringify(body), { 'content-type': 'application/json; charset=utf-8' });
 
 /** Same length first, since timingSafeEqual needs equal buffers; the length of the token is not secret. */
 function tokenMatches(given: string | null, token: Buffer): boolean {
@@ -54,6 +75,7 @@ function tokenMatches(given: string | null, token: Buffer): boolean {
 
 export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer> {
   const { jobs, surveys, hub, page } = deps;
+  const routes = deps.routes ?? [];
   // Replaced below if the port asked for cannot be had; nothing is served until listen() succeeds.
   let token = deps.token ?? randomBytes(32).toString('hex');
   let tokenBuf = Buffer.from(token, 'utf8');
@@ -104,7 +126,7 @@ export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer>
     else json(res, 200, { ok: true });
   };
 
-  const handle = (req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     // Host first: a page on another name that resolves here (DNS rebinding) learns nothing.
     if (req.headers.host !== `${HOST}:${port}`) return send(res, 403, 'Forbidden');
     const raw = req.url ?? '';
@@ -112,6 +134,12 @@ export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer>
     const path = q < 0 ? raw : raw.slice(0, q);
     const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1));
     if (!tokenMatches(params.get('t'), tokenBuf)) return send(res, 403, 'Forbidden');
+
+    if (routes.length) {
+      const method = req.method ?? 'GET';
+      const ctx: RouteCtx = { path, method, params, req, res, token, sameOrigin: req.headers.origin === `http://${HOST}:${port}`, send, json };
+      for (const r of routes) if (await r(ctx)) return;
+    }
 
     const m = ROUTE.exec(path);
     if (!m) return send(res, 404, 'Not found');
@@ -141,13 +169,12 @@ export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer>
   };
 
   const server = createServer((req, res) => {
-    try { handle(req, res); }
-    catch (err) {
+    handle(req, res).catch((err: unknown) => {
       // The message only; the URL holds the token and is never logged.
       console.error('live page request failed:', err instanceof Error ? err.message : 'unknown error');
       if (!res.headersSent) send(res, 500, 'Error');
       else res.end();
-    }
+    });
   });
   server.on('clientError', (_err, socket) => { socket.destroy(); });
 
@@ -177,6 +204,7 @@ export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer>
     token,
     address: addr.address,
     url: (t) => `http://${HOST}:${port}/live/${t.id}?t=${token}`,
+    reportUrl: (id) => `http://${HOST}:${port}/report/${id}?t=${token}`,
     close: () => new Promise<void>((resolve) => {
       for (const end of [...streams]) end();
       server.close(() => resolve());

@@ -1,0 +1,76 @@
+// What the report gathers for one pick, shared by write_report's file and the page server's routes, so the
+// two cannot drift: the lidar read (panels, then relief), the panels as PNG layers, the aerial photo's
+// address and request, and the pick's detail put together from whatever arrived.
+import type { JobCandidate } from '../jobs.js';
+import { encodePng, pasteGray, raster } from '../png.js';
+import { lidarPanels, pickWindow, type PickWindow } from '../lidarViews.js';
+import type { PanelSet } from '../views.js';
+import type { PointPatch } from '../lidarPoints.js';
+import { aerialUrlForWindow, cachedAerial } from '../aerial.js';
+import { orNull } from '../tools.js';
+import type { PickDetail, ReliefPatch } from './data.js';
+import type { ReportDeps } from './tools.js';
+
+export const PANEL_KEYS = ['hillshade', 'open', 'contours'] as const;
+export type PanelKey = (typeof PANEL_KEYS)[number];
+
+/** One grey layer as PNG bytes. */
+export function grayPng(gray: ArrayLike<number>, w: number, h: number): Uint8Array {
+  const r = raster(w, h);
+  pasteGray(r, gray, w, h, 0, 0);
+  return encodePng(r);
+}
+
+/** The three panels as separate PNG layers. */
+export function panelPngs(p: PanelSet): Record<PanelKey, Uint8Array> {
+  return { hillshade: grayPng(p.hillshade, p.w, p.h), open: grayPng(p.open, p.w, p.h), contours: grayPng(p.contours, p.w, p.h) };
+}
+
+export const panelsOf = (deps: ReportDeps) => deps.panels ?? lidarPanels;
+export const aerialOf = (deps: ReportDeps) => deps.aerial ?? ((f: string, n: string, u: string) => cachedAerial(f, n, u));
+
+/** The aerial photo of a pick's window; the window is known without the lidar. */
+export const pickAerialUrl = (x: JobCandidate): string => aerialUrlForWindow(pickWindow(x));
+
+export interface PickLidar { panels: { panels: PanelSet; win: PickWindow }; relief?: ReliefPatch }
+
+/** The pick's panels, then its relief, each held to limit; null when the panels cannot be had. */
+export async function readPickLidar(x: JobCandidate, deps: ReportDeps, limit: number): Promise<PickLidar | null> {
+  let work: Promise<{ panels: PanelSet; win: PickWindow } | null>;
+  try { work = panelsOf(deps)(x); } catch { return null; }
+  const pw = await orNull(work, limit);
+  if (!pw) return null;
+  const out: PickLidar = { panels: pw };
+  if (deps.relief) {
+    const relief = await orNull(deps.relief(x), limit);
+    if (relief) out.relief = relief;
+  }
+  return out;
+}
+
+/** What has arrived for a pick, with pictures as addresses (data URLs in the file, routes when served). */
+export interface PickParts {
+  ringFrac?: number;
+  panels?: Record<PanelKey, string>;
+  aerial?: string;
+  relief?: ReliefPatch;
+  points?: PointPatch;
+  note?: string;
+  coords?: [number, number];
+}
+
+/** A pick's detail. The aerial photo is shown over the hillshade panel, so a pick without panels has no use for it. */
+export function pickDetail(id: string, x: JobCandidate, g: PickParts): PickDetail {
+  const d: PickDetail = { id, evidence: x.evidence };
+  if (x.components) d.parts = x.components;
+  if (g.panels) {
+    if (g.ringFrac !== undefined) d.ringFrac = g.ringFrac;
+    d.panels = g.panels;
+    if (g.aerial) d.aerial = g.aerial;
+  }
+  if (g.relief) d.relief = g.relief;
+  if (g.points) d.points = g.points;
+  if (g.note) d.note = g.note;
+  if (g.coords) d.coords = g.coords;
+  return d;
+}

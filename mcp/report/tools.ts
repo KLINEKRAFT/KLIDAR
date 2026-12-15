@@ -5,15 +5,16 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { readTileOverview, type Job, type JobCandidate, type JobManager } from '../jobs.js';
-import { encodePng, pasteGray, raster, shrink } from '../png.js';
+import { encodePng, shrink } from '../png.js';
 import { composeOverview } from '../overview.js';
 import { buildReport } from '../report.js';
 import type { PointPatch } from '../lidarPoints.js';
-import { lidarPanels, pickWindow, type PickWindow } from '../lidarViews.js';
+import type { PickWindow } from '../lidarViews.js';
 import type { PanelSet } from '../views.js';
-import { aerialUrlForArea, aerialUrlForWindow, cachedAerial, readCachedAerial } from '../aerial.js';
+import { aerialUrlForArea, readCachedAerial } from '../aerial.js';
 import { pickId } from '../pickId.js';
-import { factsFor, summarise, REJECT_REASONS, type DecisionKind, type PickDetail, type ReliefPatch, type ReportData } from './data.js';
+import { factsFor, summarise, REJECT_REASONS, type DecisionKind, type PickDetail, type ReportData } from './data.js';
+import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, type PickLidar } from './pick.js';
 import { reportPage } from './page.js';
 import { CHAT_IMAGE_BUDGET, CHAT_OVERVIEW_PX, MAX_SHOWN, POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull, type Tool, type ToolDeps, type ToolResult } from '../tools.js';
 
@@ -39,13 +40,6 @@ const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
 const pngUrl = (png: Uint8Array) => `data:image/png;base64,${b64(png)}`;
 const jpegUrl = (jpg: Uint8Array) => `data:image/jpeg;base64,${b64(jpg)}`;
 
-/** One grey layer as a PNG data URL. */
-function grayUrl(gray: ArrayLike<number>, w: number, h: number): string {
-  const r = raster(w, h);
-  pasteGray(r, gray, w, h, 0, 0);
-  return pngUrl(encodePng(r));
-}
-
 /** Read the points of several candidates, a few at a time, and stop waiting when the time is up. */
 async function gatherPoints(list: JobCandidate[], deps: ToolDeps): Promise<Map<number, PointPatch>> {
   const got = new Map<number, PointPatch>();
@@ -68,7 +62,7 @@ async function gatherPoints(list: JobCandidate[], deps: ToolDeps): Promise<Map<n
   return got;
 }
 
-interface Gathered { panels?: { panels: PanelSet; win: PickWindow }; relief?: ReliefPatch; aerial?: Uint8Array }
+type Gathered = Partial<PickLidar>;
 
 /**
  * The file-mode data for one scan: the clean overview, every pick's summary, and for the top `top` picks
@@ -77,8 +71,7 @@ interface Gathered { panels?: { panels: PanelSet; win: PickWindow }; relief?: Re
  * not in by the budget is left out, so the report always arrives.
  */
 export async function buildScanData(job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps, o: { top: number; coordinates: boolean; decisions?: Decisions }): Promise<ReportData> {
-  const aerial = deps.aerial ?? ((f: string, n: string, u: string) => cachedAerial(f, n, u));
-  const panels = deps.panels ?? lidarPanels;
+  const aerial = aerialOf(deps);
   const limit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
   const aerialBy = Date.now() + (deps.aerialBudgetMs ?? AERIAL_BUDGET_MS);
   // A photo already kept in the folder is always used; only new requests are held to the budget.
@@ -98,7 +91,7 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
   // so a slow lidar read does not push its photo past the deadline.
   const photos = Promise.all([
     inTime('overview', aerialUrlForArea(job.area, clean.w, clean.h)),
-    ...detailed.map((x) => inTime(pickId(job.id, x), aerialUrlForWindow(pickWindow(x)))),
+    ...detailed.map((x) => inTime(pickId(job.id, x), pickAerialUrl(x))),
   ]);
 
   const got = new Map<number, Gathered>();
@@ -111,12 +104,10 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
       // Once more than a full round has stalled in a row the lidar service is plainly down.
       if (stalled > DETAILS_AT_ONCE) continue;
       const t0 = Date.now();
-      const pw = await orNull(panels(x), limit);
-      if (!pw) { if (Date.now() - t0 >= limit - 5) stalled++; continue; }
+      const read = await readPickLidar(x, deps, limit);
+      if (!read) { if (Date.now() - t0 >= limit - 5) stalled++; continue; }
       stalled = 0;
-      g.panels = pw;
-      const relief = deps.relief ? await orNull(deps.relief(x), limit) : null;
-      if (relief) g.relief = relief;
+      Object.assign(g, read);
     }
   };
   const [, points, [ovPhoto, ...pickPhotos]] = await Promise.all([
@@ -124,32 +115,22 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
     gatherPoints(detailed, deps),
     photos,
   ]);
-  // A photo is shown over the hillshade panel, so a pick without panels has no use for it.
-  detailed.forEach((x, i) => {
-    const g = got.get(x.rank);
-    if (g?.panels && pickPhotos[i]) g.aerial = pickPhotos[i]!;
-  });
-
   const details: Record<string, PickDetail> = {};
-  for (const x of detailed) {
+  detailed.forEach((x, i) => {
     const id = pickId(job.id, x);
     const g = got.get(x.rank) ?? {};
-    const d: PickDetail = { id, evidence: x.evidence };
-    if (x.components) d.parts = x.components;
-    if (g.panels) {
-      const p = g.panels.panels;
-      d.ringFrac = g.panels.win.ringFrac;
-      d.panels = { hillshade: grayUrl(p.hillshade, p.w, p.h), open: grayUrl(p.open, p.w, p.h), contours: grayUrl(p.contours, p.w, p.h) };
-    }
-    if (g.aerial) d.aerial = jpegUrl(g.aerial);
-    if (g.relief) d.relief = g.relief;
-    const pts = points.get(x.rank);
-    if (pts) d.points = pts;
-    const note = o.decisions?.[id]?.note;
-    if (note) d.note = note;
-    if (o.coordinates) d.coords = [x.lat, x.lng];
-    details[id] = d;
-  }
+    const pngs = g.panels ? panelPngs(g.panels.panels) : null;
+    const photo = pickPhotos[i];
+    details[id] = pickDetail(id, x, {
+      ...(g.panels ? { ringFrac: g.panels.win.ringFrac } : {}),
+      ...(pngs ? { panels: { hillshade: pngUrl(pngs.hillshade), open: pngUrl(pngs.open), contours: pngUrl(pngs.contours) } } : {}),
+      ...(photo ? { aerial: jpegUrl(photo) } : {}),
+      ...(g.relief ? { relief: g.relief } : {}),
+      ...(points.has(x.rank) ? { points: points.get(x.rank)! } : {}),
+      ...(o.decisions?.[id]?.note ? { note: o.decisions[id].note } : {}),
+      ...(o.coordinates ? { coords: [x.lat, x.lng] as [number, number] } : {}),
+    });
+  });
 
   const data: ReportData = {
     kind: 'scan', id: job.id, facts: factsFor(job, cands), overview: pngUrl(encodePng(clean)), aspect: clean.h / clean.w,
