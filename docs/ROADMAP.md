@@ -305,6 +305,16 @@ The benchmark grew to 69 labelled mounds at seven sites (Cahokia, Etowah, Ocmulg
 - **The cost:** three more background rises at 50+, all in one area. A natural knoll standing on a broader swell is now listed as a large rise where before the pair was dropped as too wide.
 - **Not done:** Monks Mound (about 290 m across) is over the size limit. Three more Cahokia mounds, three at Mound City, one each at Moundville, Spiro and Angel are still missed.
 
+
+## Side slope of a split-off large mound (engine 0.10.1, 2026-12-15)
+
+Tracing the Cahokia mounds 0.9.3 still missed: a 2.3 m mound on the platform beside Monks Mound was split out correctly, but its side slope read 0% and it was dropped as too gentle.
+
+- **Cause:** the slope is averaged over the ground between 20% and 80% of a rise's height. For a part split from a joined rise that band was counted from the foot of the whole rise, not from the part's own foot, so a part standing on high shared ground had no cells in the band.
+- **Change:** a part remembers the level of its foot and the band is counted from there.
+- **On the benchmark:** that mound is now listed, at 41. No labelled mound crosses 50. Background goes from 5.7 to 5.8 per km2 at 50+ and from 1.4 to 1.5 at 70+ (about four rises).
+- **Other Cahokia misses:** one is a broad low rise (1.8 m, 8% side slope) that scores 27 as a large rise; Monks Mound is over the 200 m limit.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
