@@ -374,6 +374,19 @@ describe('write_report and open_report', () => {
     expect(never).toHaveBeenCalledTimes(1);
   });
 
+  it('a kept point cloud does not bring its lidar project name into a report written without coordinates', async () => {
+    const { tools, id, d, jobs } = await scanned({ points: vi.fn(async () => null) });
+    const top = [...jobs.candidates(id)].sort((a, b) => a.rank - b.rank)[0];
+    const dir = join(jobs.folder(id), 'cache', pickId(id, top));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'points.json'), JSON.stringify(MADE_UP_POINTS));
+    await tools.write_report.handler({ job_id: id, top: 1, coordinates: false });
+    const html = pageOf(d, id);
+    expect(dataOf(html).details[pickId(id, top)].points!.n).toBe(2);
+    expect(html).not.toContain('Sampleville');
+    expect(html).not.toContain('"dataset"');
+  });
+
   it('point clouds read for a report are kept, so the next report does not ask again', async () => {
     const { tools, id, jobs, points } = await scanned();
     await tools.write_report.handler({ job_id: id, top: 2 });
