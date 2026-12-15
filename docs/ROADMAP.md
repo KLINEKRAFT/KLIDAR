@@ -425,3 +425,14 @@ Design: `docs/superpowers/specs/2026-12-15-scan-report-design.md` (approved by C
 - **Order:** four milestones, a PR each: the report look, the served report and decisions, the showcase and print, the survey report.
 - **Privacy:** the pages load nothing from the internet. The connector asks the USDA NAIP service for aerial photos, the one the app's Aerial photos layer uses. A served page gets positions as page units, and coordinates are left out of the showcase file unless asked for.
 - **Later:** a second plan for the closer-look tools: cross-section, sun-angle slider and older aerial years.
+
+## Oklahoma shapes: platforms, groups and rings (planned 2026-12-15, scan engine)
+
+Design: `docs/superpowers/specs/2026-12-15-oklahoma-shapes-design.md` (approved by Colin 2026-12-15). Plan: `docs/superpowers/plans/2026-12-15-oklahoma-shapes.md`. Not built yet.
+
+- **What:** three new kinds of possibility beside the mound and the winding ridge. A flat-topped rise of 1 m or more is a "Possible platform mound" and is no longer called a house pad without a stated reason (a road, a well record, a bank beside it, or under 1 m high). Several rises of mixed sizes on one level become one "Group of rises". A ditch that follows a circle, closed or U-shaped, becomes a "Possible ring or enclosure".
+- **Why:** on clean shapes at published Oklahoma sizes, engine 0.10.1 labels both a 69 by 27 m and a 61 m square platform "House or well pad" (scores 32 and 63), lists none of three ring forms, and gives 1.2 m pimple mounds 90 m apart 97 with no flag.
+- **Order:** three milestones, a PR each: kind, pad rule and platforms (engine 0.11.0); sameness and groups (0.12.0); rings (0.13.0).
+- **Gate:** the benchmark against the 0.10.1 run. No labelled mound loses its 50+ or 70+ standing; background at 70+ rises by no more than 0.2 per km2; rings stay under 0.1 and groups under 0.05 per km2 on background. Scan time stays within 1.25 times today's.
+- **No database change:** the kind travels with scan results and the connector's files. A saved find or phone hunt row is recognised by its label, so a saved platform reads as "Possible mound".
+- **Not in it:** rings ploughed flat (old aerial photos), the engine-review fixes (duplicates, scale-fair "seen at scales", slope-proof height), groups across two tiles.
