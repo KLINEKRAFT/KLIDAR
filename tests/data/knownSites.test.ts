@@ -1,4 +1,4 @@
-import { listSites, addSites, toKnownPoints, toKnownLatLng, type KnownSite } from '../../src/data/knownSites';
+import { listSites, addSites, toKnownPoints, toKnownLatLng, engineLine, parkId, boundsOf, type KnownSite } from '../../src/data/knownSites';
 import { toUtm } from '../../src/geo/utm';
 
 const signedOut = () => {
@@ -38,4 +38,33 @@ test('toKnownPoints converts to the same UTM as the scan', () => {
 test('coarse sites are not used to mark candidates as recorded', () => {
   const k = toKnownLatLng([site({ id: 'fine' }), site({ id: 'coarse', precision_m: 5550 })]);
   expect(k.map((s) => s.id)).toEqual(['fine']);
+});
+
+test('engineLine reports found with a rounded score', () => {
+  expect(engineLine({ engine_version: '0.8.1', engine_score: 67 })).toBe('Engine 0.8.1 · found · score 67');
+  expect(engineLine({ engine_version: '0.8.1', engine_score: 66.6 })).toMatch(/score 67$/);
+});
+
+test('engineLine reads a version with no score as missed', () => {
+  expect(engineLine({ engine_version: '0.8.1', engine_score: null })).toBe('Engine 0.8.1 · missed');
+});
+
+test('engineLine is null without a version', () => {
+  expect(engineLine({ engine_version: null, engine_score: 67 })).toBeNull();
+  expect(engineLine({})).toBeNull();
+});
+
+test('parkId finds the park part of an ext_id', () => {
+  expect(parkId('US-001')).toBe('US-001');
+  expect(parkId('us-001:craig')).toBe('US-001');
+  expect(parkId(' US-001:mound-12 ')).toBe('US-001');
+});
+
+test('parkId rejects anything that is not a park id with an optional suffix', () => {
+  for (const bad of ['US-01', 'US-001:', 'US-001:Craig Mound', 'K-7', '', null, undefined]) expect(parkId(bad as never), String(bad)).toBeNull();
+});
+
+test('boundsOf gives west, south, east, north', () => {
+  expect(boundsOf([{ lat: 1, lng: 5 }, { lat: 3, lng: 2 }])).toEqual([2, 1, 5, 3]);
+  expect(boundsOf([])).toBeNull();
 });
