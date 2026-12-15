@@ -1,5 +1,6 @@
 import type { PointResult } from './types';
-import type { PointsIn, PointsOut } from './worker';
+import type { OwnCloud } from './ownFile';
+import type { OwnPointsIn, PointsIn, PointsOut } from './worker';
 
 type Datasets = PointsIn['datasets'];
 
@@ -33,16 +34,28 @@ export async function loadPoints(
   const ds = await (deps.datasets ?? datasetsAt)(lat, lng);
   if ('error' in ds) return ds;
   if (!ds.data.length) return { error: 'no-data' };
-  const w = (deps.worker ?? makeWorker)();
+  return ask((deps.worker ?? makeWorker)(), { lat, lng, datasets: ds.data } satisfies PointsIn, onProgress);
+}
+
+/** Post one message to a point-cloud worker, relay its progress, resolve with its answer, then stop it. */
+function ask(w: Worker, message: PointsIn | OwnPointsIn, onProgress: (done: number, total: number) => void): Promise<PointResult> {
   return new Promise<PointResult>((resolve) => {
     const finish = (r: PointResult) => { w.terminate(); resolve(r); };
     w.onmessage = (e: MessageEvent<PointsOut>) => {
       const m = e.data;
       if (m.type === 'progress') onProgress(m.done, m.total);
-      else if (m.type === 'done') finish({ data: m.points });
+      else if (m.type === 'done') finish(m.points.n < 1 ? { error: 'no-data' } : { data: m.points });
       else finish({ error: m.error });
     };
     w.onerror = () => finish({ error: 'unavailable' });
-    w.postMessage({ lat, lng, datasets: ds.data } satisfies PointsIn);
+    w.postMessage(message);
   });
+}
+
+/** Points from the user's own COPC file in a 150 m box around the spot, read in a background worker. Never throws. */
+export function loadOwnPoints(
+  file: File, own: OwnCloud, lat: number, lng: number, onProgress: (done: number, total: number) => void,
+  deps: { worker?: () => Worker } = {},
+): Promise<PointResult> {
+  return ask((deps.worker ?? makeWorker)(), { kind: 'file', file, wkt: own.wkt, name: own.name, lat, lng }, onProgress);
 }
