@@ -136,6 +136,7 @@ Pictures sent to the chat are kept small so the chat can carry them: the overvie
 - Large rises are labelled "Large rise, natural or built": at that size the shape alone cannot tell a natural knoll from a large built mound.
 - Since engine 0.9.0, mounds built close together on shared ground are also listed one by one (before, the whole group was traced as one wide rise and the mounds in it were missed), and a mound with a thin apron or a low tail is measured on its core. The wide rise is still listed as a large rise.
 - Since engine 0.9.1, height earns full marks from 1 m up (before, from 0.5 m). A 0.5 m rise scores 10 points lower than it did and a 0.7 m rise 6 lower. Low rises are still listed; they rank below taller ones of the same shape.
+- Since engine 0.9.2, the pond check ("Pond dam or spoil") counts in full only for a rise that is not round, and not at all for a clearly round one: a dam or spoil bank follows the water's edge, while a built mound beside a water-filled borrow pit is round. Up to 12 large rises are listed per scan (before, 5).
 - Since engine 0.8.1, a large rise scores at most 70. It gets far fewer checks than a small rise, so it no longer ranks above a strong small one. When the limit applies the evidence says "Score held at 70".
 
 ## Keeping the reports folder in order

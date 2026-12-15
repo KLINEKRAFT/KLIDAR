@@ -3,7 +3,7 @@ import { huntTiles } from '../../src/hunt/tiles';
 import { ElevationError } from '../../src/elevation/errors';
 import type { UtmWindow } from '../../src/elevation/window';
 import type { Grid } from '../../src/scan/grid';
-import { dome } from '../scan/synth';
+import { dome, oval } from '../scan/synth';
 
 // A tile on the zone 15 central meridian, so UTM and lng/lat line up.
 const tile = huntTiles([[-93.01, 36], [-92.99, 36], [-92.99, 36.02], [-93.01, 36.02]])[0];
@@ -61,7 +61,8 @@ test('a mapped well on the rise marks it as a likely pad; a failed well lookup c
 });
 
 test('mapped ponds reach the scan; a failed pond lookup changes nothing', async () => {
-  const readWindow = vi.fn(async (_t: unknown, win: UtmWindow) => patch(win));
+  // A bank, not a round mound: the pond check only counts in full for a rise that is not round.
+  const readWindow = vi.fn(async (_t: unknown, win: UtmWindow) => oval({ w: 300, h: 300, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data: new Float32Array(300 * 300).fill(200) }, 230, 200, 26, 10, 1.5));
   const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
   const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], ponds: async () => { throw new Error('down'); } });
   if (!('candidates' in base)) throw new Error('expected candidates');

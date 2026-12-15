@@ -24,6 +24,15 @@ export function ditch(g: Grid, cx: number, cy: number, r0: number, r1: number, d
   return g;
 }
 
+/** Cosine-sided oval, long along x: half-axes aM and bM in cells. A bank or dam, not a round mound. */
+export function oval(g: Grid, cx: number, cy: number, aM: number, bM: number, heightM: number): Grid {
+  each(g, (dx, dy, i) => {
+    const d = Math.hypot(dx / aM, dy / bM);
+    if (d < 1) g.data[i] += heightM * 0.5 * (1 + Math.cos(Math.PI * d));
+  }, cx, cy);
+  return g;
+}
+
 /** Long straight ridge along x through row cy. */
 export function ridge(g: Grid, cx: number, cy: number, lengthM: number, widthM: number, heightM: number): Grid {
   each(g, (dx, dy, i) => {

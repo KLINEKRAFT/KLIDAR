@@ -22,6 +22,13 @@ export const POND_MIN_M2 = 20;
 /** Mapped outlines are often 5 to 15 m off, so they get a wider margin. */
 export const MAPPED_POND_REACH_M = 15;
 export const POND_WEIGHT = 0.5;
+/**
+ * The pond check counts in full for a rise no rounder than the first figure and not at all from the second.
+ * At Moundville the borrow pits hold water and are mapped as ponds, so round platform mounds 3 to 6 m from
+ * them were losing 50 points. On the benchmark this brought back four mounds and one background rise.
+ */
+export const POND_ROUND_LO = 0.45;
+export const POND_ROUND_HI = 0.65;
 
 /** Upslope area (m2) at or above which a cell counts as a channel. */
 export const CHANNEL_M2 = 20000;
@@ -127,7 +134,11 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
 
   // Pond dam or spoil: a rise at the edge of a pond.
   const pond = pondNote(g, b, water);
-  if (pond) out.push({ kind: 'pond', weight: POND_WEIGHT, note: pond });
+  if (pond) {
+    // A dam or a spoil bank follows the water's edge; a built mound beside a water-filled borrow pit is round.
+    const share = Math.max(0, Math.min(1, (POND_ROUND_HI - b.circularity) / (POND_ROUND_HI - POND_ROUND_LO)));
+    if (share > 0) out.push({ kind: 'pond', weight: POND_WEIGHT * share, note: share < 1 ? `${pond} (counted for less: the rise is round)` : pond });
+  }
 
   // Oil or gas well pad: a state well record on or right beside the rise.
   let nearest: WellUtm | null = null, nearestD = Infinity;

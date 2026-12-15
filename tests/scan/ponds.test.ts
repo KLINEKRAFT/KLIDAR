@@ -4,7 +4,7 @@ import { domeMatch, scoreBlob } from '../../src/scan/score';
 import { findBlobs } from '../../src/scan/blobs';
 import { riseHeight } from '../../src/scan/relief';
 import { runPipeline } from '../../src/scan/pipeline';
-import { flat, dome } from './synth';
+import { flat, dome, oval } from './synth';
 import type { Grid } from '../../src/scan/grid';
 
 /** Ploughed-field speckle: about 1 cm, the roughness 1 m lidar shows on dry ground. */
@@ -73,8 +73,8 @@ function judge(g: Grid, opts: { mask?: Uint8Array; ponds?: [number, number][][] 
 }
 
 describe('pond penalty', () => {
-  // A 1.2 m rise at (150, 178) in cells whose foot sits a few metres from a pond's edge.
-  const site = () => dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 1.2);
+  // A 1.2 m bank at (150, 178) in cells, lying along a pond's edge a few metres from the water.
+  const site = () => oval(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 176, 26, 10, 1.2);
 
   it('a rise at the edge of a pond surface in the lidar reads as a likely pond dam or spoil', () => {
     const g = site();
@@ -88,12 +88,18 @@ describe('pond penalty', () => {
   });
 
   it('a mapped pond or reservoir near the rise does the same, naming the map', () => {
-    const g = dome(speckle(flat(300, 300)), 150, 178, 14, 1.2);
+    const g = oval(speckle(flat(300, 300)), 150, 176, 26, 10, 1.2);
     // Square pond outline 20 m across, its edge 5 m beyond the rise's foot (UTM: y = y0 - row).
     const ring: [number, number][] = [[140, 300 - 140], [160, 300 - 140], [160, 300 - 159], [140, 300 - 159], [140, 300 - 140]];
     const r = judge(g, { ponds: [ring] });
     expect(r.pens.map((p) => p.kind)).toEqual(['pond']);
     expect(r.evidence.join(' ')).toMatch(/Mapped pond or reservoir \d+ m away \(USGS NHD\)/);
+  });
+
+  it('a round rise beside a pond is not marked: a mound by a water-filled borrow pit, not a dam', () => {
+    const g = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 1.2);
+    const ring: [number, number][] = [[140, 300 - 140], [160, 300 - 140], [160, 300 - 159], [140, 300 - 159], [140, 300 - 140]];
+    expect(judge(g, { mask: waterMask(g), ponds: [ring] }).pens).toEqual([]);
   });
 
   it('a pond well away from the rise changes nothing', () => {
@@ -124,9 +130,9 @@ test('mapped ponds and reservoirs come from NHD for the scan box only; anything 
 });
 
 test('the pipeline finds lidar ponds itself and takes mapped ponds in lng/lat', () => {
-  const g = dome(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 178, 14, 1.2);
-  const plain = dome(speckle(flat(300, 300)), 150, 178, 14, 1.2);
-  const near = (cs: ReturnType<typeof runPipeline>) => cs.find((c) => Math.hypot(c.x - 150, c.y - (300 - 178)) < 6);
+  const g = oval(pond(speckle(flat(300, 300)), 150, 150, 12, 0.5), 150, 176, 26, 10, 1.2);
+  const plain = oval(speckle(flat(300, 300)), 150, 176, 26, 10, 1.2);
+  const near = (cs: ReturnType<typeof runPipeline>) => cs.find((c) => Math.hypot(c.x - 150, c.y - (300 - 176)) < 6);
   const base = near(runPipeline(structuredClone(plain), { minScore: 0 }))!;
   const withPond = near(runPipeline(structuredClone(g), { minScore: 0 }));
   expect(base.alt).not.toBe('Pond dam or spoil');
