@@ -398,6 +398,10 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .pc-toggle[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 .pc-slice[hidden], .pc-legend[hidden] { display: none; }
 .pc-info { margin: 8px 0 4px; }
+.pc-source[hidden] { display: none; }
+.pc-choose { margin-top: 10px; width: 100%; height: 40px; }
+.pc-fly { margin-top: 12px; height: 40px; padding: 0 16px; background: var(--panel); }
+.pc-info:empty { display: none; }
 
 /* Hunts */
 .hunt-list { display: grid; gap: 8px; margin: 8px 0 16px; }
@@ -460,3 +464,5 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
   body:has(.sheet) .recent, body:has(.sheet) .search-hint, body:has(.sheet) .status-root { right: calc(var(--safe-right) + 496px); }
   body:has(.sheet) .scan-panel, body:has(.sheet) .no-cov, body:has(.sheet) .draw-panel { right: calc(var(--safe-right) + 444px); }
 }
+.own-meta { overflow-wrap: anywhere; }
+.own-msg:empty { display: none; }

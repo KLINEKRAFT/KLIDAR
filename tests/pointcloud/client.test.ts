@@ -1,4 +1,4 @@
-import { datasetsAt, loadPoints } from '../../src/pointcloud/client';
+import { datasetsAt, loadOwnPoints, loadPoints } from '../../src/pointcloud/client';
 
 test('datasetsAt asks the server function with a rounded point', async () => {
   const fetcher = vi.fn(async (_u: string) => new Response(JSON.stringify({ datasets: [{ base: 'b', name: 'N', year: 2019 }] })));
@@ -42,4 +42,45 @@ test('loadPoints sends the box size to the worker only when one was given', asyn
   await vi.waitFor(() => expect(fake.postMessage).toHaveBeenCalledWith({ lat: 36, lng: -96, datasets: [{ base: 'b', name: 'N', year: 2019 }], sizeM: 320 }));
   fake.onmessage!({ data: { type: 'error', error: 'no-data' } } as MessageEvent);
   expect(await p).toEqual({ error: 'no-data' });
+});
+
+const own = { name: 'site.copc.laz', bounds: [-96, 36, -95.9, 36.1] as [number, number, number, number], points: 10, wkt: 'WKT' };
+const fakeWorker = () => ({ onmessage: null as ((e: MessageEvent) => void) | null, onerror: null as (() => void) | null, terminate: vi.fn(), postMessage: vi.fn() });
+
+test('loadOwnPoints posts the file, wkt and spot and relays progress and the result', async () => {
+  const fake = fakeWorker();
+  const file = new File([new Uint8Array(4)], 'site.copc.laz');
+  const progress: number[] = [];
+  const p = loadOwnPoints(file, own, 36.05, -95.95, (d, t) => progress.push(d / t), { worker: () => fake as never });
+  expect(fake.postMessage).toHaveBeenCalledWith({ kind: 'file', file, wkt: 'WKT', name: 'site.copc.laz', lat: 36.05, lng: -95.95 });
+  fake.onmessage!({ data: { type: 'progress', done: 1, total: 4 } } as MessageEvent);
+  fake.onmessage!({ data: { type: 'done', points: { n: 5, dataset: 'site.copc.laz' } } } as MessageEvent);
+  expect(await p).toEqual({ data: { n: 5, dataset: 'site.copc.laz' } });
+  expect(progress).toEqual([0.25]);
+});
+
+test('an empty own result is no-data', async () => {
+  const fake = fakeWorker();
+  const p = loadOwnPoints(new File([], 'a'), own, 36, -96, () => {}, { worker: () => fake as never });
+  fake.onmessage!({ data: { type: 'done', points: { n: 0 } } } as MessageEvent);
+  expect(await p).toEqual({ error: 'no-data' });
+});
+
+test('an own-file worker error is unavailable, and a reported error is relayed', async () => {
+  const a = fakeWorker();
+  const pa = loadOwnPoints(new File([], 'a'), own, 36, -96, () => {}, { worker: () => a as never });
+  a.onerror!();
+  expect(await pa).toEqual({ error: 'unavailable' });
+  const b = fakeWorker();
+  const pb = loadOwnPoints(new File([], 'a'), own, 36, -96, () => {}, { worker: () => b as never });
+  b.onmessage!({ data: { type: 'error', error: 'no-data' } } as MessageEvent);
+  expect(await pb).toEqual({ error: 'no-data' });
+});
+
+test('the own-file worker is terminated after a result', async () => {
+  const fake = fakeWorker();
+  const p = loadOwnPoints(new File([], 'a'), own, 36, -96, () => {}, { worker: () => fake as never });
+  fake.onmessage!({ data: { type: 'done', points: { n: 3 } } } as MessageEvent);
+  await p;
+  expect(fake.terminate).toHaveBeenCalledTimes(1);
 });

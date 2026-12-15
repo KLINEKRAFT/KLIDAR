@@ -305,6 +305,16 @@ The benchmark grew to 69 labelled mounds at seven sites (Cahokia, Etowah, Ocmulg
 - **The cost:** three more background rises at 50+, all in one area. A natural knoll standing on a broader swell is now listed as a large rise where before the pair was dropped as too wide.
 - **Not done:** Monks Mound (about 290 m across) is over the size limit. Three more Cahokia mounds, three at Mound City, one each at Moundville, Spiro and Angel are still missed.
 
+
+## Side slope of a split-off large mound (engine 0.10.1, 2026-12-15)
+
+Tracing the Cahokia mounds 0.9.3 still missed: a 2.3 m mound on the platform beside Monks Mound was split out correctly, but its side slope read 0% and it was dropped as too gentle.
+
+- **Cause:** the slope is averaged over the ground between 20% and 80% of a rise's height. For a part split from a joined rise that band was counted from the foot of the whole rise, not from the part's own foot, so a part standing on high shared ground had no cells in the band.
+- **Change:** a part remembers the level of its foot and the band is counted from there.
+- **On the benchmark:** that mound is now listed, at 41. No labelled mound crosses 50. Background goes from 5.7 to 5.8 per km2 at 50+ and from 1.4 to 1.5 at 70+ (about four rises).
+- **Other Cahokia misses:** one is a broad low rise (1.8 m, 8% side slope) that scores 27 as a large rise; Monks Mound is over the 200 m limit.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
@@ -347,6 +357,15 @@ Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing 
 - **Privacy and CSP:** the service sees the tiles for the area on screen, as the other context layers do. The existing CSP already allows `https:`; no change.
 - **Adding a year:** add it to `NAIP_PICKS` in `src/map/contextLayers.ts`. Checked live for Oklahoma: 2023 is 0.3 m, 2019 and 2021 are 0.6 m, 2010 to 2017 are 1.0 m. The USGS NAIP Plus service was checked and only has Oklahoma 2021, so it is not used.
 
+## Own point cloud (2026-12-15)
+
+- **What:** Layers has a "My point cloud" section. Choose a COPC file (`.copc.laz`) from the phone or computer, and the map draws a dashed outline where it lies, with Fly to file and Remove. The 3D view gets a Source switch (3DEP or My file), shown once a file is chosen, and a Choose a file button of its own. The 3D view opens on the file when the spot is inside it, and on 3DEP otherwise. The info line reports points, file name, points per square metre, ground share and the 150 m box.
+- **How:** the file is read in place with `File.slice` byte ranges inside the point-cloud worker: the header, the projection WKT, then only the hierarchy nodes that touch the box. The coordinate system comes from the file's own WKT through proj4 (any projected system, metres or US feet; geographic or missing is refused). The result is the same `PointSet` the 3DEP path uses, so colours, slice and exploded view are reused. Same 150 m box and 600,000-point cap.
+- **Privacy:** nothing is uploaded, stored or sent. The `File` lives in a module variable; the store holds only the name, outline and header facts. It is forgotten when the app closes, so it is picked again each visit.
+- **Checked on real data:** the 1.9 GB Quirigua drone file (165 million points, UTM 16N). The outline lands at 15.2705 N, -89.0399 W. The 3D view at the file centre showed 538,822 points, 503 points/m2 and 12% ground in the box, which matches an independent count of the same box (502.9 and 12.4%). The reads stayed on the device. About 37 s in a software-rendered desktop browser for 11 million points in the box; a phone may be slower.
+- **Limits:** COPC only. A Web Mercator (EPSG:3857) file is read as ground metres, so its box and density are off by about 1.2x at 36 N. Plain LAS and LAZ is the next milestone (needs a pass over the whole file). A file whose classification is mostly unclassified shows a low ground share. The iPhone file picker was not tested; the input uses `accept=".laz"`, so if iOS greys files out, drop the attribute.
+- **Not done:** drone DEM (GeoTIFF) as a terrain view; keeping the file between visits.
+
 ## Mound pins with 3D (2026-12-15)
 
 Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs/superpowers/plans/2026-12-15-mound-pins-3d.md`. File format: `docs/mound-list.md`.
@@ -357,4 +376,3 @@ Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs
 - **Import updates by `ext_id`:** a repeat import updates the saved rows and adds only new ones; the engine columns are read from the file.
 - **Profile link:** `US-nnn:<suffix>` rows link to their park's profile, and the profile shows "Mounds on the map" when signed in and the park has mound pins.
 - **Not done:** the mound list itself (made on the Mac by Claude in the chat app), saved point clouds for offline use, and a found or missed mark on the map pin.
-

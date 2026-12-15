@@ -74,3 +74,29 @@ test('Serpent Mound: the real lidar gives exactly one ridge, at the serpent', ()
 test('Spiro: no ridge in the mound plaza ground', () => {
   expect(findRidges(clean(loadFixture('spiro')))).toEqual([]);
 });
+
+/** A water mask with open water in a band 6 to 12 m either side of a centreline, as beside a bank. */
+const waterBeside = (g: ReturnType<typeof flat>, line: [number, number][], nearM: number, farM: number) => {
+  const mask = new Uint8Array(g.w * g.h);
+  for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) {
+    let d = Infinity;
+    for (const [x, y] of line) d = Math.min(d, Math.hypot(c + 0.5 - x, r + 0.5 - y));
+    if (d >= nearM && d <= farM) mask[r * g.w + c] = 1;
+  }
+  return mask;
+};
+
+test('a winding ridge with open water beside it is a bank, not an effigy', () => {
+  const line = meander(40, 130, 8, 12);
+  const g = clean(ridgeAlong(flat(400, 260), line, 7, 1));
+  expect(findRidges(g)).toHaveLength(1);
+  expect(findRidges(g, [], () => waterBeside(g, line, 6, 12))).toEqual([]);
+});
+
+test('open water far from a winding ridge does not stop it being found', () => {
+  const line = meander(40, 130, 8, 12);
+  const g = clean(ridgeAlong(flat(400, 260), line, 7, 1));
+  const lake = new Uint8Array(g.w * g.h);
+  for (let r = 230; r < 260; r++) for (let c = 300; c < 400; c++) lake[r * g.w + c] = 1;
+  expect(findRidges(g, [], () => lake)).toHaveLength(1);
+});

@@ -4,6 +4,7 @@ import { setAerialOpacity } from '../map/aerialOpacity';
 import { el, tapTarget } from './dom';
 import { mountSheet, segment } from './sheet';
 import { DETAIL_RADII } from '../scan/detailArea';
+import { ownCloudRow } from './ownCloudRow';
 
 const radiusLabel = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
 
@@ -117,6 +118,7 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       el('div', { className: 'detail-actions' }, pinBtn, clearBtn), detailState,
       el('p', { className: 'hint', text: 'Quicker: long-press anywhere on the map to pin there. Reads the lidar around the map centre once and draws it at half-metre pixels, so it stays sharp when you zoom in close. It stays put while you pan, and every view but slope is drawn from it. The lidar itself is 1 m, so the finer pixels smooth it and add no new detail.' }));
     const aerialOpacity = slider('Aerial opacity', 0, 100, v => setAerialOpacity(store, v));
+    const own = ownCloudRow(store);
     const topoYear = slider('Topo year', TOPO_YEARS[0], TOPO_YEARS[1], v => store.set({ topoYear: v }));
 
     body.append(
@@ -136,9 +138,12 @@ export function mountLayersSheet(root: HTMLElement, store: Store<AppState>): voi
       el('p', { className: 'hint', text: 'Context layers come straight from public map services; they see the area on screen, as the terrain tiles do.' }),
       terr,
       el('p', { className: 'hint', text: 'Territories from Native Land Digital (native-land.ca). Approximate, not official or legal boundaries; check with the nations themselves. Looked up for the map centre only while shown, and never saved.' }),
+      el('div', { className: 'cap sec', text: 'My point cloud' }), own.node,
+      el('p', { className: 'hint', text: 'A COPC file (.copc.laz), for example from a drone. It is read in place on this device and never uploaded. The pick is forgotten when the app closes. Open the 3D view to look at it.' }),
     );
 
     return s => {
+      own.update(s);
       view.set(s.view);
       view2.set(s.view);
       for (const k of Object.keys(rows) as ContextLayer[]) rows[k].seg.set(s.context[k] ? 'show' : 'hide');
