@@ -24,7 +24,7 @@ Written 2026-12-11 for the handoff to Claude Code. Read `CLAUDE.md` first: its h
 **Not built yet**, from the original 12-screen design (`docs/superpowers/specs/2026-12-11-klidar-design.md`):
 
 - candidate detail
-- first-launch legal screen
+- first-launch legal screen (built, then removed 2026-12-15)
 - the no-coverage screen
 - section-township-range search
 - sky view and the sun-angle slider
@@ -172,7 +172,7 @@ Built (v0.7.0):
 
 - **Offline areas** (Settings, Offline areas). Saves the base Hillshade tiles for the map view, up to 2,000 per layer, to a Cache Storage cache per area (`klidar-area-<id>`). The same base sits under Relief and Sky view; Slope, the computed relief and sky overlays, scans and 3D still need a connection. A service worker (`public/sw.js`) answers tile requests from saved areas, keeps the app shell and fonts (precached on install, old builds pruned) so the app opens without signal, and never touches `/api/` or Supabase. Clear cache leaves saved areas alone.
 - **Notebook copy.** The last loaded list of finds is kept in localStorage on the phone and shown when Supabase can't be reached. It is removed on sign-out.
-- **My location** (rail). The first tap shows a field notice: landowner permission, look don't dig or collect, the Oklahoma laws and OAS, and that the position stays on the phone. The position and compass live in memory only; they are never saved or sent. The watch pauses while the app is in the background.
+- **My location** (rail). The first tap used to show a field notice (removed 2026-12-15; it now turns on at once). The notice covered: landowner permission, look don't dig or collect, the Oklahoma laws and OAS, and that the position stays on the phone. The position and compass live in memory only; they are never saved or sent. The watch pauses while the app is in the background.
 - **Direction to a find.** The find sheet shows the straight-line distance, compass point and bearing, with an arrow that turns with the phone's compass. It says plainly that it is not a route.
 - **Phone photos.** Add photo on the find sheet opens the camera or library. The photo is scaled to 2,048 px and re-encoded as JPEG, which drops EXIF (including the camera's GPS tag), then stored in the private `find-snapshots` bucket like a snapshot, with view `photo`. No migration was needed.
 
@@ -296,6 +296,15 @@ Tracing the Moundville platform mounds the benchmark still missed: three sit 3 t
 - **The cost:** a round spoil heap beside a pond is no longer marked. The background areas hold 133 pond-marked rises, 39 of them round; clearing those added six to the list at 30+ and one at 50+.
 - **Not done:** one platform is marked "Pond dam" because a drainage channel runs beside it, and the largest (172 m, ragged outline) still takes the full pond penalty. Three Mound City mounds and one at Spiro are still missed.
 
+## Large mounds on shared ground (engine 0.9.3, 2026-12-15)
+
+The benchmark grew to 69 labelled mounds at seven sites (Cahokia, Etowah, Ocmulgee and Angel Mounds added) and 36.9 km2 of background. On it, 0.9.2 kept 52 mounds at 50 or more. Nine of its seventeen misses were large mounds standing on shared raised ground, traced as one rise 230 to 510 m across and dropped by the 200 m limit.
+
+- **Change:** the large pass now takes the core of a spread footprint and the separate parts of a joined rise, as the small pass has since 0.9.0.
+- **On the benchmark:** 59 of 69 labelled mounds score 50 or more (was 52) and 54 score 70 or more (was 46); background goes from 5.5 to 5.6 per km2 at 50+ and is unchanged at 70+.
+- **The cost:** three more background rises at 50+, all in one area. A natural knoll standing on a broader swell is now listed as a large rise where before the pair was dropped as too wide.
+- **Not done:** Monks Mound (about 290 m across) is over the size limit. Three more Cahokia mounds, three at Mound City, one each at Moundville, Spiro and Angel are still missed.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
@@ -311,3 +320,22 @@ Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: 
 The connector keeps the reports folder in order: an index page, archive, restore and delete tools, and a review file with no locations. Design in `docs/superpowers/specs/2026-12-14-reports-library-design.md`.
 
 - Not done: a survey's area scans still sit beside the other scan folders on disk (the index groups them); the review file is written on request, never sent.
+
+## In-app safeguards removed (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-remove-safeguards-design.md`.
+
+- **Removed:** the first-launch "I understand" screen, the field notice before My location, the privacy warning on the export sheet and the per-find "possibility" line in exported KML, and the law and "possibility" banners on the candidate, find, notebook, hunts, point cloud and profile screens.
+- **Kept:** the sign-in, owner-only RLS, the private `find-snapshots` bucket with signed URLs of at most 1 hour, no automatic sending, the Laws and reporting sheet in Settings (opened by hand), and the scan engine's own evidence text.
+- **Not changed:** the Claude Desktop connector (`mcp/`) keeps its own wording and law notes. No app lock was added.
+
+## Desktop controls (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing new is fetched; no CSP change.
+
+- **Aerial slider:** Layers has an "Aerial opacity" slider (0 to 100%) for the existing USDA NAIP layer. Above 0 turns the layer on; 0 turns it off and keeps the remembered value, which is saved in local prefs and used again by the A key and the next visit.
+- **Zoom buttons:** plus and minus under the rail on a wide screen with a mouse (`min-width: 768px` and `pointer: fine`). Compass still resets north.
+- **Keys** (plain map only: ignored while typing, with Ctrl, Meta or Alt held, or while a sheet or page is open): `+` and `-` zoom, arrow keys pan, `A` aerial on or off, `L` layers, `N` notebook, `S` scan. Escape closes a sheet.
+- **Scale bar:** metres and feet and miles, bottom right, wide screens only. Rail buttons have hover labels.
+- **Side panel:** at `min-width: 1100px` with a mouse, sheets dock at the right (420 px) instead of covering the map; the map stays usable beside them and the controls move clear of the panel. Below that, sheets stay bottom sheets. Full-screen pages still cover the map.
+- **Not done:** a draggable lidar-versus-aerial compare divider.

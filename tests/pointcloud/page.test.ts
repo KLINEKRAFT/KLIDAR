@@ -33,6 +33,13 @@ test('opening the 3D page loads points around the spot and shows the source', as
   expect(s.root.textContent).toMatch(/2 points/);
 });
 
+test('the 3D page keeps its source note and carries no law or possibility banner', async () => {
+  const s = open();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalled());
+  expect(s.root.textContent).toContain('Public 3DEP lidar points.');
+  expect(s.root.textContent).not.toMatch(/not a confirmed site|never dig|do not go to one/i);
+});
+
 test('colour mode, exaggeration, slice and exploded view drive the scene', async () => {
   const s = open();
   await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalled());

@@ -3,8 +3,7 @@ import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { frame } from './aug';
 import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
-import { FIELD_NOTICE_KEY, startGps, stopGps } from '../field/gps';
-import { safeLocal } from '../state/storage';
+import { startGps, stopGps } from '../field/gps';
 import { showToast } from './toast';
 
 function viewLabel(s: AppState): string {
@@ -17,7 +16,7 @@ function viewLabel(s: AppState): string {
 
 export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   const btn = (label: string, name: string, onTap: () => void) => {
-    const b = frame(el('button', { className: 'panel btn', attrs: { 'aria-label': label } }, icon(name)));
+    const b = frame(el('button', { className: 'panel btn', attrs: { 'aria-label': label, title: label } }, icon(name)));
     b.addEventListener('click', onTap);
     return tapTarget(b);
   };
@@ -40,10 +39,9 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   const topo = toggle('topo', 'Historic topo');
   const chips = el('div', { className: 'chips', style: { top: `calc(var(--safe-top) + ${CHIPS_TOP}px)` } }, activeBtn, water.b, topo.b);
 
-  // My location: the field notice first, then a plain on/off toggle.
+  // My location: a plain on/off toggle.
   const locate = btn('My location', 'locate', () => {
     if (store.get().gps.on) { stopGps(store); return; }
-    if (!safeLocal().getItem(FIELD_NOTICE_KEY)) { store.set({ sheet: 'field' }); return; }
     void startGps(store);
   });
   locate.setAttribute('aria-pressed', 'false');
@@ -60,7 +58,13 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
     btn('3D view', 'box', () => { const c = store.get().center; store.set({ page: { name: 'points', lat: c.lat, lng: c.lng, label: 'Map centre' } }); }),
   );
 
-  root.append(menu, chips, rail);
+  // Desktop only (shown by CSS): zoom buttons under the rail. They are separate from the rail so the phone layout is untouched.
+  const zoom = el('div', { className: 'zoom-ctl', style: { top: `calc(var(--safe-top) + ${RAIL_TOP}px)`, gap: `${RAIL_GAP}px` } },
+    btn('Zoom in', 'plus', () => window.dispatchEvent(new CustomEvent('klidar:zoom', { detail: 1 }))),
+    btn('Zoom out', 'minus', () => window.dispatchEvent(new CustomEvent('klidar:zoom', { detail: -1 }))),
+  );
+
+  root.append(menu, chips, rail, zoom);
   const render = (s: AppState) => {
     locate.setAttribute('aria-pressed', String(s.gps.on));
     locate.classList.toggle('on', s.gps.on);

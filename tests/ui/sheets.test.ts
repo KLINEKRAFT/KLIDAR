@@ -185,3 +185,21 @@ test('a pinned area can be moved to the new map centre or cleared', () => {
   expect(s.store.get().detailArea).toBeNull();
   expect(s.root.textContent).not.toMatch(/Pinned ·/);
 });
+
+test('Layers has an Aerial opacity slider that follows the aerial layer and drives it', () => {
+  const s = open('layers');
+  const range = s.root.querySelector<HTMLInputElement>('input[aria-label="Aerial opacity"]')!;
+  expect(range).not.toBeNull();
+  expect(range.value).toBe('0');
+  expect(s.root.textContent).toContain('0%');
+  range.value = '60';
+  range.dispatchEvent(new Event('input'));
+  expect(s.store.get().aerialOpacity).toBe(60);
+  expect(s.store.get().context.aerial).toBe(true);
+  expect(range.value).toBe('60');
+  expect(s.root.textContent).toContain('60%');
+  range.value = '0';
+  range.dispatchEvent(new Event('input'));
+  expect(s.store.get().context.aerial).toBe(false);
+  expect(s.store.get().aerialOpacity).toBe(60);
+});

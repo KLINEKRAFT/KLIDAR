@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runPipeline, type ScanStep } from '../../src/scan/pipeline';
-import { flat, tilted, dome, ditch, ridge, damAcrossValley, loadSpiro } from './synth';
+import { flat, tilted, dome, ditch, ridge, oval, damAcrossValley, loadSpiro } from './synth';
 import type { Grid } from '../../src/scan/grid';
 
 test('a flat field gives no candidates', () => {
@@ -262,4 +262,20 @@ test('a rise in pitted ground is marked down; one pit nearby or a ring ditch is 
   // A ditch round the rise is neither a hollow nor pitted ground.
   const ringed = centre(runPipeline(ditch(base(), 150, 150, 10, 13, 0.4)));
   expect(ringed.alt).toBe('Unknown');
+});
+
+// Seen at Cahokia and Etowah on 2026-12-15: large mounds standing on shared raised ground were
+// traced as one rise 230 to 510 m across, over the 200 m limit, so none of them was reported.
+test('large mounds on shared raised ground are reported one by one', () => {
+  const g = flat(700, 500);
+  oval(g, 350, 250, 240, 130, 1.2);
+  dome(g, 250, 250, 45, 6);
+  dome(g, 450, 250, 45, 6);
+  const big = runPipeline(g).filter((k) => k.diameterM > 60);
+  for (const cx of [250, 450]) {
+    const c = big.find((k) => Math.hypot(k.x - (g.x0 + cx), k.y - (g.y0 - 250)) < 15)!;
+    expect(c).toBeTruthy();
+    expect(c.diameterM).toBeLessThan(120);
+    expect(c.alt).toBe('Large rise, natural or built');
+  }
 });

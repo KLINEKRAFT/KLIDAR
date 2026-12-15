@@ -114,7 +114,9 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   };
   // Mounds standing on shared ground are traced as one wide rise; the parts are judged on their own too.
   const blobs = [...findBlobs(g, rise, MIN_RISE_M, undefined, undefined, true), ...splitBlobs(g, rise, MIN_RISE_M)].filter(whole);
-  const large = findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M).filter(whole);
+  // Large mounds on shared raised ground are traced as one rise over the size limit, so the large pass
+  // takes the core of a spread footprint and the parts of a joined one, as the small pass does.
+  const large = [...findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M, true), ...splitBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M)].filter(whole);
   const field = findBlobs(g, rise, FIELD_RISE_M);
   // Long winding ridges (effigies) are found on their own; the pieces of one are not scored as domes.
   const ridges = findRidges(g, roads);

@@ -93,3 +93,30 @@ test('a closed sheet no longer listens for keys', () => {
   key('Escape');
   expect(store.get().sheet).toBe('none');
 });
+
+const wide = (on: boolean) => { window.matchMedia = vi.fn(() => ({ matches: on, addEventListener() {}, removeEventListener() {} })) as never; };
+afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia; });
+
+test('on a wide screen the docked sheet is not modal, lets Tab leave, and still closes on Escape', () => {
+  wide(true);
+  const { store, sheet, byText, key } = setup();
+  store.set({ sheet: 'layers' });
+  expect(sheet()!.getAttribute('aria-modal')).toBe('false');
+  byText('Last').focus();
+  const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  document.activeElement!.dispatchEvent(e);
+  expect(e.defaultPrevented).toBe(false);
+  key('Escape');
+  expect(store.get().sheet).toBe('none');
+});
+
+test('on a narrow screen the sheet stays modal and traps Tab', () => {
+  wide(false);
+  const { store, sheet, byText } = setup();
+  store.set({ sheet: 'layers' });
+  expect(sheet()!.getAttribute('aria-modal')).toBe('true');
+  byText('Last').focus();
+  const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  document.activeElement!.dispatchEvent(e);
+  expect(e.defaultPrevented).toBe(true);
+});

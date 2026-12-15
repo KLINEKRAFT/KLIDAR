@@ -1,4 +1,4 @@
-import { mountGps, startGps, stopGps, FIELD_NOTICE_KEY } from '../../src/field/gps';
+import { mountGps, startGps, stopGps } from '../../src/field/gps';
 import { createStore, initialState, type AppState } from '../../src/state/store';
 
 function fakeGeo() {
@@ -72,8 +72,4 @@ test('the watch pauses while the app is in the background', async () => {
   (doc as unknown as { visibilityState: string }).visibilityState = 'visible';
   doc.dispatchEvent(new Event('visibilitychange'));
   expect(g.spy.watchPosition).toHaveBeenCalledTimes(2);
-});
-
-test('the field notice key is the one the rail checks', () => {
-  expect(FIELD_NOTICE_KEY).toBe('klidar.fieldNotice');
 });

@@ -4,6 +4,7 @@ import type { AppState, Store } from '../state/store';
 import { THEMES } from '../theme/themes';
 import { exportImageTileUrl, createTileHealth, canadaTileUrl } from './terrain';
 import { isLikelyCovered } from './coverage';
+import { scaleControls } from './scale';
 
 // Terrain is drawn gray, darkened, at 90% over the theme background, which tints it to the theme.
 
@@ -33,6 +34,7 @@ export function createMap(container: HTMLElement, store: Store<AppState>): mapli
     },
   });
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'USGS 3DEP · NRCan HRDEM' }), 'top-left');
+  for (const c of scaleControls()) map.addControl(c, 'bottom-right');
 
   const health = createTileHealth(store);
   map.on('error', e => {

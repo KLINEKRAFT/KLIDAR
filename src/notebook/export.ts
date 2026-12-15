@@ -56,7 +56,6 @@ export function findsKml(finds: Find[], snapshotNames: Map<string, string[]>): s
       `Status: ${STATUS_LABEL[f.status]}`, `Score: ${f.score}`, f.confidence ? `Your confidence: ${f.confidence}/5` : '',
       f.height_m != null ? `Rise: ${f.height_m.toFixed(1)} m` : '', f.diameter_m != null ? `Across: ${Math.round(f.diameter_m)} m` : '',
       f.alt ? `Could also be: ${f.alt}` : '', `Last seen: ${f.last_seen.slice(0, 10)}`, f.notes ? `Notes: ${f.notes}` : '',
-      'A possibility, not a confirmed site.',
     ].filter(Boolean).map(esc).join('<br/>');
     const geom = f.outline && f.outline.length >= 3
       ? `<MultiGeometry><Point><coordinates>${f.lng},${f.lat},0</coordinates></Point><Polygon><outerBoundaryIs><LinearRing><coordinates>${closed(f.outline).map((p) => `${p[0]},${p[1]},0`).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></MultiGeometry>`

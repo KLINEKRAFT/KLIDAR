@@ -37,13 +37,14 @@ import { defaultFinds } from './ui/dock';
 import { windowForView } from './elevation/window';
 import { filterDismissed } from './scan/dismissed';
 import { loadPrefs } from './state/prefs';
-import { mountFirstLaunch } from './ui/firstLaunch';
 import { mountLawsSheet } from './ui/lawsSheet';
 import { mountNoCoverage } from './ui/noCoverage';
 import { mountCoverageLayer } from './map/coverageLayer';
 import { mountCandidateSheet } from './ui/candidateSheet';
 import { mountComputedLayer } from './map/computedLayer';
 import { mountContextLayers } from './map/contextLayers';
+import { mountMapControls } from './map/controls';
+import { mountShortcuts } from './ui/shortcuts';
 import { mountWellsLayer } from './map/wellsLayer';
 import { mountTerritoryLayer } from './map/territoryLayer';
 import { requestRender } from './scan/client';
@@ -51,13 +52,12 @@ import { mountHuntsPage } from './hunt/huntsPage';
 import { mountHuntDraw } from './hunt/drawArea';
 import { mountProfileTool } from './profile/profileTool';
 import { mountGps } from './field/gps';
-import { mountFieldSheet } from './field/fieldSheet';
 import { mountPositionLayer } from './field/positionLayer';
 import { mountOfflineSheet } from './offline/offlineSheet';
 import { registerServiceWorker } from './offline/register';
 
 const prefs = loadPrefs();
-const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity });
+const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity, aerialOpacity: prefs.aerialOpacity });
 applyTheme(store.get().theme);
 
 const ui = document.getElementById('ui')!;
@@ -83,6 +83,8 @@ ui.append(sheetRoot);
 mountLayersSheet(sheetRoot, store);
 mountSettings(sheetRoot, store);
 window.addEventListener('klidar:north', () => map.easeTo({ bearing: 0, pitch: 0 }));
+mountMapControls(map);
+mountShortcuts(store);
 mountStatus(statusRoot, store);
 const scanRoot = document.createElement('div');
 ui.append(scanRoot);
@@ -121,7 +123,6 @@ mountTerritoryLayer(map, store);
 mountLawsSheet(sheetRoot, store);
 // Field mode: location (memory only), the first-use notice and offline areas.
 mountGps(store);
-mountFieldSheet(sheetRoot, store);
 mountPositionLayer(map, store, maplibregl.Marker);
 mountOfflineSheet(sheetRoot, store, {
   getView: () => {
@@ -151,11 +152,8 @@ mountRouter(store);
 const sites = defaultService();
 void refreshSites(store, sites).then(() => refreshFinds(store, defaultFinds()));
 getClient()?.auth.onAuthStateChange(() => { void refreshSites(store, sites).then(() => refreshFinds(store, defaultFinds())); });
-const firstRoot = document.createElement('div');
-ui.append(firstRoot);
-mountFirstLaunch(firstRoot, store);
 const bootRoot = document.createElement('div');
 ui.append(bootRoot);
 mountBoot(bootRoot, store, { fontsReady: document.fonts?.ready ?? Promise.resolve() });
 // What a page or sheet covers is taken out of reach of Tab and screen readers.
-mountBackgroundInert(store, document.getElementById('map')!, ui, [pagesRoot, sheetRoot, toastRoot, firstRoot, bootRoot]);
+mountBackgroundInert(store, document.getElementById('map')!, ui, [pagesRoot, sheetRoot, toastRoot, bootRoot]);

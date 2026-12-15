@@ -180,7 +180,6 @@ export function mountFindSheet(root: HTMLElement, store: Store<AppState>, svc: F
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: num }), el('span', { className: 'mono cand-score', text: String(f.score) })),
       f.last_scan_missing ? el('p', { className: 'cap find-missing', text: 'Not found in latest scan' }) : '',
-      el('p', { className: 'hint', text: 'A possibility, not a confirmed site.' }),
       history,
       dir.node,
       el('p', { className: 'mono hint', text: `${f.alt === RIDGE_ALT ? measureLine(f.alt, Math.round(f.diameter_m ?? 0), f.height_m ?? 0) : `${Math.round(f.diameter_m ?? 0)} m across · rise ${(f.height_m ?? 0).toFixed(1)} m`} · ${f.lat.toFixed(5)}, ${f.lng.toFixed(5)}` }),

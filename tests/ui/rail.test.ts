@@ -86,3 +86,28 @@ test('Profile starts the line tool on the map and stops any hunt outline', () =>
   expect(store.get().huntDraw).toBeNull();
   expect(store.get().sheet).toBe('none');
 });
+
+test('the zoom group has Zoom in and Zoom out buttons that send klidar:zoom', () => {
+  const { root } = setup();
+  const group = root.querySelector('.zoom-ctl')!;
+  expect(group).not.toBeNull();
+  const seen: number[] = [];
+  const on = (e: Event) => seen.push((e as CustomEvent<number>).detail);
+  window.addEventListener('klidar:zoom', on);
+  group.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click();
+  group.querySelector<HTMLButtonElement>('[aria-label="Zoom out"]')!.click();
+  window.removeEventListener('klidar:zoom', on);
+  expect(seen).toEqual([1, -1]);
+});
+
+test('every rail and zoom button has a hover label that matches its spoken name', () => {
+  const { root } = setup();
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('button.btn')];
+  expect(buttons.length).toBeGreaterThanOrEqual(9);
+  for (const b of buttons) expect(b.title, b.getAttribute('aria-label') ?? '').toBe(b.getAttribute('aria-label'));
+});
+
+test('the zoom group starts at the top of the rail so it cannot reach the dock on a short laptop screen', () => {
+  const { root } = setup();
+  expect((root.querySelector('.zoom-ctl') as HTMLElement).style.top).toBe('calc(var(--safe-top) + 150px)');
+});

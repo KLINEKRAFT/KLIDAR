@@ -188,9 +188,9 @@ test('an open notebook is not rebuilt by a change that is not about finds', () =
 });
 
 // KL-062
-test('the find sheet and the notebook both say a find is a possibility, not a confirmed site', () => {
-  expect(sheet().root.textContent).toMatch(/possibility, not a confirmed site/i);
-  expect(page().root.textContent).toMatch(/possibilit(y|ies), not (a )?confirmed sites?/i);
+test('the find sheet and the notebook carry no possibility banner', () => {
+  expect(sheet().root.textContent).not.toMatch(/not a confirmed site/i);
+  expect(page().root.textContent).not.toMatch(/not (a )?confirmed sites?/i);
 });
 
 // KL-071

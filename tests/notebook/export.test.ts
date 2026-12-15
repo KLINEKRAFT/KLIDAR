@@ -56,15 +56,19 @@ describe('notebook exports', () => {
     expect(Object.keys(z).sort()).toEqual(['klidar-finds.csv', 'klidar-finds.geojson', 'snapshots/N-07-2.jpg']);
   });
 
-  it('export sheet shows the privacy warning before the buttons', () => {
+  it('export sheet has no warning box and still shows the find count and both buttons', () => {
     const root = document.createElement('div');
-    const store = createStore<AppState>({ ...initialState(), sheet: 'export', finds: [A], account: { email: 'c@x' } } as AppState);
-    mountExportSheet(root, store, fakeFinds({}, [A]));
+    const store = createStore<AppState>({ ...initialState(), sheet: 'export', finds: [A, B], account: { email: 'c@x' } } as AppState);
+    mountExportSheet(root, store, fakeFinds({}, [A, B]));
     const text = root.textContent ?? '';
-    const warn = text.indexOf('exact locations');
-    const kmz = text.indexOf('Google Earth (KMZ)');
-    expect(warn).toBeGreaterThan(-1);
-    expect(kmz).toBeGreaterThan(warn);
+    expect(root.querySelector('.warn-box')).toBeNull();
+    expect(text).not.toMatch(/Archeological Survey|crime|Keep them private/i);
+    expect(text).toContain('2 finds, with snapshots');
+    expect(text).toContain('Google Earth (KMZ)');
     expect(text).toContain('ZIP (CSV, GeoJSON, images)');
+  });
+
+  it('the KML carries no possibility footer', () => {
+    expect(findsKml([A], new Map())).not.toMatch(/not a confirmed site/i);
   });
 });

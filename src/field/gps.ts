@@ -2,7 +2,6 @@
 // The position lives only in the store (memory); it is never saved or sent anywhere.
 import type { AppState, GpsState, Store } from '../state/store';
 
-export const FIELD_NOTICE_KEY = 'klidar.fieldNotice';
 const OFF: GpsState = { on: false, status: 'off', fix: null, heading: null };
 
 export interface GpsDeps { geo?: Geolocation; win?: Window; doc?: Document }

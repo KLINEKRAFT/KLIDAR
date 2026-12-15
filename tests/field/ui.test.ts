@@ -1,45 +1,34 @@
 import { mountRail } from '../../src/ui/rail';
-import { mountFieldSheet } from '../../src/field/fieldSheet';
 import { mountFindSheet } from '../../src/notebook/findSheet';
 import { accuracyRing, positionMarker } from '../../src/field/positionLayer';
 import { fitSize } from '../../src/field/photo';
-import { FIELD_NOTICE_KEY } from '../../src/field/gps';
 import { createStore, initialState, type AppState } from '../../src/state/store';
 import { fakeFinds, mkFind } from '../notebook/fakeFinds';
 
 beforeEach(() => localStorage.clear());
 const btn = (root: ParentNode, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
-test('My location shows the field notice the first time, then turns location on and off', async () => {
+test('the first tap on My location turns location on with no notice, and the next tap turns it off', async () => {
   const store = createStore<AppState>(initialState());
   const root = document.createElement('div');
   mountRail(root, store);
   const loc = root.querySelector<HTMLButtonElement>('[aria-label="My location"]')!;
   loc.click();
-  expect(store.get().sheet).toBe('field');
-  expect(store.get().gps.on).toBe(false);
-  localStorage.setItem(FIELD_NOTICE_KEY, '1');
-  loc.click();
+  expect(store.get().sheet).toBe('none');
   await vi.waitFor(() => expect(store.get().gps.on).toBe(true));
   expect(loc.getAttribute('aria-pressed')).toBe('true');
   loc.click();
   expect(store.get().gps).toMatchObject({ on: false, fix: null });
 });
 
-test('the field notice covers permission, no digging, the law and privacy, and turns location on', async () => {
-  const store = createStore<AppState>({ ...initialState(), sheet: 'field' });
+test('an old klidar.fieldNotice key changes nothing', async () => {
+  localStorage.setItem('klidar.fieldNotice', '1');
+  const store = createStore<AppState>(initialState());
   const root = document.createElement('div');
-  mountFieldSheet(root, store);
-  const t = root.textContent!;
-  expect(t).toMatch(/permission/i);
-  expect(t).toMatch(/dig/i);
-  expect(t).toContain('(405) 325-7211');
-  expect(t).toMatch(/stays on this phone/i);
-  expect(t).toMatch(/not a confirmed site|possibilit/i);
-  btn(root, 'Turn on location').click();
-  await vi.waitFor(() => expect(store.get().gps.on).toBe(true));
+  mountRail(root, store);
+  root.querySelector<HTMLButtonElement>('[aria-label="My location"]')!.click();
   expect(store.get().sheet).toBe('none');
-  expect(localStorage.getItem(FIELD_NOTICE_KEY)).toBe('1');
+  await vi.waitFor(() => expect(store.get().gps.on).toBe(true));
 });
 
 test('the position marker turns with the compass and the ring matches the accuracy', () => {
