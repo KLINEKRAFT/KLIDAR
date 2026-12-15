@@ -7,6 +7,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { JobManager } from './jobs.js';
 import { workerPool } from './pool.js';
 import { createTools } from './tools.js';
+import { createReportTools, type ReportDeps } from './report/tools.js';
+import { reportRoutes } from './report/routes.js';
+import { DecisionStore } from './decisions.js';
 import { lidarViews, lidarRelief } from './lidarViews.js';
 import { openFile } from './openFile.js';
 import { lidarPoints } from './lidarPoints.js';
@@ -30,16 +33,25 @@ const jobs = new JobManager(dir, pool, { concurrency: size });
 const surveys = new SurveyManager(dir, jobs);
 // The live view server starts on the first open_live_view, or at start when a page may be waiting for it
 // (see live/controller.ts). Its address (which carries the token) is kept in ~/.klidar and never logged.
-const live = createLiveController({ jobs, surveys, page: livePage, statePath: defaultStatePath(), onStart: () => reindex() });
+// One store for Keep / Not sure / Reject, shared by the served report, the lists and the review file.
+const decisions = new DecisionStore(jobs);
+const reportDeps: ReportDeps = { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile, decisions };
+// The same page server serves the report: its routes come after the server's Host and token checks.
+const live = createLiveController({
+  jobs, surveys, page: livePage, statePath: defaultStatePath(), onStart: () => reindex(),
+  routes: [reportRoutes({ jobs, decisions, deps: reportDeps })],
+});
 const liveUrl = (t: LiveTarget) => live.url(t);
+const reportUrl = (id: string) => live.server()?.reportUrl(id) ?? null;
 const tools = {
-  ...createTools(jobs, { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile }),
-  ...createSurveyTools(surveys, jobs),
-  ...createLibraryTools(jobs, surveys, { open: openFile, liveUrl }),
+  ...createTools(jobs, reportDeps),
+  ...createReportTools({ jobs, ...reportDeps, decisions, ensureServer: live.ensureServer }),
+  ...createSurveyTools(surveys, jobs, { decisions }),
+  ...createLibraryTools(jobs, surveys, { open: openFile, liveUrl, reportUrl, decisions }),
   ...createLiveTools({ jobs, surveys, ensureServer: live.ensureServer, open: openFile }),
 };
 // The index page follows the folder: rewritten when a scan stops and once at start.
-function reindex() { try { writeIndex(jobs, surveys, liveUrl); } catch (e) { console.error(`klidar: index not written: ${e instanceof Error ? e.message : e}`); } }
+function reindex() { try { writeIndex(jobs, surveys, liveUrl, reportUrl); } catch (e) { console.error(`klidar: index not written: ${e instanceof Error ? e.message : e}`); } }
 jobs.onStop(reindex);
 
 const server = new McpServer({ name: 'klidar', version: typeof __KLIDAR_VERSION__ === 'string' ? __KLIDAR_VERSION__ : 'dev' });

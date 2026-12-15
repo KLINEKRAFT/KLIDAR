@@ -1,0 +1,187 @@
+// The showcase's picks and data: which picks become chapters, each chapter's main doubt, and everything the
+// page draws, gathered with the same per-pick work as the report (mcp/report/pick.ts).
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Decision } from '../decisions.js';
+import { readTileOverview, type Job, type JobCandidate } from '../jobs.js';
+import { composeOverview } from '../overview.js';
+import { encodePng } from '../png.js';
+import { pickId } from '../pickId.js';
+import { scrubEvidence } from '../review.js';
+import { STRONG_SCORE } from '../live/snapshot.js';
+import { readCachedAerial } from '../aerial.js';
+import type { PointPatch } from '../lidarPoints.js';
+import { SHEET_TIMEOUT_MS, orNull } from '../tools.js';
+import type { ReliefPatch } from './data.js';
+import { aerialOf, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
+import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
+
+export const MAX_CHAPTERS = 12;
+const DEFAULT_PICKS = 5;
+const MAX_REST = 24;
+const MAX_EVIDENCE = 3;
+const AT_ONCE = 3;
+const HELD = 'Score held at 70';
+
+export type PickRule = 'kept' | { min_score?: number; limit?: number; ranks?: number[] };
+
+/** The scan has no possibilities, so there is nothing to show. */
+export class ShowcaseEmpty extends Error {
+  constructor() { super('This scan has no possibilities to show.'); this.name = 'ShowcaseEmpty'; }
+}
+
+const best = <T extends JobCandidate>(a: T, b: T) => b.score - a.score || a.rank - b.rank;
+
+export function choosePicks<T extends JobCandidate>(cands: T[], decisionOf: (c: T) => Decision | undefined, rule?: PickRule): { picks: T[]; reviewed: boolean } {
+  const sorted = [...cands].sort(best);
+  if (rule && rule !== 'kept') {
+    let out = sorted;
+    if (rule.min_score !== undefined) out = out.filter((c) => c.score >= rule.min_score!);
+    if (rule.ranks) out = out.filter((c) => rule.ranks!.includes(c.rank));
+    const limit = Math.max(0, Math.min(MAX_CHAPTERS, Math.floor(rule.limit ?? MAX_CHAPTERS)));
+    return { picks: out.slice(0, limit), reviewed: true };
+  }
+  const kept = sorted.filter((c) => decisionOf(c)?.decision === 'keep');
+  if (kept.length) return { picks: kept.slice(0, MAX_CHAPTERS), reviewed: true };
+  return { picks: sorted.slice(0, DEFAULT_PICKS), reviewed: false };
+}
+
+const percent = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 100);
+
+export function mainDoubt(c: JobCandidate, d: Decision | undefined, given: string | undefined): string {
+  if (d?.note) return d.note;
+  if (given) return given;
+  if (c.alt && c.alt !== 'Unknown') return `Flagged as a possible ${c.alt.toLowerCase()}.`;
+  const k = c.components;
+  if (k) {
+    // The parts are fractions of their maxima, as the report page's score bars draw them.
+    const parts: [string, number][] = [['Scales', k.persistence], ['Dome match', k.match], ['Roundness', k.roundness], ['Height', k.height]];
+    let low = parts[0];
+    for (const p of parts) if (p[1] < low[1]) low = p;
+    return `${low[0]} is the weak part, at ${percent(low[1])}%.`;
+  }
+  return 'Too large to judge by shape alone.';
+}
+
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+/** A count in words for 0 to 999, first letter capitalised; larger counts in digits with thousands separators. */
+export function wordsFor(n: number): string {
+  if (!Number.isInteger(n) || n < 0 || n > 999) return Math.round(n).toLocaleString('en-US');
+  const under100 = (x: number) => (x < 20 ? ONES[x] : TENS[Math.floor(x / 10)] + (x % 10 ? `-${ONES[x % 10]}` : ''));
+  const w = n < 100 ? under100(n) : `${ONES[Math.floor(n / 100)]} hundred${n % 100 ? ` ${under100(n % 100)}` : ''}`;
+  return w[0].toUpperCase() + w.slice(1);
+}
+
+export interface Chapter {
+  n: string; rank: number; score: number; held: boolean; d: number; h: number; alt: string; evidence: string[]; doubt: string;
+  ringFrac?: number; hillshade?: string; open?: string; contours?: string; aerial?: string; relief?: ReliefPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; coords?: [number, number];
+}
+
+export interface ShowcaseData {
+  title: string; date: string; engine: string; sentence: string; hero: string;
+  band: { possibilities: number; strong: number; top: number; tallest: number; widest: number };
+  chapters: Chapter[];
+  rest: { rank: number; score: number; d: number; thumb?: string }[];
+  ledger: { rank: number; score: number; d: number; h: number; alt: string }[];
+  plate0: { image: string; marks: { n: number; fx: number; fy: number }[] };
+  reviewed: boolean; coordinates: boolean;
+}
+
+const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
+const pngUrl = (png: Uint8Array) => `data:image/png;base64,${b64(png)}`;
+const jpegUrl = (jpg: Uint8Array) => `data:image/jpeg;base64,${b64(jpg)}`;
+const tenth = (v: number) => Math.round(v * 10) / 10;
+
+/** A hillshade the page server already kept for this pick; nothing is read from the lidar for it. */
+function cachedThumb(folder: string, id: string): string | undefined {
+  try {
+    const f = join(folder, 'cache', id, 'hillshade.png');
+    return existsSync(f) ? pngUrl(new Uint8Array(readFileSync(f))) : undefined;
+  } catch { return undefined; }
+}
+
+export async function buildShowcaseData(
+  job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps,
+  o: { decisions: Record<string, Decision>; rule?: PickRule; doubts?: Record<string, string>; title?: string; coordinates: boolean },
+): Promise<ShowcaseData> {
+  if (!cands.length) throw new ShowcaseEmpty();
+  const a = job.area;
+  const idOf = (c: JobCandidate) => pickId(job.id, c);
+  const { picks, reviewed } = choosePicks(cands, (c) => o.decisions[idOf(c)], o.rule);
+  const limit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
+  const aerial = aerialOf(deps);
+  const aerialBy = Date.now() + (deps.aerialBudgetMs ?? AERIAL_BUDGET_MS);
+
+  const clean = composeOverview(job, cands, (i) => readTileOverview(folder, i), 30, false);
+  const overview = pngUrl(encodePng(clean));
+
+  // One chapter's pictures: the same reads as the report's pick detail. A pick that cannot be read still has its chapter.
+  const gather = async (c: JobCandidate): Promise<Chapter> => {
+    const id = idOf(c);
+    const ch: Chapter = {
+      n: String(picks.indexOf(c) + 1).padStart(2, '0'), rank: c.rank, score: c.score, held: c.evidence.some((l) => l.includes(HELD)),
+      d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: c.alt, evidence: c.evidence.slice(0, MAX_EVIDENCE).map(scrubEvidence),
+      doubt: mainDoubt(c, o.decisions[id], o.doubts?.[id]),
+    };
+    const photo = (async (): Promise<Uint8Array | null> => {
+      const kept = readCachedAerial(folder, id);
+      if (kept) return kept;
+      const left = aerialBy - Date.now();
+      if (left <= 0) return null;
+      try { return await orNull(aerial(folder, id, pickAerialUrl(c)), left); } catch { return null; }
+    })();
+    const pts = deps.points ? orNull(deps.points(c), limit).catch(() => null) : Promise.resolve(null);
+    const [read, photoBytes, points] = await Promise.all([readPickLidar(c, deps, limit).catch(() => null), photo, pts]);
+    if (read) {
+      const pngs = panelPngs(read.panels.panels);
+      ch.ringFrac = read.panels.win.ringFrac;
+      ch.hillshade = pngUrl(pngs.hillshade);
+      ch.open = pngUrl(pngs.open);
+      ch.contours = pngUrl(pngs.contours);
+      if (photoBytes) ch.aerial = jpegUrl(photoBytes);
+      if (read.relief) ch.relief = read.relief;
+    }
+    if (points) {
+      // The 3DEP project name usually holds a place name, so it stays out unless coordinates are asked for.
+      const { dataset, ...rest } = points;
+      ch.points = o.coordinates ? points : rest;
+      void dataset;
+    }
+    if (o.coordinates) ch.coords = [c.lat, c.lng];
+    return ch;
+  };
+
+  const chapters: Chapter[] = new Array(picks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, picks.length) }, async () => {
+    for (let i = next++; i < picks.length; i = next++) chapters[i] = await gather(picks[i]);
+  }));
+
+  const chosen = new Set(picks);
+  const rest = [...cands].sort(best).filter((c) => !chosen.has(c)).slice(0, MAX_REST).map((c) => {
+    const thumb = cachedThumb(folder, idOf(c));
+    return { rank: c.rank, score: c.score, d: Math.round(c.diameter_m), ...(thumb ? { thumb } : {}) };
+  });
+
+  const strong = cands.filter((c) => c.score >= STRONG_SCORE).length;
+  const date = job.created.slice(0, 10);
+  return {
+    title: o.title ?? (o.coordinates ? job.name : `Scan of ${date}`),
+    date, engine: job.engine,
+    sentence: `${wordsFor(cands.length)} ${cands.length === 1 ? 'rise' : 'rises'} picked by shape from 1 m lidar. ${strong} score ${STRONG_SCORE} or more.`,
+    hero: overview,
+    band: {
+      possibilities: cands.length, strong, top: cands.reduce((m, c) => Math.max(m, c.score), 0),
+      tallest: tenth(cands.reduce((m, c) => Math.max(m, c.height_m), 0)), widest: Math.round(cands.reduce((m, c) => Math.max(m, c.diameter_m), 0)),
+    },
+    chapters, rest,
+    ledger: [...cands].sort((x, y) => x.rank - y.rank).map((c) => ({ rank: c.rank, score: c.score, d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: c.alt })),
+    plate0: {
+      image: overview,
+      marks: picks.map((c, i) => ({ n: i + 1, fx: (c.lng - a.west) / (a.east - a.west), fy: (a.north - c.lat) / (a.north - a.south) })),
+    },
+    reviewed, coordinates: o.coordinates,
+  };
+}

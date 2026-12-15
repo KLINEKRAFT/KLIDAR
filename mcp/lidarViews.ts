@@ -1,12 +1,12 @@
 // Read the lidar again around one candidate, for its three panels and its 3D relief.
 import { findTiles, type TileRef } from '../src/elevation/tiles.js';
-import { readWindow, windowBounds, windowForView } from '../src/elevation/read.js';
+import { readWindow, windowBounds, windowForView, type UtmWindow } from '../src/elevation/read.js';
 import { fillNoData, type Grid } from '../src/scan/grid.js';
 import { toUtm } from '../src/geo/utm.js';
 import type { JobCandidate } from './jobs.js';
-import { candidatePanels, VIEW_HALF_M } from './views.js';
+import { candidatePanels, panelSet, VIEW_HALF_M, type PanelSet } from './views.js';
 import type { Raster } from './png.js';
-import type { ReliefPatch } from './reportHtml.js';
+import type { ReliefPatch } from './report/data.js';
 
 type Box = [number, number, number, number];
 /** Side of the square the index is asked about, degrees: about 5 km, well inside one 10 km lidar file. */
@@ -34,7 +34,14 @@ export function sharedLookup(find: (b: Box) => Promise<TileRef[]>): (b: Box) => 
 const lookup = sharedLookup((b) => findTiles(b));
 
 type Spot = Pick<JobCandidate, 'lat' | 'lng' | 'diameter_m'>;
-interface Around { g: Grid; cx: number; cy: number }
+interface Around { g: Grid; cx: number; cy: number; zone: number }
+
+/** The UTM window read around a pick; pure, so it is known before any lidar arrives. */
+function viewWindow(c: Spot): UtmWindow {
+  const half = Math.max(VIEW_HALF_M, c.diameter_m * 2);
+  const dLat = half / 111000, dLng = half / (111000 * Math.cos((c.lat * Math.PI) / 180));
+  return windowForView([c.lng - dLng, c.lat - dLat, c.lng + dLng, c.lat + dLat]);
+}
 
 // The panels and the relief are asked for one after the other for the same candidate, so the
 // last few reads are kept and the lidar is fetched once.
@@ -46,12 +53,10 @@ function around(c: Spot): Promise<Around> {
   const had = recent.get(key);
   if (had) return had;
   const p = (async () => {
-    const half = Math.max(VIEW_HALF_M, c.diameter_m * 2);
-    const dLat = half / 111000, dLng = half / (111000 * Math.cos((c.lat * Math.PI) / 180));
-    const win = windowForView([c.lng - dLng, c.lat - dLat, c.lng + dLng, c.lat + dLat]);
+    const win = viewWindow(c);
     const g = fillNoData(await readWindow(await lookup(windowBounds(win)), win));
     const [x, y] = toUtm(c.lng, c.lat, win.zone);
-    return { g, cx: (x - g.x0) / g.cell - 0.5, cy: (g.y0 - y) / g.cell - 0.5 };
+    return { g, cx: (x - g.x0) / g.cell - 0.5, cy: (g.y0 - y) / g.cell - 0.5, zone: win.zone };
   })();
   recent.set(key, p);
   p.catch(() => recent.delete(key));
@@ -63,6 +68,34 @@ export async function lidarViews(c: Spot): Promise<Raster | null> {
   try {
     const { g, cx, cy } = await around(c);
     return candidatePanels(g, cx, cy, c.diameter_m, g.w > 200 ? 1 : 2);
+  } catch {
+    return null;
+  }
+}
+
+/** The pick's diameter over the window's width. */
+export const ringFracOf = (diameterM: number, g: Pick<Grid, 'w' | 'cell'>): number => diameterM / (g.w * g.cell);
+
+/** The ground window a set of panels covers: north-west corner in UTM metres, cell size, size in cells. */
+export interface PickWindow { zone: number; x0: number; y0: number; cell: number; w: number; h: number; ringFrac: number }
+
+/**
+ * The ground window a pick's panels cover, worked out without reading the lidar: readWindow returns a
+ * grid of 1 m cells on exactly this window, so an aerial photo asked for it lines up with the panels.
+ */
+export function pickWindow(c: Spot): PickWindow {
+  const w = viewWindow(c);
+  return { zone: w.zone, x0: w.x0, y0: w.y0, cell: 1, w: w.w, h: w.h, ringFrac: ringFracOf(c.diameter_m, { w: w.w, cell: 1 }) };
+}
+
+/** Clean panels (no ring) for one pick, with the window they cover; null on any failure. */
+export async function lidarPanels(c: Spot): Promise<{ panels: PanelSet; win: PickWindow } | null> {
+  try {
+    const { g, zone } = await around(c);
+    return {
+      panels: panelSet(g),
+      win: { zone, x0: g.x0, y0: g.y0, cell: g.cell, w: g.w, h: g.h, ringFrac: ringFracOf(c.diameter_m, g) },
+    };
   } catch {
     return null;
   }

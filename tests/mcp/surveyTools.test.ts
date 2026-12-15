@@ -4,6 +4,8 @@ import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager, type TileRunner } from '../../mcp/jobs';
 import { SurveyManager } from '../../mcp/surveys';
+import { DecisionStore } from '../../mcp/decisions';
+import { pickId } from '../../mcp/pickId';
 import { areasLine, checksLine, createSurveyTools, readFailure, readSurveyFile } from '../../mcp/surveyTools';
 
 const runner: TileRunner = async (tile) => {
@@ -21,7 +23,8 @@ const setup = (file = FILE) => {
   const jobs = new JobManager(d, runner, { concurrency: 1, retries: 0 });
   const surveys = new SurveyManager(d, jobs);
   const readFile = vi.fn(async (p: string) => { if (p !== '/x/areas.json') throw new Error('That file could not be found or read on this Mac.'); return file; });
-  return { d, jobs, surveys, readFile, tools: createSurveyTools(surveys, jobs, { readFile }) };
+  const decisions = new DecisionStore(jobs);
+  return { d, jobs, surveys, readFile, decisions, tools: createSurveyTools(surveys, jobs, { readFile, decisions }) };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? '').join('\n');
 
@@ -60,6 +63,22 @@ describe('survey tools', () => {
     expect(md).toMatch(/possibilities only/);
     expect(md).toMatch(/Do not dig/);
     expect(md).toMatch(/Keep this file private/);
+  });
+
+  it('survey_candidates shows each pick\'s decision from its own scan and filters by it', async () => {
+    const { tools, surveys, decisions } = setup();
+    const id = /Started survey (\S+)\./.exec(textOf(await tools.import_survey.handler({ path: '/x/areas.json', start: true })))![1];
+    await surveys.idle(id);
+    const [a, b] = surveys.candidates(id);
+    expect(a.jobId).not.toBe(b.jobId);
+    decisions.set(b.jobId, pickId(b.jobId, b), { decision: 'reject', reason: 'natural' });
+    const all = textOf(await tools.survey_candidates.handler({ survey_id: id }));
+    expect(all).toMatch(/^#2 .*decision: rejected \(natural knoll or terrace\)$/m);
+    expect(all).not.toMatch(/^#1 .*decision:/m);
+    const out = textOf(await tools.survey_candidates.handler({ survey_id: id, decision: 'reject' }));
+    expect(out.match(/^#\d+/gm)).toEqual(['#2']);
+    const none = textOf(await tools.survey_candidates.handler({ survey_id: id, decision: 'none' }));
+    expect(none.match(/^#\d+/gm)).toEqual(['#1']);
   });
 
   it('answers with an error for a missing file, a bad file and an unknown survey', async () => {

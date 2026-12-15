@@ -1,0 +1,435 @@
+// @vitest-environment node
+import { mkdtempSync, mkdirSync, readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { unzlibSync } from 'fflate';
+import { JobManager, type TileRunner } from '../../mcp/jobs';
+import { createTools, CHAT_IMAGE_BUDGET } from '../../mcp/tools';
+import { createReportTools, type ReportDeps } from '../../mcp/report/tools';
+import { aerialUrlForArea, aerialUrlForWindow } from '../../mcp/aerial';
+import { pickId } from '../../mcp/pickId';
+import { MARK } from '../../mcp/overview';
+import { pickWindow } from '../../mcp/lidarViews';
+import { raster } from '../../mcp/png';
+import type { ReportData } from '../../mcp/report/data';
+import { DecisionStore } from '../../mcp/decisions';
+import type { LiveServer } from '../../mcp/live/server';
+
+// Made-up ground: a small box with no known site in it.
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.05 };
+const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
+
+const runner: TileRunner = async (tile) => {
+  const lng = (tile.core[0] + tile.core[2]) / 2, lat = (tile.core[1] + tile.core[3]) / 2;
+  return {
+    candidates: [{ lat, lng, outline: [[lng, lat]], score: 60 + tile.idx, height_m: 0.9, diameter_m: 18, evidence: ['Round rise', 'Sharp edge'], alt: 'Sand dune' }],
+    sources: ['TEST_Lidar_2018'],
+  };
+};
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
+const WIN = { zone: 14, x0: 500000, y0: 3900000, cell: 1, w: 8, h: 8, ringFrac: 0.2 };
+const layer = (v: number) => new Uint8ClampedArray(64).fill(v);
+const fakePanels = () => vi.fn(async () => ({ panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN }));
+
+const setup = (over: Partial<ReportDeps> & { ensureServer?: () => Promise<LiveServer> } = {}) => {
+  const d = mkdtempSync(join(tmpdir(), 'klidar-report-'));
+  const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
+  const views = vi.fn(async () => raster(12, 6, [90, 90, 90]));
+  const relief = vi.fn(async () => ({ n: 4, cellM: 10, z: [0, 0, 0, 0, 0, 50, 60, 0, 0, 55, 70, 0, 0, 0, 0, 0] }));
+  const open = vi.fn(async () => {});
+  const points = vi.fn(async () => ({ n: 2, halfM: 75, riseM: 4, dataset: 'TEST_Lidar_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' }));
+  const panels = fakePanels();
+  const aerial = vi.fn(async () => JPEG as Uint8Array | null);
+  const deps: ReportDeps = { views, relief, open, points, panels, aerial, ...over };
+  const decisions = new DecisionStore(jobs);
+  const tools = { ...createTools(jobs, { ...deps, decisions }), ...createReportTools({ jobs, decisions, ...deps }) };
+  return { d, jobs, views, relief, open, points, panels, aerial, decisions, tools };
+};
+const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+
+async function scanned(over: Parameters<typeof setup>[0] = {}, name = 'Demo ground') {
+  const s = setup(over);
+  const r = await s.tools.scan_area.handler({ ...AREA, name });
+  const id = /job ([^\s:]+)/.exec(textOf(r))![1];
+  await s.jobs.idle(id);
+  return { ...s, id };
+}
+
+const pageOf = (d: string, id: string) => readFileSync(join(d, id, 'report.html'), 'utf8');
+const dataOf = (html: string): ReportData => JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1]);
+
+/** Pixels of an 8-bit RGB PNG with no filtering, as mcp/png.ts writes them. */
+function pixels(png: Uint8Array): { w: number; h: number; rgb: Uint8Array } {
+  const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  let o = 8, w = 0, h = 0;
+  const idat: Uint8Array[] = [];
+  while (o < png.length) {
+    const len = dv.getUint32(o), type = String.fromCharCode(...png.subarray(o + 4, o + 8));
+    const body = png.subarray(o + 8, o + 8 + len);
+    if (type === 'IHDR') { w = dv.getUint32(o + 8); h = dv.getUint32(o + 12); }
+    if (type === 'IDAT') idat.push(body);
+    o += 12 + len;
+  }
+  const all = new Uint8Array(idat.reduce((s, b) => s + b.length, 0));
+  let k = 0;
+  for (const b of idat) { all.set(b, k); k += b.length; }
+  const raw = unzlibSync(all), rgb = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y++) rgb.set(raw.subarray(y * (w * 3 + 1) + 1, (y + 1) * (w * 3 + 1)), y * w * 3);
+  return { w, h, rgb };
+}
+const markCount = (png: Uint8Array) => {
+  const { rgb } = pixels(png);
+  let n = 0;
+  for (let i = 0; i < rgb.length; i += 3) if (rgb[i] === MARK[0] && rgb[i + 1] === MARK[1] && rgb[i + 2] === MARK[2]) n++;
+  return n;
+};
+const fromDataUrl = (u: string) => new Uint8Array(Buffer.from(u.slice(u.indexOf(',') + 1), 'base64'));
+
+describe('write_report and the new page', () => {
+  it('write_report saves report.html built by the new page', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    const html = pageOf(d, id);
+    expect(html).toMatch(/^<!doctype html>/i);
+    expect(html).toContain('id="data"');
+    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="${POLICY}">`);
+    expect(html).not.toMatch(/https?:\/\//);
+    const data = dataOf(html);
+    const cands = jobs.candidates(id);
+    expect(data.kind).toBe('scan');
+    expect(data.id).toBe(id);
+    expect(data.picks).toHaveLength(cands.length);
+    expect(data.picks[0].id).toBe(pickId(id, cands[0]));
+    expect(Object.keys(data.details)).toEqual(cands.slice(0, 3).map((c) => pickId(id, c)));
+    const first = data.details[pickId(id, cands[0])];
+    expect(first.evidence).toEqual(['Round rise', 'Sharp edge']);
+    expect(first.ringFrac).toBe(0.2);
+    for (const k of ['hillshade', 'open', 'contours'] as const) expect(first.panels![k]).toMatch(/^data:image\/png;base64,/);
+    expect(pixels(fromDataUrl(first.panels!.contours)).rgb[0]).toBe(200);
+    expect(first.aerial).toMatch(/^data:image\/jpeg;base64,/);
+    expect(data.overviewAerial).toMatch(/^data:image\/jpeg;base64,/);
+    expect(data.reasons.map((r) => r.key)).toEqual(['pond', 'pad', 'road', 'natural', 'tree', 'pit', 'fence', 'artifact', 'other']);
+  });
+
+  it('the overview in the page has no mark colour but overview.png still has', async () => {
+    const { tools, id, d } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    const data = dataOf(pageOf(d, id));
+    expect(markCount(new Uint8Array(readFileSync(join(d, id, 'overview.png'))))).toBeGreaterThan(0);
+    expect(markCount(fromDataUrl(data.overview))).toBe(0);
+    const ov = pixels(fromDataUrl(data.overview));
+    expect(data.aspect).toBeCloseTo(ov.h / ov.w, 6);
+  });
+
+  it('asks for the overview aerial at the overview size and each pick\'s aerial for its panel window', async () => {
+    const { tools, id, d, aerial, jobs } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const ov = pixels(fromDataUrl(dataOf(pageOf(d, id)).overview));
+    const cands = jobs.candidates(id);
+    const folder = join(d, id);
+    expect(aerial).toHaveBeenCalledWith(folder, 'overview', aerialUrlForArea(cands.length ? jobs.get(id)!.area : AREA, ov.w, ov.h));
+    for (const c of cands.slice(0, 2)) expect(aerial).toHaveBeenCalledWith(folder, pickId(id, c), aerialUrlForWindow(pickWindow(c)));
+    expect(aerial).toHaveBeenCalledTimes(3);
+  });
+
+  it('panels that resolve slower than aerialBudgetMs still get their aerial', async () => {
+    const slow = vi.fn(() => new Promise<{ panels: { w: number; h: number; hillshade: Uint8ClampedArray; open: Uint8ClampedArray; contours: Uint8ClampedArray }; win: typeof WIN }>((done) => setTimeout(() => done({ panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }), 900)));
+    // Panels arrive well after the aerial budget has run out; the photos were asked for at the start.
+    const { tools, id, d } = await scanned({ panels: slow, aerialBudgetMs: 400 });
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    const data = dataOf(pageOf(d, id));
+    expect(Object.keys(data.details)).toHaveLength(3);
+    for (const det of Object.values(data.details)) {
+      expect(det.panels).toBeDefined();
+      expect(det.aerial).toMatch(/^data:image\/jpeg;base64,/);
+    }
+  });
+
+  it('aerial photos kept in the folder are used even when the budget has run out', async () => {
+    const aerial = vi.fn(async () => null);
+    const { tools, id, d, jobs } = await scanned({ aerial, aerialBudgetMs: 0 });
+    const c = jobs.candidates(id)[0];
+    mkdirSync(join(d, id, 'aerial'), { recursive: true });
+    writeFileSync(join(d, id, 'aerial', `${pickId(id, c)}.jpg`), JPEG);
+    writeFileSync(join(d, id, 'aerial', 'overview.jpg'), JPEG);
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const data = dataOf(pageOf(d, id));
+    expect(data.overviewAerial).toMatch(/^data:image\/jpeg;base64,/);
+    expect(data.details[pickId(id, c)].aerial).toMatch(/^data:image\/jpeg;base64,/);
+    expect(data.details[pickId(id, jobs.candidates(id)[1])].aerial).toBeUndefined();
+  });
+
+  it('a pick\'s aerial window is the window its panels are read for', () => {
+    const c = { lat: 35.2, lng: -98.34, diameter_m: 18 };
+    const w = pickWindow(c);
+    expect(w.cell).toBe(1);
+    expect(w.ringFrac).toBeCloseTo(18 / w.w, 9);
+    expect(w.w).toBeGreaterThanOrEqual(160);
+    expect(pickWindow({ ...c, diameter_m: 120 }).w).toBeGreaterThan(w.w);
+  });
+
+  it('aerial that fails leaves the report written', async () => {
+    const aerial = vi.fn(async () => null);
+    const { tools, id, d } = await scanned({ aerial });
+    const r = await tools.write_report.handler({ job_id: id, top: 3 });
+    expect(r.isError).toBeFalsy();
+    const data = dataOf(pageOf(d, id));
+    expect(data.overviewAerial).toBeUndefined();
+    for (const det of Object.values(data.details)) expect(det.aerial).toBeUndefined();
+    expect(Object.values(data.details)[0].panels).toBeDefined();
+  });
+
+  it('aerial slower than the budget is left out', async () => {
+    const aerial = vi.fn(() => new Promise<Uint8Array | null>((done) => setTimeout(() => done(JPEG), 4000)));
+    const { tools, id, d } = await scanned({ aerial, aerialBudgetMs: 100 });
+    let late = false;
+    const timer = setTimeout(() => { late = true; }, 2500);
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    clearTimeout(timer);
+    expect(late).toBe(false);
+    const data = dataOf(pageOf(d, id));
+    expect(data.overviewAerial).toBeUndefined();
+    for (const det of Object.values(data.details)) expect(det.aerial).toBeUndefined();
+  });
+
+  it('coordinates false writes no coordinate', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 3, coordinates: false });
+    const html = pageOf(d, id);
+    const data = dataOf(html);
+    expect(data.coordinates).toBe(false);
+    for (const c of jobs.candidates(id)) {
+      expect(html).not.toContain(c.lat.toFixed(3));
+      expect(html).not.toContain(c.lng.toFixed(3));
+    }
+    for (const det of Object.values(data.details)) expect(det.coords).toBeUndefined();
+  });
+
+  it('coordinates are in the page by default, for the detailed picks', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const data = dataOf(pageOf(d, id));
+    const c = jobs.candidates(id)[0];
+    expect(data.coordinates).toBe(true);
+    expect(data.details[pickId(id, c)].coords).toEqual([c.lat, c.lng]);
+  });
+
+  it('a pick whose lidar cannot be read keeps its evidence and has no panels or relief', async () => {
+    const panels = vi.fn(async (c: { rank: number }) => (c.rank === 2 ? null : { panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }));
+    const { tools, id, d, jobs, relief, aerial } = await scanned({ panels });
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    const data = dataOf(pageOf(d, id));
+    const second = data.details[pickId(id, jobs.candidates(id)[1])];
+    expect(second.evidence).toEqual(['Round rise', 'Sharp edge']);
+    expect(second.panels).toBeUndefined();
+    expect(second.aerial).toBeUndefined();
+    expect(second.relief).toBeUndefined();
+    expect(relief).toHaveBeenCalledTimes(2);
+  });
+
+  it('lidar panels that never arrive are left out and the report is still written', async () => {
+    const panels = vi.fn(() => new Promise<null>(() => {}));
+    const { tools, id, d } = await scanned({ panels, sheetTimeoutMs: 30 });
+    const t0 = Date.now();
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    const data = dataOf(pageOf(d, id));
+    for (const det of Object.values(data.details)) expect(det.panels).toBeUndefined();
+  });
+});
+
+// The cases below moved here from tools.test.ts with write_report and open_report.
+describe('write_report and open_report', () => {
+  it('write_report saves a markdown report, an overview and candidate sheets in the job folder', async () => {
+    const { tools, id, d } = await scanned();
+    const r = await tools.write_report.handler({ job_id: id, top: 3 });
+    const folder = join(d, id);
+    expect(textOf(r)).toContain(folder);
+    expect(r.content.some((c) => c.type === 'image')).toBe(true);
+    const md = readFileSync(join(folder, 'report.md'), 'utf8');
+    expect(md).toMatch(/possib/i);
+    expect(md).not.toMatch(/confirmed (mound|site)/i);
+    expect(md).toMatch(/private/i);
+    expect(existsSync(join(folder, 'overview.png'))).toBe(true);
+    expect(readdirSync(join(folder, 'sheets')).sort()).toEqual(['candidate-1.png', 'candidate-2.png', 'candidate-3.png']);
+  });
+
+  it('write_report puts the report and the top sheets in the chat as well as on disk', async () => {
+    const { tools, id } = await scanned();
+    const r = await tools.write_report.handler({ job_id: id, top: 4, show: 2 });
+    const t = textOf(r);
+    expect(t).toMatch(/# KLIDAR area scan: Demo ground/);
+    expect(t).toMatch(/\| Rank \| Score \|/);
+    expect(t).toMatch(/report\.html/);
+    // The overview plus two sheets; the other two sheets are on disk only.
+    expect(r.content.filter((c) => c.type === 'image')).toHaveLength(3);
+    expect(t).toMatch(/Possibility #1/);
+  });
+
+  it('pictures sent to the chat stay inside a size budget; the full ones are on disk', async () => {
+    // Noisy sheets that compress badly, like real hillshade.
+    const noisy = () => { const r = raster(700, 500); let v = 12345; for (let i = 0; i < r.rgb.length; i++) { v ^= v << 13; v ^= v >>> 17; v ^= v << 5; r.rgb[i] = v & 255; } return r; };
+    const { tools, id, d } = await scanned({ views: async () => noisy() });
+    const r = await tools.write_report.handler({ job_id: id, top: 6, show: 6 });
+    const imgs = r.content.filter((c) => c.type === 'image') as { data: string }[];
+    expect(imgs.reduce((s, i) => s + i.data.length, 0)).toBeLessThanOrEqual(CHAT_IMAGE_BUDGET);
+    expect(imgs.length).toBeGreaterThanOrEqual(1);
+    expect(imgs.length).toBeLessThan(7);
+    expect(readdirSync(join(d, id, 'sheets'))).toHaveLength(6);
+    expect(textOf(r)).toMatch(/more sheets are in/);
+  });
+
+  it('write_report saves a self-contained interactive page', async () => {
+    const { tools, id, d, relief } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    const html = pageOf(d, id);
+    expect(html).toMatch(/^<!doctype html>/i);
+    // Nothing is loaded from the network: no links out, no remote scripts, styles, fonts or images.
+    expect(html).not.toMatch(/(src|href)\s*=\s*["']?\s*(https?:)?\/\//i);
+    expect(html).not.toMatch(/@import|url\(\s*["']?https?:/i);
+    expect(html).toMatch(/data:image\/png;base64,/);
+    expect(html).toMatch(/possib/i);
+    expect(html).not.toMatch(/confirmed (mound|site)/i);
+    expect(relief).toHaveBeenCalledTimes(3);
+    const data = dataOf(html);
+    expect(data.picks).toHaveLength(9);
+    expect(data.picks[0].rank).toBe(1);
+    expect(data.details[data.picks[0].id].relief!.n).toBe(4);
+    expect(data.details[data.picks[5].id]).toBeUndefined();
+  });
+
+  it('the page carries the lidar points of the top possibilities for a 3D view like the phone', async () => {
+    const { tools, id, d, points } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 3 });
+    const html = pageOf(d, id);
+    expect(points).toHaveBeenCalledTimes(3);
+    const data = dataOf(html);
+    const first = data.details[data.picks[0].id];
+    expect(first.points!.n).toBe(2);
+    expect(first.points!.dataset).toBe('TEST_Lidar_2018');
+    expect(data.details[data.picks[5].id]).toBeUndefined();
+    expect(html).toMatch(/getContext\('webgl'/);
+    expect(html).toMatch(/Lidar points in 3D/);
+  });
+
+  it('points that are slow to arrive do not hold the report up', async () => {
+    const never = vi.fn(() => new Promise<null>(() => {}));
+    const { tools, id, d } = await scanned({ points: never, pointsBudgetMs: 30 });
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const data = dataOf(pageOf(d, id));
+    const first = data.details[data.picks[0].id];
+    expect(first.points).toBeUndefined();
+    expect(first.relief!.n).toBe(4);
+  });
+
+  it('sheets are drawn a few at a time, not one after the other', async () => {
+    let now = 0, most = 0;
+    const views = vi.fn(async () => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 15)); now--; return raster(12, 6, [90, 90, 90]); });
+    const { tools, id, d } = await scanned({ views });
+    await tools.write_report.handler({ job_id: id, top: 6 });
+    expect(views).toHaveBeenCalledTimes(6);
+    expect(most).toBe(3);
+    expect(readdirSync(join(d, id, 'sheets')).sort()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `candidate-${n}.png`));
+  });
+
+  it('a sheet that never arrives is left out and the report is still written', async () => {
+    const views = vi.fn((c: { rank: number }) => (c.rank === 2 ? new Promise<null>(() => {}) : Promise.resolve(raster(12, 6, [90, 90, 90]))));
+    const { tools, id, d } = await scanned({ views, sheetTimeoutMs: 40 });
+    const t0 = Date.now();
+    const out = await tools.write_report.handler({ job_id: id, top: 3 });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(readdirSync(join(d, id, 'sheets')).sort()).toEqual(['candidate-1.png', 'candidate-3.png']);
+    expect(existsSync(join(d, id, 'report.html'))).toBe(true);
+    expect(textOf(out)).toMatch(/1 sheet could not be drawn in time/);
+  });
+
+  it('when every sheet stalls, the report stops asking after two rounds', async () => {
+    const views = vi.fn(() => new Promise<null>(() => {}));
+    const { tools, id } = await scanned({ views, sheetTimeoutMs: 30 });
+    const out = await tools.write_report.handler({ job_id: id, top: 9 });
+    expect(views.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(textOf(out)).toMatch(/9 sheets could not be drawn in time/);
+  });
+
+  it('the interactive page has no laws panel; the written report keeps the laws', async () => {
+    const { tools, id, d } = await scanned();
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    const html = pageOf(d, id);
+    // Pictures and pick ids are left out first: their letters and digits can spell "1168" or "arpa" by chance.
+    const words = html.replace(/data:[a-z/]+;base64,[A-Za-z0-9+/=]+/g, '').replace(/"[0-9a-f]{12}"/g, '');
+    expect(words).not.toMatch(/Laws and reporting|\b1168\b|\bARPA\b|Archaeological Resources/i);
+    expect(html).toMatch(/possib/i);
+    expect(readFileSync(join(d, id, 'report.md'), 'utf8')).toMatch(/law/i);
+  });
+
+  it('open_report opens the saved page, and asks for a report first when there is none', async () => {
+    const { tools, id, d, open } = await scanned();
+    const none = await tools.open_report.handler({ job_id: id });
+    expect(none.isError).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    const r = await tools.open_report.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    expect(open).toHaveBeenCalledWith(join(d, id, 'report.html'));
+  });
+
+  it('open_report opens the served address', async () => {
+    const reportUrl = vi.fn((id: string) => `http://127.0.0.1:5123/report/${id}?t=secret-token`);
+    const ensureServer = vi.fn(async () => ({ reportUrl } as unknown as LiveServer));
+    const { tools, id, open } = await scanned({ ensureServer });
+    // No report.html is needed first.
+    const r = await tools.open_report.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    expect(ensureServer).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledWith(`http://127.0.0.1:5123/report/${id}?t=secret-token`);
+    const t = textOf(r);
+    expect(t).toMatch(/Opened the report/);
+    expect(t).toMatch(/only reachable from this Mac/);
+    expect(t).not.toContain('secret-token');
+    expect(t).not.toContain('127.0.0.1');
+  });
+
+  it('open_report falls back to the file when the server cannot start', async () => {
+    const ensureServer = vi.fn(async (): Promise<LiveServer> => { throw new Error('port in use'); });
+    const { tools, id, d, open } = await scanned({ ensureServer });
+    const none = await tools.open_report.handler({ job_id: id });
+    expect(none.isError).toBe(true);
+    expect(textOf(none)).toMatch(/write_report/);
+    expect(open).not.toHaveBeenCalled();
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    const r = await tools.open_report.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    expect(open).toHaveBeenCalledWith(join(d, id, 'report.html'));
+    expect(textOf(r)).toMatch(/could not be started/);
+  });
+
+  it('write_report writes the decisions as they stand into the file', async () => {
+    const { tools, id, d, jobs, decisions } = await scanned();
+    const [a, b] = jobs.candidates(id);
+    decisions.set(id, pickId(id, a), { decision: 'keep', note: 'Worth a second look' });
+    decisions.set(id, pickId(id, b), { decision: 'reject', reason: 'pond' });
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const data = dataOf(pageOf(d, id));
+    expect(data.picks.find((x) => x.id === pickId(id, a))).toMatchObject({ decision: 'keep' });
+    expect(data.picks.find((x) => x.id === pickId(id, b))).toMatchObject({ decision: 'reject', reason: 'pond' });
+    expect(data.details[pickId(id, a)].note).toBe('Worth a second look');
+    expect(data.counts).toEqual({ reviewed: 2, keep: 1, unsure: 0, reject: 1 });
+  });
+
+  it('a page with awkward text in a job name cannot break out of its data block', async () => {
+    const { tools, id, d } = await scanned({}, '</script><script>alert(1)</script>');
+    await tools.write_report.handler({ job_id: id, top: 0 });
+    const html = pageOf(d, id);
+    expect(html).not.toMatch(/<script>alert/);
+    expect(html.match(/<\/script>/g)).toHaveLength(2);
+  });
+
+  it('unknown job ids are tool errors, not crashes', async () => {
+    const { tools } = setup();
+    for (const name of ['write_report', 'open_report'] as const) {
+      const r = await tools[name].handler({ job_id: 'nope' });
+      expect(r.isError).toBe(true);
+    }
+  });
+});

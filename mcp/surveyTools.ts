@@ -8,7 +8,9 @@ import type { JobManager } from './jobs.js';
 import type { Tool, ToolResult } from './tools.js';
 import { parseSurvey } from './surveyFile.js';
 import { AREAS_AT_ONCE, type Survey, type SurveyCandidate, type SurveyCounts, type SurveyManager } from './surveys.js';
-import { checksLine } from './tools.js';
+import { checksLine, decisionInput } from './tools.js';
+import { decisionText, passes, type Decision, type DecisionStore } from './decisions.js';
+import { pickId } from './pickId.js';
 export { checksLine };
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -19,6 +21,8 @@ const POSSIBLE = 'These are possibilities only, picked by shape from lidar; none
 export interface SurveyToolDeps {
   /** Read the survey file as text; throws an Error whose message can be shown. */
   readFile?(path: string): Promise<string>;
+  /** Saved decisions; each pick's is read from its own scan's folder. */
+  decisions?: DecisionStore;
 }
 
 /** What to tell the person when a file cannot be opened: the path tried, and whether it is missing or blocked. */
@@ -130,11 +134,12 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
 
     survey_candidates: {
       title: 'Bulk survey possibilities',
-      description: 'One ranked list of possibilities across every area of a bulk survey, each with its area name and its job id and rank there (use those with candidate_views or write_report). Also saves the full list as survey.md in the survey folder.',
+      description: 'One ranked list of possibilities across every area of a bulk survey, each with its area name, its job id and rank there (use those with candidate_views or write_report), and the decision saved in that scan\'s report. The decision filter lists only the picks kept, not sure, rejected, or not decided yet. Also saves the full list as survey.md in the survey folder.',
       inputSchema: {
         ...surveyId,
         min_score: z.number().optional().describe('Only list these scores and up'),
         limit: z.number().int().min(1).max(500).optional().describe('How many to list in the chat (default 50)'),
+        decision: decisionInput,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       async handler(a) {
@@ -151,8 +156,20 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
           '',
         ].join('\n');
         writeFileSync(file, md);
-        const shown = all.slice(0, a.limit ?? 50);
-        return { content: [text([`${all.length} possibilities across ${s.areas.length} areas of ${s.name}; showing ${shown.length}. ${POSSIBLE}`, `The full list is saved at ${file}.`, '', ...shown.map(line)].join('\n'))] };
+        // Each pick's decision is saved with its own scan, so each scan's file is read once.
+        const byJob = new Map<string, Record<string, Decision>>();
+        const decisionOf = (c: SurveyCandidate): Decision | undefined => {
+          if (!deps.decisions) return undefined;
+          if (!byJob.has(c.jobId)) byJob.set(c.jobId, deps.decisions.all(c.jobId));
+          return byJob.get(c.jobId)![pickId(c.jobId, c)];
+        };
+        const picked = all.map((c) => ({ c, d: decisionOf(c) })).filter(({ d }) => passes(d, a.decision));
+        const shown = picked.slice(0, a.limit ?? 50);
+        const head = a.decision
+          ? `${picked.length} of ${all.length} possibilities across ${s.areas.length} areas of ${s.name} have that decision; showing ${shown.length}.`
+          : `${all.length} possibilities across ${s.areas.length} areas of ${s.name}; showing ${shown.length}.`;
+        const lines = shown.map(({ c, d }) => [line(c), decisionText(d)].filter(Boolean).join('  '));
+        return { content: [text([`${head} ${POSSIBLE}`, `The full list is saved at ${file}.`, '', ...lines].join('\n'))] };
       },
     },
 
