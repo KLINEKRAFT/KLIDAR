@@ -56,6 +56,8 @@ const types = (events: LiveEvent[]) => events.map((e) => e.type === 'tile' ? `ti
 
 describe('live hub', () => {
   it('sends a snapshot on subscribe', async () => {
+    // The snapshot carries how long the scan has run, so the clock is held still to compare two builds.
+    vi.useFakeTimers({ toFake: ['Date'] });
     const h = held();
     const { jobs, surveys, hub } = setup(h.run);
     const r = jobs.start(TWO, { name: 'Two' });
@@ -64,6 +66,7 @@ describe('live hub', () => {
     hub.subscribe({ kind: 'job', id: r.data.id }, (e) => got.push(e));
     expect(got).toHaveLength(1);
     expect(got[0]).toEqual({ type: 'snapshot', data: buildSnapshot({ kind: 'job', id: r.data.id }, jobs, surveys) });
+    vi.useRealTimers();
     h.release();
     await jobs.idle(r.data.id);
   });

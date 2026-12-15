@@ -218,6 +218,12 @@ export class JobManager {
     return { perMin, minLeft: Math.max(1, Math.ceil((job.tiles - finished) / perMin)) };
   }
 
+  /** Milliseconds a scan has been running since it last started or resumed. Null when it is not running, so a pause or a restart begins again from zero. */
+  runningFor(id: string): number | null {
+    const ctl = this.running.get(id);
+    return ctl ? Math.max(0, Date.now() - ctl.started) : null;
+  }
+
   get(id: string): Job | undefined { return this.jobs.get(id); }
 
   /** Jobs newest first; archived ones only when asked for. */

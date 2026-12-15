@@ -5,7 +5,7 @@ import type { LiveProgress, LiveSnapshot, LiveTile } from '../../mcp/live/snapsh
 
 // jsdom ships without type declarations here, so it is loaded through require with the small surface used.
 interface Dom { window: Window & typeof globalThis & { EventSource: unknown }; serialize(): string }
-type JsdomCtor = new (html: string, o: { runScripts: 'dangerously'; url: string; beforeParse(w: Window & { EventSource: unknown }): void }) => Dom;
+type JsdomCtor = new (html: string, o: { runScripts: 'dangerously'; url: string; beforeParse(w: Window & { EventSource: unknown; Date: DateConstructor }): void }) => Dom;
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: JsdomCtor };
 
 type Listener = (e: { data: string }) => void;
@@ -24,7 +24,7 @@ class FakeEventSource {
 }
 
 const progress = (over: Partial<LiveProgress> = {}): LiveProgress => ({
-  state: 'running', done: 1, total: 3, perMin: 2, minLeft: 1, candidates: 0, strong: 0,
+  state: 'running', done: 1, total: 3, perMin: 2, minLeft: 1, runMs: 0, candidates: 0, strong: 0,
   areas: [{ name: 'Area one', tiles: 3, read: 1, state: 'running' }], ...over,
 });
 
@@ -42,7 +42,7 @@ function load(name = 'Demo') {
   const dom = new JSDOM(html, {
     runScripts: 'dangerously',
     url: 'http://127.0.0.1:4000/live/demo-1?t=tok',
-    beforeParse(w) { w.EventSource = FakeEventSource; },
+    beforeParse(w) { w.EventSource = FakeEventSource; w.Date = Date; },
   });
   const doc = dom.window.document;
   const source = () => FakeEventSource.made[FakeEventSource.made.length - 1];
@@ -279,5 +279,58 @@ describe('livePage', () => {
 
   it('turns motion off for reduced motion', () => {
     expect(livePage({ id: 'demo-1', token: 'tok', name: 'Demo' })).toContain('prefers-reduced-motion: reduce');
+  });
+
+  describe('time running', () => {
+    const clock = (doc: Document) => doc.getElementById('clock') as HTMLElement;
+    const shown = (doc: Document) => (doc.getElementById('clock-v') as HTMLElement).textContent;
+
+    it('shows nothing until the connector reports a running time', () => {
+      const { doc, source } = load();
+      expect(clock(doc).hidden).toBe(true);
+      source().emit('snapshot', snapshot({ progress: progress({ state: 'cancelled', runMs: null }) }));
+      expect(clock(doc).hidden).toBe(true);
+    });
+
+    it('shows minutes and seconds, then hours, and counts up each second', () => {
+      vi.useFakeTimers();
+      const { doc, source } = load();
+      source().emit('snapshot', snapshot({ progress: progress({ runMs: 65_000 }) }));
+      expect(clock(doc).hidden).toBe(false);
+      expect(shown(doc)).toBe('1:05');
+      vi.advanceTimersByTime(3_000);
+      expect(shown(doc)).toBe('1:08');
+      source().emit('progress', progress({ runMs: 3_725_000 }));
+      expect(shown(doc)).toBe('1:02:05');
+    });
+
+    it('keeps the last time when paused or finished, and stops counting', () => {
+      vi.useFakeTimers();
+      const { doc, source } = load();
+      source().emit('snapshot', snapshot({ progress: progress({ runMs: 10_000 }) }));
+      vi.advanceTimersByTime(5_000);
+      source().emit('progress', progress({ state: 'cancelled', runMs: null }));
+      expect(shown(doc)).toBe('0:15');
+      vi.advanceTimersByTime(60_000);
+      expect(shown(doc)).toBe('0:15');
+    });
+
+    it('stops counting when the connector goes away and carries on from the new report', () => {
+      vi.useFakeTimers();
+      const { doc, source } = load();
+      const first = source();
+      first.emit('snapshot', snapshot({ progress: progress({ runMs: 20_000 }) }));
+      vi.advanceTimersByTime(2_000);
+      first.emit('error');
+      vi.advanceTimersByTime(30_000);
+      expect(shown(doc)).toBe('0:22');
+      vi.advanceTimersByTime(10_000);
+      const second = source();
+      expect(second).not.toBe(first);
+      second.emit('snapshot', snapshot({ progress: progress({ runMs: 1_000 }) }));
+      expect(shown(doc)).toBe('0:01');
+      vi.advanceTimersByTime(1_000);
+      expect(shown(doc)).toBe('0:02');
+    });
   });
 });
