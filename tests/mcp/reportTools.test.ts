@@ -45,8 +45,9 @@ const setup = (over: Partial<ReportDeps> & { ensureServer?: () => Promise<LiveSe
   const aerial = vi.fn(async () => JPEG as Uint8Array | null);
   const deps: ReportDeps = { views, relief, open, points, panels, aerial, ...over };
   const decisions = new DecisionStore(jobs);
-  const tools = { ...createTools(jobs, { ...deps, decisions }), ...createReportTools({ jobs, decisions, ...deps }) };
-  return { d, jobs, views, relief, open, points, panels, aerial, decisions, tools };
+  const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
+  const tools = { ...createTools(jobs, { ...deps, decisions }), ...createReportTools({ jobs, surveys, decisions, ...deps }) };
+  return { d, jobs, surveys, views, relief, open, points, panels, aerial, decisions, tools };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
@@ -544,7 +545,7 @@ describe('write_showcase', () => {
     const d = mkdtempSync(join(tmpdir(), 'klidar-report-'));
     const jobs = new JobManager(d, async () => ({ candidates: [], sources: ['TEST_Lidar_2018'] }), { concurrency: 3, retries: 0 });
     const open = vi.fn(async () => {});
-    const tools = createReportTools({ jobs, decisions: new DecisionStore(jobs), views: vi.fn(async () => null), open });
+    const tools = createReportTools({ jobs, surveys: new SurveyManager(d, jobs), decisions: new DecisionStore(jobs), views: vi.fn(async () => null), open });
     const s = jobs.start(AREA, { name: 'Empty ground' });
     if ('error' in s) throw new Error(s.error);
     await jobs.idle(s.data.id);
@@ -560,5 +561,109 @@ describe('write_showcase', () => {
     const t = textOf(await tools.write_showcase.handler({ job_id: id, open: false }));
     expect(t).not.toMatch(/https?:\/\//);
     expect((await tools.write_showcase.handler({ job_id: 'nope' })).isError).toBe(true);
+  });
+});
+
+describe('the report and showcase of a survey', () => {
+  // Made-up ground: two 300 m circles, nowhere in particular. Each tile's picks sit near its north-west corner,
+  // inside the circle; the first area's score higher than the second's.
+  const nearCorner: TileRunner = async (t) => {
+    const lat = t.core[3] - 300 / 111000, lng = t.core[0] + 300 / (111000 * Math.cos((t.core[3] * Math.PI) / 180));
+    const top = t.core[1] < 30.05 ? 80 : 70;
+    return {
+      candidates: [
+        { lat, lng, outline: [[lng, lat]], score: top, height_m: 1.2, diameter_m: 18, evidence: ['Round rise'], alt: 'Unknown' },
+        { lat: lat - 0.0005, lng, outline: [[lng, lat]], score: top - 20, height_m: 0.8, diameter_m: 12, evidence: ['Low rise'], alt: 'Unknown' },
+      ],
+      sources: ['TEST_Lidar_2018'],
+    };
+  };
+
+  async function surveyed() {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-report-survey-'));
+    const jobs = new JobManager(d, nearCorner, { concurrency: 2, retries: 0 });
+    const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
+    const open = vi.fn(async () => {});
+    const panels = fakePanels();
+    const aerial = vi.fn(async () => JPEG as Uint8Array | null);
+    const decisions = new DecisionStore(jobs);
+    const tools = createReportTools({ jobs, surveys, decisions, views: vi.fn(async () => null), panels, aerial, open });
+    const parsed = parseSurvey(JSON.stringify({ name: 'Test survey', areas: [{ name: 'Spot 1', lat: 30.0, lng: -100.0, radius_m: 300 }, { name: 'Spot 2', lat: 30.1, lng: -100.0, radius_m: 300 }] }));
+    if ('error' in parsed) throw new Error(parsed.error);
+    const s = surveys.start(parsed.data);
+    await surveys.idle(s.id);
+    const lone = jobs.start(AREA, { name: 'Lone ground' });
+    if ('error' in lone) throw new Error(lone.error);
+    await jobs.idle(lone.data.id);
+    return { d, jobs, surveys, decisions, tools, open, aerial, s: surveys.get(s.id)!, lone: lone.data.id, all: surveys.candidates(s.id) };
+  }
+
+  it('write_report with a survey_id writes survey.html', async () => {
+    const { tools, surveys, s, all, jobs, aerial } = await surveyed();
+    expect(all.length).toBe(4);
+    const r = await tools.write_report.handler({ survey_id: s.id, top: 2 });
+    expect(r.isError).toBeFalsy();
+    const file = join(surveys.folder(s.id), 'survey.html');
+    expect(existsSync(file)).toBe(true);
+    const html = readFileSync(file, 'utf8');
+    expect(html).toContain(`content="${POLICY}"`);
+    expect(html).not.toMatch(/https?:\/\//);
+    const data = dataOf(html);
+    expect(data.kind).toBe('survey');
+    expect(data.picks.map((p) => p.rank)).toEqual([1, 2, 3, 4]);
+    expect(data.picks.map((p) => p.area)).toEqual([0, 1, 0, 1]);
+    expect(Object.keys(data.details)).toEqual(all.slice(0, 2).map((c) => pickId(c.jobId, c)));
+    expect(data.overviewAerial).toBeUndefined();
+    expect((data.facts as { areas: { name: string }[] }).areas.map((a) => a.name)).toEqual(['Spot 1', 'Spot 2']);
+    // Each pick's photo is kept in the folder of the scan it belongs to.
+    for (const c of all.slice(0, 2)) expect(aerial).toHaveBeenCalledWith(jobs.folder(c.jobId), pickId(c.jobId, c), expect.any(String));
+    expect(textOf(r)).toContain(file);
+    expect(r.content.some((c) => c.type === 'image')).toBe(true);
+    expect(existsSync(join(jobs.folder(all[0].jobId), 'report.html'))).toBe(false);
+  });
+
+  it('write_showcase with a survey_id uses kept picks from every area', async () => {
+    const { tools, surveys, s, all, decisions, open } = await surveyed();
+    const a = all.find((c) => c.area === 'Spot 1')!, b = all.find((c) => c.area === 'Spot 2')!;
+    decisions.set(a.jobId, pickId(a.jobId, a), { decision: 'keep' });
+    decisions.set(b.jobId, pickId(b.jobId, b), { decision: 'keep' });
+    const r = await tools.write_showcase.handler({ survey_id: s.id, doubts: { [String(b.overall)]: 'Could be a spoil heap' } });
+    expect(r.isError).toBeFalsy();
+    const file = join(surveys.folder(s.id), 'showcase.html');
+    expect(existsSync(file)).toBe(true);
+    const html = readFileSync(file, 'utf8');
+    expect((html.match(/<section class="chapter /g) ?? []).length).toBe(2);
+    expect(html).toContain('Could be a spoil heap');
+    expect(html).toContain(`Survey of ${s.created.slice(0, 10)}`);
+    expect(html).not.toContain('Test survey');
+    expect(html).not.toContain('Spot 1');
+    expect(textOf(r)).toMatch(/2 chapters/);
+    expect(textOf(r)).toContain('every area');
+    expect(open).toHaveBeenCalledWith(file);
+  });
+
+  it('giving both ids or neither is refused in words', async () => {
+    const { tools, s, lone } = await surveyed();
+    for (const name of ['write_report', 'open_report', 'write_showcase'] as const) {
+      const both = await tools[name].handler({ job_id: lone, survey_id: s.id });
+      expect(both.isError, name).toBe(true);
+      expect(textOf(both)).toBe('Give either a job_id or a survey_id, not both.');
+      const neither = await tools[name].handler({});
+      expect(neither.isError, name).toBe(true);
+      expect(textOf(neither)).toBe('Give a job_id for one scan or a survey_id for a survey.');
+      const unknown = await tools[name].handler({ survey_id: 'no-such-survey' });
+      expect(unknown.isError, name).toBe(true);
+    }
+  });
+
+  it('open_report with a survey_id opens the served survey and never says its address', async () => {
+    const { jobs, surveys, decisions, open, s } = await surveyed();
+    const reportUrl = vi.fn((id: string) => `http://127.0.0.1:9/report/${id}?t=secret`);
+    const tools = createReportTools({ jobs, surveys, decisions, views: vi.fn(async () => null), open, ensureServer: async () => ({ reportUrl }) as unknown as LiveServer });
+    const r = await tools.open_report.handler({ survey_id: s.id });
+    expect(r.isError).toBeFalsy();
+    expect(open).toHaveBeenCalledWith(`http://127.0.0.1:9/report/${s.id}?t=secret`);
+    expect(textOf(r)).not.toContain('secret');
+    expect(textOf(r)).not.toMatch(/https?:\/\//);
   });
 });

@@ -306,6 +306,18 @@ describe('index live view link', () => {
     expect(html).not.toMatch(COORD);
   });
 
+  it("a survey's row links to its served report and to survey.html when it exists", async () => {
+    const { jobs, surveys, survey } = await setup();
+    const reportUrl = (id: string) => `http://127.0.0.1:5000/report/${id}?t=abc`;
+    const before = buildIndexHtml(jobs, surveys, undefined, reportUrl);
+    expect(before).toContain(`href="${reportUrl(survey)}">Review survey</a>`);
+    expect(before).not.toContain('survey.html');
+    writeFileSync(join(surveys.folder(survey), 'survey.html'), '<html></html>');
+    const html = buildIndexHtml(jobs, surveys, undefined, reportUrl);
+    expect(html).toContain(`href="surveys/${survey}/survey.html">Survey report</a>`);
+    expect(buildIndexHtml(jobs, surveys, undefined, () => null)).not.toContain('Review survey');
+  });
+
   it('keeps the link whenever the library tools rewrite the index', async () => {
     const { d, jobs, surveys, survey } = await running();
     const open = vi.fn(async () => {});
