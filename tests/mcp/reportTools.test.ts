@@ -264,7 +264,7 @@ describe('write_report and the new page', () => {
 
   it('a pick whose lidar cannot be read keeps its evidence and has no panels or surface', async () => {
     const panels = vi.fn(async (c: { rank: number }) => (c.rank === 2 ? null : { panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }));
-    const { tools, id, d, jobs, surface, aerial } = await scanned({ panels });
+    const { tools, id, d, jobs, surface } = await scanned({ panels });
     await tools.write_report.handler({ job_id: id, top: 3 });
     const data = dataOf(pageOf(d, id));
     const second = data.details[pickId(id, jobs.candidates(id)[1])];

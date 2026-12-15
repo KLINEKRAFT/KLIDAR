@@ -103,7 +103,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
     window.dispatchEvent(new CustomEvent('klidar:flyto', { detail: { lng: c.lng, lat: c.lat, zoom: 17 } }));
   };
 
-  const listView = (s: AppState): HTMLElement[] => {
+  const listView = (_s: AppState): HTMLElement[] => {
     const add = tapTarget(el('button', { className: 'accent cap', text: 'New hunt' }));
     add.addEventListener('click', () => store.set({ page: { name: 'map' }, huntDraw: { points: [] }, sheet: 'none' }));
     const rows = (hunts ?? []).map((h) => {

@@ -52,7 +52,7 @@ export function mountComputedLayer(map: maplibregl.Map, store: Store<AppState>, 
     canvas ??= document.createElement('canvas');
     if (canvas.width !== r.w) canvas.width = r.w;
     if (canvas.height !== r.h) canvas.height = r.h;
-    let ctx: CanvasRenderingContext2D | null = null;
+    let ctx: CanvasRenderingContext2D | null;
     try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
     ctx?.putImageData(new ImageData(r.rgba as unknown as Uint8ClampedArray<ArrayBuffer>, r.w, r.h), 0, 0);
     remove();
