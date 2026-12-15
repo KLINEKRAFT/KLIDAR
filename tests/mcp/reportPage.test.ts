@@ -6,7 +6,7 @@ import type { PickDetail, PickSummary, ReportData } from '../../mcp/report/data'
 
 // jsdom ships without type declarations here, so it is loaded through require with the small surface used.
 interface Dom { window: Window & typeof globalThis }
-type JsdomCtor = new (html: string, o: { runScripts: 'dangerously'; url: string }) => Dom;
+type JsdomCtor = new (html: string, o: { runScripts: 'dangerously'; url: string; beforeParse?(w: Window & typeof globalThis): void }) => Dom;
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: JsdomCtor };
 
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
@@ -29,7 +29,8 @@ const data = (picks: PickSummary[], over: Partial<ReportData> = {}): ReportData 
 
 function load(d: ReportData) {
   const html = reportPage({ mode: 'file', data: d });
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1/report.html' });
+  // jsdom has no canvas; a stub that answers null (as a browser with no 2D or WebGL would) keeps its log quiet.
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1/report.html', beforeParse(w) { w.HTMLCanvasElement.prototype.getContext = (() => null) as never; } });
   return { html, dom, doc: dom.window.document };
 }
 

@@ -59,15 +59,24 @@ export async function fetchAerial(u: string, fetcher: Fetcher = fetch as unknown
 
 const NAME = /^[a-z0-9-]{1,64}$/;
 
-/** Reads `<folder>/aerial/<name>.jpg` when present, else fetches and keeps it. Nothing is written on failure. */
-export async function cachedAerial(folder: string, name: string, u: string, fetcher?: Fetcher): Promise<Uint8Array | null> {
+/** The photo kept as `<folder>/aerial/<name>.jpg`, or null when there is none. Reads the disk only. */
+export function readCachedAerial(folder: string, name: string): Uint8Array | null {
   if (!NAME.test(name)) return null;
   const file = join(folder, 'aerial', name + '.jpg');
   try {
     if (existsSync(file)) return new Uint8Array(readFileSync(file));
   } catch {
-    // fall through to a fresh fetch
+    // treated as not kept
   }
+  return null;
+}
+
+/** Reads `<folder>/aerial/<name>.jpg` when present, else fetches and keeps it. Nothing is written on failure. */
+export async function cachedAerial(folder: string, name: string, u: string, fetcher?: Fetcher): Promise<Uint8Array | null> {
+  if (!NAME.test(name)) return null;
+  const file = join(folder, 'aerial', name + '.jpg');
+  const kept = readCachedAerial(folder, name);
+  if (kept) return kept;
   const got = await fetchAerial(u, fetcher);
   if (!got) return null;
   try {

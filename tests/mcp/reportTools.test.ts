@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unzlibSync } from 'fflate';
@@ -9,6 +9,7 @@ import { createReportTools, type ReportDeps } from '../../mcp/report/tools';
 import { aerialUrlForArea, aerialUrlForWindow } from '../../mcp/aerial';
 import { pickId } from '../../mcp/pickId';
 import { MARK } from '../../mcp/overview';
+import { pickWindow } from '../../mcp/lidarViews';
 import { raster } from '../../mcp/png';
 import type { ReportData } from '../../mcp/report/data';
 
@@ -125,8 +126,43 @@ describe('write_report and the new page', () => {
     const cands = jobs.candidates(id);
     const folder = join(d, id);
     expect(aerial).toHaveBeenCalledWith(folder, 'overview', aerialUrlForArea(cands.length ? jobs.get(id)!.area : AREA, ov.w, ov.h));
-    for (const c of cands.slice(0, 2)) expect(aerial).toHaveBeenCalledWith(folder, pickId(id, c), aerialUrlForWindow(WIN));
+    for (const c of cands.slice(0, 2)) expect(aerial).toHaveBeenCalledWith(folder, pickId(id, c), aerialUrlForWindow(pickWindow(c)));
     expect(aerial).toHaveBeenCalledTimes(3);
+  });
+
+  it('panels that resolve slower than aerialBudgetMs still get their aerial', async () => {
+    const slow = vi.fn(() => new Promise<{ panels: { w: number; h: number; hillshade: Uint8ClampedArray; open: Uint8ClampedArray; contours: Uint8ClampedArray }; win: typeof WIN }>((done) => setTimeout(() => done({ panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }), 120)));
+    const { tools, id, d } = await scanned({ panels: slow, aerialBudgetMs: 60 });
+    await tools.write_report.handler({ job_id: id, top: 6 });
+    const data = dataOf(pageOf(d, id));
+    expect(Object.keys(data.details)).toHaveLength(6);
+    for (const det of Object.values(data.details)) {
+      expect(det.panels).toBeDefined();
+      expect(det.aerial).toMatch(/^data:image\/jpeg;base64,/);
+    }
+  });
+
+  it('aerial photos kept in the folder are used even when the budget has run out', async () => {
+    const aerial = vi.fn(async () => null);
+    const { tools, id, d, jobs } = await scanned({ aerial, aerialBudgetMs: 0 });
+    const c = jobs.candidates(id)[0];
+    mkdirSync(join(d, id, 'aerial'), { recursive: true });
+    writeFileSync(join(d, id, 'aerial', `${pickId(id, c)}.jpg`), JPEG);
+    writeFileSync(join(d, id, 'aerial', 'overview.jpg'), JPEG);
+    await tools.write_report.handler({ job_id: id, top: 2 });
+    const data = dataOf(pageOf(d, id));
+    expect(data.overviewAerial).toMatch(/^data:image\/jpeg;base64,/);
+    expect(data.details[pickId(id, c)].aerial).toMatch(/^data:image\/jpeg;base64,/);
+    expect(data.details[pickId(id, jobs.candidates(id)[1])].aerial).toBeUndefined();
+  });
+
+  it('a pick\'s aerial window is the window its panels are read for', () => {
+    const c = { lat: 35.2, lng: -98.34, diameter_m: 18 };
+    const w = pickWindow(c);
+    expect(w.cell).toBe(1);
+    expect(w.ringFrac).toBeCloseTo(18 / w.w, 9);
+    expect(w.w).toBeGreaterThanOrEqual(160);
+    expect(pickWindow({ ...c, diameter_m: 120 }).w).toBeGreaterThan(w.w);
   });
 
   it('aerial that fails leaves the report written', async () => {
@@ -175,7 +211,7 @@ describe('write_report and the new page', () => {
     expect(data.details[pickId(id, c)].coords).toEqual([c.lat, c.lng]);
   });
 
-  it('a pick whose lidar cannot be read keeps its evidence, and no relief or aerial is asked for it', async () => {
+  it('a pick whose lidar cannot be read keeps its evidence and has no panels or relief', async () => {
     const panels = vi.fn(async (c: { rank: number }) => (c.rank === 2 ? null : { panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }));
     const { tools, id, d, jobs, relief, aerial } = await scanned({ panels });
     await tools.write_report.handler({ job_id: id, top: 3 });
@@ -186,7 +222,6 @@ describe('write_report and the new page', () => {
     expect(second.aerial).toBeUndefined();
     expect(second.relief).toBeUndefined();
     expect(relief).toHaveBeenCalledTimes(2);
-    expect(aerial).toHaveBeenCalledTimes(3);
   });
 
   it('lidar panels that never arrive are left out and the report is still written', async () => {

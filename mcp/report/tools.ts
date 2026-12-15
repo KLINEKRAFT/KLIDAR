@@ -9,9 +9,9 @@ import { encodePng, pasteGray, raster, shrink } from '../png.js';
 import { composeOverview } from '../overview.js';
 import { buildReport } from '../report.js';
 import type { PointPatch } from '../lidarPoints.js';
-import { lidarPanels, type PickWindow } from '../lidarViews.js';
+import { lidarPanels, pickWindow, type PickWindow } from '../lidarViews.js';
 import type { PanelSet } from '../views.js';
-import { aerialUrlForArea, aerialUrlForWindow, cachedAerial } from '../aerial.js';
+import { aerialUrlForArea, aerialUrlForWindow, cachedAerial, readCachedAerial } from '../aerial.js';
 import { pickId } from '../pickId.js';
 import { factsFor, summarise, REJECT_REASONS, type DecisionKind, type PickDetail, type ReliefPatch, type ReportData } from './data.js';
 import { reportPage } from './page.js';
@@ -72,15 +72,19 @@ interface Gathered { panels?: { panels: PanelSet; win: PickWindow }; relief?: Re
 
 /**
  * The file-mode data for one scan: the clean overview, every pick's summary, and for the top `top` picks
- * their panels, aerial photo, relief and points. Panels, aerial and points are read a few at a time; aerial
- * as a whole stops at its budget and whatever has not arrived is left out, so the report always arrives.
+ * their panels, aerial photo, relief and points. Panels and points are read a few at a time. Every aerial
+ * request starts at once and they share one budget; photos kept in the folder are always used, and anything
+ * not in by the budget is left out, so the report always arrives.
  */
 export async function buildScanData(job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps, o: { top: number; coordinates: boolean; decisions?: Decisions }): Promise<ReportData> {
   const aerial = deps.aerial ?? ((f: string, n: string, u: string) => cachedAerial(f, n, u));
   const panels = deps.panels ?? lidarPanels;
   const limit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
   const aerialBy = Date.now() + (deps.aerialBudgetMs ?? AERIAL_BUDGET_MS);
+  // A photo already kept in the folder is always used; only new requests are held to the budget.
   const inTime = (name: string, url: string): Promise<Uint8Array | null> => {
+    const kept = readCachedAerial(folder, name);
+    if (kept) return Promise.resolve(kept);
     const left = aerialBy - Date.now();
     if (left <= 0) return Promise.resolve(null);
     let work: Promise<Uint8Array | null>;
@@ -89,8 +93,13 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
   };
 
   const clean = composeOverview(job, cands, (i) => readTileOverview(folder, i), 30, false);
-  const overviewAerial = inTime('overview', aerialUrlForArea(job.area, clean.w, clean.h));
   const detailed = cands.slice(0, Math.max(0, Math.min(o.top, cands.length)));
+  // Every aerial request starts now, under the one budget: a pick's window is known without its lidar,
+  // so a slow lidar read does not push its photo past the deadline.
+  const photos = Promise.all([
+    inTime('overview', aerialUrlForArea(job.area, clean.w, clean.h)),
+    ...detailed.map((x) => inTime(pickId(job.id, x), aerialUrlForWindow(pickWindow(x)))),
+  ]);
 
   const got = new Map<number, Gathered>();
   const queue = [...detailed];
@@ -106,19 +115,20 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
       if (!pw) { if (Date.now() - t0 >= limit - 5) stalled++; continue; }
       stalled = 0;
       g.panels = pw;
-      const [relief, photo] = await Promise.all([
-        deps.relief ? orNull(deps.relief(x), limit) : Promise.resolve(null),
-        inTime(pickId(job.id, x), aerialUrlForWindow(pw.win)),
-      ]);
+      const relief = deps.relief ? await orNull(deps.relief(x), limit) : null;
       if (relief) g.relief = relief;
-      if (photo) g.aerial = photo;
     }
   };
-  const [, points, ovPhoto] = await Promise.all([
+  const [, points, [ovPhoto, ...pickPhotos]] = await Promise.all([
     Promise.all(Array.from({ length: Math.min(DETAILS_AT_ONCE, detailed.length) }, worker)),
     gatherPoints(detailed, deps),
-    overviewAerial,
+    photos,
   ]);
+  // A photo is shown over the hillshade panel, so a pick without panels has no use for it.
+  detailed.forEach((x, i) => {
+    const g = got.get(x.rank);
+    if (g?.panels && pickPhotos[i]) g.aerial = pickPhotos[i]!;
+  });
 
   const details: Record<string, PickDetail> = {};
   for (const x of detailed) {
