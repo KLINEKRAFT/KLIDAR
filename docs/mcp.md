@@ -238,3 +238,4 @@ Optional `env` entries in the config:
 
 - KLIDAR does not appear: check the node path and the server path in the config, then restart Claude Desktop. Its log is in `~/Library/Logs/Claude/mcp-server-klidar.log`.
 - Tiles "could not be read": the USGS lidar index sometimes times out. Ask Claude to resume the scan later; only the missing tiles run again.
+- A scan sits still: the log has a line when each scan starts and finishes, one for each tile that could not be read (with the reason), and a line when a running scan has finished no tile for 10 minutes, naming the tiles still out. A tile that takes over 4 minutes is stopped and tried again. Search the log for `klidar: scan`; the lines name the scan, so check before pasting them anywhere.
