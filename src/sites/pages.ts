@@ -6,7 +6,9 @@ import { credit, mediaSrc, openLightbox } from './gallery';
 import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
-import { boundsOf, parkId } from '../data/knownSites';
+import { boundsOf, parkMounds, type KnownSite } from '../data/knownSites';
+import { boxSizeFor } from '../pointcloud/read';
+import { moundList } from './moundList';
 
 const ext = (href: string, text: string) => el('a', { text, attrs: { href, target: '_blank', rel: 'noopener noreferrer' } });
 
@@ -25,18 +27,34 @@ export function mountSitesPages(root: HTMLElement, store: Store<AppState>, load:
   const host = el('div');
   root.append(host);
   let lastKey = '';
+  let lastKnown: AppState['knownSites'] | null = null;
+  let lastAccount: AppState['account'] | undefined;
   const query: SiteQuery = {};
-  const paint = (reg: Registry, key: string) => {
+  // keep: a repaint because mound pins arrived or sign-in changed, which keeps the scroll and leaves focus alone.
+  const paint = (reg: Registry, key: string, keep = false) => {
     const p = store.get().page;
     if (JSON.stringify(p) !== key || (p.name !== 'sites' && p.name !== 'site')) return;
     const page = p.name === 'sites' ? directory(reg, store, query) : profile(reg, store, p.slug);
+    const was = host.querySelector<HTMLElement>('.page')?.scrollTop ?? 0;
     host.replaceChildren(page);
+    if (keep) { page.scrollTop = was; return; }
     page.scrollTop = 0;
     page.querySelector<HTMLElement>('h1')?.focus();
   };
   const render = (s: AppState) => {
     const key = JSON.stringify(s.page);
-    if (key === lastKey) return;
+    // Compared by identity, so the many unrelated store updates stay cheap.
+    const mine = s.knownSites !== lastKnown || s.account !== lastAccount;
+    lastKnown = s.knownSites;
+    lastAccount = s.account;
+    if (key === lastKey) {
+      if (mine && s.page.name === 'site') {
+        const r = load();
+        if (r instanceof Promise) void r.then((reg) => paint(reg, key, true), () => {});
+        else paint(r, key, true);
+      }
+      return;
+    }
     lastKey = key;
     document.body.classList.toggle('page-open', s.page.name !== 'map');
     if (s.page.name !== 'sites' && s.page.name !== 'site') { host.replaceChildren(); return; }
@@ -206,30 +224,29 @@ function profile(reg: Registry, store: Store<AppState>, slug: string): HTMLEleme
       }))));
   }
 
-  // Mound pins are the signed-in user's own known sites that carry this park's id and a suffix.
+  // Mound pins are the signed-in user's own known sites that carry this park's id and a suffix. With any,
+  // they stand for the park: a Mounds section leads the page and the town marker section is left out.
   const st = store.get();
-  const mounds = st.account ? st.knownSites.filter((k) => k.ext_id?.includes(':') && parkId(k.ext_id) === s.id.toUpperCase()) : [];
-  if (s.marker || mounds.length) {
-    const inSection: (HTMLElement | string)[] = [];
-    if (s.marker) {
-      const show = tapTarget(el('button', { className: 'accent cap', text: 'Show on map' }));
-      show.addEventListener('click', () => {
-        window.dispatchEvent(new CustomEvent('klidar:flyto', { detail: { lng: s.marker![0], lat: s.marker![1], zoom: 11 } }));
-        store.set({ page: { name: 'map' } });
-      });
-      inSection.push(
-        el('p', { text: `Shown at ${s.locality}, ${s.state}. ${s.precision[0].toUpperCase()}${s.precision.slice(1)}: the marker is a nearby town, not the earthworks.` }),
-        show);
-    }
-    if (mounds.length) {
-      const fit = tapTarget(el('button', { className: 'outline cap', text: 'Mounds on the map' }));
-      fit.addEventListener('click', () => {
-        window.dispatchEvent(new CustomEvent('klidar:fitbounds', { detail: { bounds: boundsOf(mounds) } }));
-        store.set({ page: { name: 'map' } });
-      });
-      inSection.push(el('p', { className: 'hint', text: `${mounds.length} mound pin${mounds.length === 1 ? '' : 's'} from your known sites.` }), fit);
-    }
-    parts.push(section('map', 'On the map', ...inSection));
+  const mounds = st.account ? parkMounds(st.knownSites, s.id) : [];
+  if (mounds.length) {
+    const fit = tapTarget(el('button', { className: 'accent cap', text: 'Mounds on the map' }));
+    fit.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('klidar:fitbounds', { detail: { bounds: boundsOf(mounds) } }));
+      store.set({ page: { name: 'map' } });
+    });
+    const open = (m: KnownSite) => store.set({ page: { name: 'points', lat: m.lat, lng: m.lng, label: m.name || 'Known site', sizeM: boxSizeFor(m.size_m), fromSite: s.slug } });
+    parts.unshift(section('mounds', 'Mounds',
+      el('p', { className: 'hint', text: `${mounds.length} mound pin${mounds.length === 1 ? '' : 's'} from your known sites.` }),
+      moundList(mounds, open), fit));
+  } else if (s.marker) {
+    const show = tapTarget(el('button', { className: 'accent cap', text: 'Show on map' }));
+    show.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('klidar:flyto', { detail: { lng: s.marker![0], lat: s.marker![1], zoom: 11 } }));
+      store.set({ page: { name: 'map' } });
+    });
+    parts.push(section('map', 'On the map',
+      el('p', { text: `Shown at ${s.locality}, ${s.state}. ${s.precision[0].toUpperCase()}${s.precision.slice(1)}: the marker is a nearby town, not the earthworks.` }),
+      show));
   }
 
   if (s.preservation?.status || s.preservation?.access) {
