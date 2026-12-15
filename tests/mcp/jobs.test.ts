@@ -431,3 +431,42 @@ describe('job homes', () => {
     expect(again(d).list().map((j) => j.id)).toContain(id);
   });
 });
+
+describe('JobManager log', () => {
+  it('says when a scan starts and finishes, and which tiles could not be read', async () => {
+    const lines: string[] = [];
+    const jobs = new JobManager(dir(), fakeRunner(new Set([2])), { concurrency: 3, retries: 0, log: (l) => lines.push(l) });
+    const r = jobs.start(AREA, { name: 'Demo test' });
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const id = r.data.id;
+    expect(lines[0]).toBe(`klidar: scan ${id} started, 9 of 9 tiles to read`);
+    expect(lines).toContain(`klidar: scan ${id} tile 2 unread: read-failed`);
+    expect(lines.at(-1)).toMatch(new RegExp(`^klidar: scan ${id} finished: 8 of 9 tiles read, 1 unread, in \\d+ s$`));
+  });
+
+  it('a scan that finishes no tile for a while says so, with the tiles still out', async () => {
+    vi.useFakeTimers();
+    try {
+      const lines: string[] = [];
+      let release: () => void = () => {};
+      const hang: TileRunner = (t) => (t.idx === 0 ? new Promise<TileOutcome>((res) => { release = () => res({ error: 'timeout' }); }) : new Promise<TileOutcome>(() => {}));
+      const jobs = new JobManager(dir(), hang, { concurrency: 2, retries: 0, stallMs: 60_000, log: (l) => lines.push(l) });
+      const r = jobs.start(AREA);
+      if ('error' in r) throw new Error(r.error);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(lines.some((l) => l.includes('no tile'))).toBe(false);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(lines.filter((l) => l.includes('no tile'))).toEqual([`klidar: scan ${r.data.id} has finished no tile for 1 min; tiles out: 0, 1`]);
+      // Not one a check: the next comes a full minute later, still counting from the last tile.
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(lines.filter((l) => l.includes('no tile'))).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(lines.filter((l) => l.includes('no tile')).at(-1)).toBe(`klidar: scan ${r.data.id} has finished no tile for 2 min; tiles out: 0, 1`);
+      release();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(lines.some((l) => l.includes('tile 0 unread: timeout'))).toBe(true);
+      jobs.cancel(r.data.id);
+    } finally { vi.useRealTimers(); }
+  });
+});

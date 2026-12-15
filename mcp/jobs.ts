@@ -68,7 +68,16 @@ export function readTileOverview(folder: string, idx: number): TileOverview | nu
   return { ...m, gray: new Uint8Array(readFileSync(join(folder, 'tiles', `${idx}.bin`))) };
 }
 
-export interface JobOptions { concurrency?: number; retries?: number; retryDelayMs?: number }
+export interface JobOptions {
+  concurrency?: number; retries?: number; retryDelayMs?: number;
+  /** Where progress lines go: the connector's log (stderr) unless a test catches them. */
+  log?: (line: string) => void;
+  /** How long a running scan may finish no tile before the log says so. */
+  stallMs?: number;
+}
+
+/** A scan that finishes no tile for this long gets a line in the log naming the tiles still out. */
+export const STALL_MS = 10 * 60_000;
 
 /** Measured on a 324-tile, 1,000 km2 scan on the Mac (2026-12-14): 78 minutes with four workers, 58 s a tile each. */
 export const SECONDS_PER_TILE = 58;
@@ -108,10 +117,14 @@ export class JobManager {
   private readonly concurrency: number;
   private readonly retries: number;
   private readonly retryDelayMs: number;
+  private readonly log: (line: string) => void;
+  private readonly stallMs: number;
 
   constructor(readonly dir: string, private readonly runner: TileRunner, opts: JobOptions = {}) {
     this.concurrency = Math.max(1, opts.concurrency ?? 3);
     this.retries = opts.retries ?? 2;
+    this.log = opts.log ?? ((l) => console.error(l));
+    this.stallMs = opts.stallMs ?? STALL_MS;
     this.retryDelayMs = opts.retryDelayMs ?? 5000;
     mkdirSync(dir, { recursive: true });
     // Area scans inside their surveys come first, so a stray copy left at the top level does not win.
@@ -368,13 +381,30 @@ export class JobManager {
     const tiles = tilesOf(job);
     const seen = new Set([...job.done, ...job.failed.map((f) => f.idx)]);
     const queue = tiles.filter((t) => !seen.has(t.idx));
-    const ctl = { stop: false, done: Promise.resolve(), started: Date.now(), doneAtStart: seen.size };
+    const ctl = { stop: false, done: Promise.resolve(), started: Date.now(), doneAtStart: seen.size, progress: Date.now(), warned: 0 };
+    this.log(`klidar: scan ${job.id} started, ${queue.length} of ${tiles.length} tiles to read`);
+    // Watchdog: a scan that finishes no tile for stallMs says so, naming the tiles out, and again every
+    // stallMs while it stays quiet, so a stall can be found in the connector's log.
+    const watch = setInterval(() => {
+      if (ctl.stop) { clearInterval(watch); return; }
+      const quiet = Date.now() - ctl.progress;
+      if (quiet < this.stallMs || Date.now() - ctl.warned < this.stallMs) return;
+      const out = [...(this.flying.get(job.id) ?? [])].sort((a, b) => a - b);
+      this.log(`klidar: scan ${job.id} has finished no tile for ${Math.round(quiet / 60_000)} min; tiles out: ${out.join(', ') || 'none'}`);
+      ctl.warned = Date.now();
+    }, Math.max(1000, Math.min(60_000, this.stallMs / 2)));
+    (watch as { unref?: () => void }).unref?.();
     const worker = async () => {
-      for (let t = queue.shift(); t && !ctl.stop; t = queue.shift()) await this.scanOne(job, t, ctl);
+      for (let t = queue.shift(); t && !ctl.stop; t = queue.shift()) { await this.scanOne(job, t, ctl); ctl.progress = Date.now(); }
     };
     ctl.done = Promise.all(Array.from({ length: Math.min(this.concurrency, queue.length || 1) }, worker)).then(() => {
+      clearInterval(watch);
       job.state = ctl.stop ? 'cancelled' : 'done';
       if (job.state === 'done') job.finished = new Date().toISOString();
+      const read = job.done.length, total = tiles.length;
+      this.log(job.state === 'done'
+        ? `klidar: scan ${job.id} finished: ${read} of ${total} tiles read, ${job.failed.length} unread, in ${Math.round((Date.now() - ctl.started) / 1000)} s`
+        : `klidar: scan ${job.id} stopped: ${read} of ${total} tiles read`);
       this.save(job);
       this.running.delete(job.id);
       for (const fn of this.stopped) fn(job.id);
@@ -401,7 +431,7 @@ export class JobManager {
       let kept: JobCandidate[] = [];
       if ('error' in out) {
         if (out.error === 'no-tiles') { job.done.push(tile.idx); job.noLidar = (job.noLidar ?? 0) + 1; result = 'no-lidar'; }
-        else { job.failed.push({ idx: tile.idx, error: out.error }); result = 'unread'; }
+        else { job.failed.push({ idx: tile.idx, error: out.error }); result = 'unread'; this.log(`klidar: scan ${job.id} tile ${tile.idx} unread: ${out.error}`); }
       } else {
         const list = this.cands.get(job.id)!;
         const a = job.area;
