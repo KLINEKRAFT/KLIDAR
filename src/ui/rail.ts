@@ -58,7 +58,13 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
     btn('3D view', 'box', () => { const c = store.get().center; store.set({ page: { name: 'points', lat: c.lat, lng: c.lng, label: 'Map centre' } }); }),
   );
 
-  root.append(menu, chips, rail);
+  // Desktop only (shown by CSS): zoom buttons under the rail. They are separate from the rail so the phone layout is untouched.
+  const zoom = el('div', { className: 'zoom-ctl', style: { top: `calc(var(--safe-top) + ${RAIL_TOP + 320}px)`, gap: `${RAIL_GAP}px` } },
+    btn('Zoom in', 'plus', () => window.dispatchEvent(new CustomEvent('klidar:zoom', { detail: 1 }))),
+    btn('Zoom out', 'minus', () => window.dispatchEvent(new CustomEvent('klidar:zoom', { detail: -1 }))),
+  );
+
+  root.append(menu, chips, rail, zoom);
   const render = (s: AppState) => {
     locate.setAttribute('aria-pressed', String(s.gps.on));
     locate.classList.toggle('on', s.gps.on);

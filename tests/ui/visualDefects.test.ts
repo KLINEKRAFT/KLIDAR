@@ -68,3 +68,8 @@ test('the phone link and the 3D colour pickers have a 44 px tap area', () => {
   expect(rule(".rule a[href^='tel:']")).toMatch(/padding:\s*13px/);
   expect(rule('.pc-pick')).toMatch(/min-height:\s*44px/);
 });
+
+test('the zoom buttons are hidden by default and shown on a wide screen with a mouse', () => {
+  expect(rule('.zoom-ctl')).toMatch(/display:\s*none/);
+  expect(css).toMatch(/@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.zoom-ctl \{[^}]*display:\s*flex/);
+});

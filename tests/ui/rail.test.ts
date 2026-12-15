@@ -86,3 +86,16 @@ test('Profile starts the line tool on the map and stops any hunt outline', () =>
   expect(store.get().huntDraw).toBeNull();
   expect(store.get().sheet).toBe('none');
 });
+
+test('the zoom group has Zoom in and Zoom out buttons that send klidar:zoom', () => {
+  const { root } = setup();
+  const group = root.querySelector('.zoom-ctl')!;
+  expect(group).not.toBeNull();
+  const seen: number[] = [];
+  const on = (e: Event) => seen.push((e as CustomEvent<number>).detail);
+  window.addEventListener('klidar:zoom', on);
+  group.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click();
+  group.querySelector<HTMLButtonElement>('[aria-label="Zoom out"]')!.click();
+  window.removeEventListener('klidar:zoom', on);
+  expect(seen).toEqual([1, -1]);
+});
