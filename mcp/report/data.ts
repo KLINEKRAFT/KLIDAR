@@ -20,6 +20,19 @@ export interface ReliefPatch {
 
 export type DecisionKind = 'keep' | 'unsure' | 'reject';
 
+/** Why a pick was rejected: key, then the label shown. */
+export const REJECT_REASONS: { key: string; label: string }[] = [
+  { key: 'pond', label: 'Pond dam or spoil' },
+  { key: 'pad', label: 'Pad or building' },
+  { key: 'road', label: 'Road cut or fill' },
+  { key: 'natural', label: 'Natural knoll or terrace' },
+  { key: 'tree', label: 'Tree throw or brush pile' },
+  { key: 'pit', label: 'Pit or quarry' },
+  { key: 'fence', label: 'Fence or field edge' },
+  { key: 'artifact', label: 'Lidar artifact' },
+  { key: 'other', label: 'Other' },
+];
+
 export interface PickSummary { id: string; rank: number; score: number; d: number; h: number; alt: string; fx: number; fy: number; area?: number; decision?: DecisionKind; reason?: string }
 
 export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; relief?: ReliefPatch; points?: PointPatch; note?: string; coords?: [number, number] }

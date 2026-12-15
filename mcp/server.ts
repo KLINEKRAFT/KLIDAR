@@ -7,6 +7,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { JobManager } from './jobs.js';
 import { workerPool } from './pool.js';
 import { createTools } from './tools.js';
+import { createReportTools } from './report/tools.js';
 import { lidarViews, lidarRelief } from './lidarViews.js';
 import { openFile } from './openFile.js';
 import { lidarPoints } from './lidarPoints.js';
@@ -34,6 +35,7 @@ const live = createLiveController({ jobs, surveys, page: livePage, statePath: de
 const liveUrl = (t: LiveTarget) => live.url(t);
 const tools = {
   ...createTools(jobs, { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile }),
+  ...createReportTools({ jobs, views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile }),
   ...createSurveyTools(surveys, jobs),
   ...createLibraryTools(jobs, surveys, { open: openFile, liveUrl }),
   ...createLiveTools({ jobs, surveys, ensureServer: live.ensureServer, open: openFile }),

@@ -1,13 +1,11 @@
 // The connector's tools as plain handlers, so tests can call them without a transport.
 // Read-only toward KLIDAR's data: nothing here touches the app's database, and every file stays on this Mac.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { z } from 'zod';
 import type { JobManager, Job, JobCandidate } from './jobs.js';
 import { encodePng, shrink, type Raster } from './png.js';
 import { composeOverview } from './overview.js';
-import { buildReport, candidateLine } from './report.js';
-import { buildReportHtml, type ReliefPatch } from './reportHtml.js';
+import { candidateLine } from './report.js';
+import type { ReliefPatch } from './report/data.js';
 import type { PointPatch } from './lidarPoints.js';
 import { ENGINE_VERSION } from '../src/scan/pipeline.js';
 
@@ -47,39 +45,14 @@ export const CHAT_IMAGE_BUDGET = 800_000;
 
 /** Longest one candidate sheet may take; the lidar index sometimes stalls for a minute. */
 export const SHEET_TIMEOUT_MS = 25_000;
-const SHEETS_AT_ONCE = 3;
-
 /** The work's result, or null once ms have passed. */
-const orNull = <T>(work: Promise<T | null>, ms: number): Promise<T | null> => new Promise((done) => {
+export const orNull = <T>(work: Promise<T | null>, ms: number): Promise<T | null> => new Promise((done) => {
   const timer = setTimeout(() => done(null), ms);
   work.then((v) => { clearTimeout(timer); done(v); }, () => { clearTimeout(timer); done(null); });
 });
 
 /** Longest write_report waits for lidar points before finishing without the rest. */
 export const POINTS_BUDGET_MS = 40_000;
-const POINTS_AT_ONCE = 3;
-
-/** Read the points of several candidates, a few at a time, and stop waiting when the time is up. */
-async function gatherPoints(list: JobCandidate[], deps: ToolDeps): Promise<Map<number, PointPatch>> {
-  const got = new Map<number, PointPatch>();
-  if (!deps.points || !list.length) return got;
-  const queue = [...list];
-  let open = true;
-  const worker = async () => {
-    for (let x = queue.shift(); x && open; x = queue.shift()) {
-      const p = await deps.points!(x).catch(() => null);
-      if (p && open) got.set(x.rank, p);
-    }
-  };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.all(Array.from({ length: Math.min(POINTS_AT_ONCE, list.length) }, worker)),
-    new Promise<void>((done) => { timer = setTimeout(done, deps.pointsBudgetMs ?? POINTS_BUDGET_MS); }),
-  ]);
-  open = false;
-  clearTimeout(timer);
-  return got;
-}
 
 const text = (t: string): Content => ({ type: 'text', text: t });
 const image = (r: Raster): Content => ({ type: 'image', data: Buffer.from(encodePng(r)).toString('base64'), mimeType: 'image/png' });
@@ -200,94 +173,6 @@ export function createTools(jobs: JobManager, deps: ToolDeps): Record<string, To
         }
         if (left.length) content.push(text(`These pictures filled the chat's limit. Ask again for rank${left.length > 1 ? 's' : ''} ${left.join(', ')}.`));
         return { content };
-      },
-    },
-
-    write_report: {
-      title: 'Write the report',
-      description: 'Write the report for a scan and show it in the chat: the report text, the overview map and the top candidate sheets (hillshade, openness and contours). Also saves report.md, an interactive report.html (ranked list with score bars and a 3D view of the lidar points around each top possibility, as on the phone), overview.png and the sheets in the job folder on this Mac. Nothing is uploaded. Use open_report to open the interactive page.',
-      inputSchema: {
-        ...jobId,
-        top: z.number().int().min(0).max(30).optional().describe('How many candidate sheets to draw and save (default 10)'),
-        show: z.number().int().min(0).max(MAX_SHOWN).optional().describe(`How many of those sheets to show in the chat (default 5, at most ${MAX_SHOWN})`),
-      },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      async handler(a) {
-        const j = need(a.job_id);
-        if (!isJob(j)) return j;
-        const c = jobs.candidates(j.id);
-        const folder = jobs.folder(j.id);
-        const ov = composeOverview(j, c, (i) => jobs.overview(j.id, i));
-        const ovPng = encodePng(ov);
-        writeFileSync(join(folder, 'overview.png'), ovPng);
-        const sheets = new Map<number, Uint8Array>();
-        const relief = new Map<number, ReliefPatch>();
-        const want = Math.min(a.top ?? 10, c.length);
-        if (want) mkdirSync(join(folder, 'sheets'), { recursive: true });
-        // The points are read while the sheets are drawn.
-        const reading = gatherPoints(c.slice(0, want), deps);
-        // Sheets are drawn a few at a time, and one that stalls is left out, so the report always arrives.
-        const queue = c.slice(0, want);
-        const drawn = new Map<number, Uint8Array>();
-        let late = 0;
-        const limit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
-        let stalled = 0;
-        await Promise.all(Array.from({ length: Math.min(SHEETS_AT_ONCE, queue.length) }, async () => {
-          for (let x = queue.shift(); x; x = queue.shift()) {
-            // Once more than a full round has stalled in a row the service is plainly down; the rest are left for another try.
-            if (stalled > SHEETS_AT_ONCE) { late++; continue; }
-            const t0 = Date.now();
-            const img = await orNull(deps.views(x), limit);
-            if (!img) { if (Date.now() - t0 >= limit - 5) { late++; stalled++; } continue; }
-            stalled = 0;
-            const png = encodePng(img);
-            writeFileSync(join(folder, 'sheets', `candidate-${x.rank}.png`), png);
-            drawn.set(x.rank, png);
-            const r = deps.relief ? await orNull(deps.relief(x), limit) : null;
-            if (r) relief.set(x.rank, r);
-          }
-        }));
-        for (const x of c.slice(0, want)) if (drawn.has(x.rank)) sheets.set(x.rank, drawn.get(x.rank)!);
-        const points = await reading;
-        const ranks = [...sheets.keys()];
-        const md = buildReport(j, c, { top: Math.max(want, Math.min(20, c.length)), sheets: ranks });
-        writeFileSync(join(folder, 'report.md'), md);
-        writeFileSync(join(folder, 'report.html'), buildReportHtml(j, c, { overview: ovPng, sheets, relief, points }));
-        const note = (j.state === 'running' ? ' The scan is still running, so this report is partial.' : '')
-          + (late ? ` ${late} sheet${late > 1 ? 's' : ''} could not be drawn in time because the lidar service was slow; ask for the report again to add ${late > 1 ? 'them' : 'it'}.` : '');
-        const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
-        const small = b64(encodePng(shrink(ov, CHAT_OVERVIEW_PX)));
-        const content: Content[] = [
-          text(`Report written to ${folder}: report.md, report.html (interactive), overview.png and ${sheets.size} candidate sheets.${note} ${POSSIBLE} Show the user the report below and the images that follow; open_report opens the interactive page in the browser.`),
-          text(md),
-          { type: 'image', data: small, mimeType: 'image/png' },
-        ];
-        // Sheets go in best first until the chat's picture budget is used.
-        let used = small.length, shown = 0;
-        for (const r of ranks.slice(0, Math.min(a.show ?? 5, MAX_SHOWN))) {
-          const data = b64(sheets.get(r)!);
-          if (used + data.length > CHAT_IMAGE_BUDGET) break;
-          used += data.length; shown++;
-          content.push(text(`Possibility #${r}: hillshade, openness, 0.25 m contours.`), { type: 'image', data, mimeType: 'image/png' });
-        }
-        if (ranks.length > shown) content.push(text(`${ranks.length - shown} more sheets are in ${join(folder, 'sheets')}; candidate_views shows any rank here.`));
-        return { content };
-      },
-    },
-
-    open_report: {
-      title: 'Open the interactive report',
-      description: 'Open a scan\'s interactive report (report.html) in the default browser on this Mac: a ranked, sortable list with score bars, the overview map and a 3D view of the lidar points around each top possibility. The page is a local file and loads nothing from the internet. Run write_report first.',
-      inputSchema: jobId,
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      async handler(a) {
-        const j = need(a.job_id);
-        if (!isJob(j)) return j;
-        const file = join(jobs.folder(j.id), 'report.html');
-        if (!existsSync(file)) return fail('There is no interactive report for this scan yet. Run write_report first.');
-        if (!deps.open) return fail(`This connector cannot open files here. The report is at ${file}.`);
-        try { await deps.open(file); } catch { return fail(`Could not open the report. It is at ${file}.`); }
-        return { content: [text(`Opened ${file} in the browser. ${POSSIBLE}`)] };
       },
     },
 

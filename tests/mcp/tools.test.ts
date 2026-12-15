@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager, type TileRunner } from '../../mcp/jobs';
@@ -38,7 +38,7 @@ async function scanned() {
 describe('MCP tools', () => {
   it('every tool is described, and none writes to Supabase', () => {
     const { tools } = setup();
-    expect(Object.keys(tools).sort()).toEqual(['cancel_scan', 'candidate_views', 'list_candidates', 'list_jobs', 'open_report', 'rescan_area', 'resume_scan', 'scan_area', 'scan_status', 'write_report']);
+    expect(Object.keys(tools).sort()).toEqual(['cancel_scan', 'candidate_views', 'list_candidates', 'list_jobs', 'rescan_area', 'resume_scan', 'scan_area', 'scan_status']);
     for (const t of Object.values(tools)) expect(t.description.length).toBeGreaterThan(20);
     const src = readFileSync(join(__dirname, '../../mcp/tools.ts'), 'utf8');
     expect(src).not.toMatch(/supabase/i);
@@ -141,160 +141,6 @@ describe('MCP tools', () => {
     expect(r.isError).toBe(true);
   });
 
-  it('write_report saves a markdown report, an overview and candidate sheets in the job folder', async () => {
-    const { tools, id, d } = await scanned();
-    const r = await tools.write_report.handler({ job_id: id, top: 3 });
-    const folder = join(d, id);
-    expect(textOf(r)).toContain(folder);
-    expect(r.content.some((c) => c.type === 'image')).toBe(true);
-    const md = readFileSync(join(folder, 'report.md'), 'utf8');
-    expect(md).toMatch(/possib/i);
-    expect(md).not.toMatch(/confirmed (mound|site)/i);
-    expect(md).toContain('872.05');
-    expect(md).toMatch(/private/i);
-    expect(existsSync(join(folder, 'overview.png'))).toBe(true);
-    expect(readdirSync(join(folder, 'sheets')).sort()).toEqual(['candidate-1.png', 'candidate-2.png', 'candidate-3.png']);
-  });
-
-  it('write_report puts the report and the top sheets in the chat as well as on disk', async () => {
-    const { tools, id } = await scanned();
-    const r = await tools.write_report.handler({ job_id: id, top: 4, show: 2 });
-    const t = textOf(r);
-    expect(t).toMatch(/# KLIDAR area scan: Ocala/);
-    expect(t).toMatch(/\| Rank \| Score \|/);
-    expect(t).toMatch(/report\.html/);
-    // The overview plus two sheets; the other two sheets are on disk only.
-    expect(r.content.filter((c) => c.type === 'image')).toHaveLength(3);
-    expect(t).toMatch(/Possibility #1/);
-  });
-
-  it('pictures sent to the chat stay inside a size budget; the full ones are on disk', async () => {
-    const d = mkdtempSync(join(tmpdir(), 'klidar-tools-'));
-    const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
-    // Noisy sheets that compress badly, like real hillshade.
-    const noisy = () => { const r = raster(700, 500); let v = 12345; for (let i = 0; i < r.rgb.length; i++) { v ^= v << 13; v ^= v >>> 17; v ^= v << 5; r.rgb[i] = v & 255; } return r; };
-    const tools = createTools(jobs, { views: async () => noisy() });
-    const id = /job ([^\s:]+)/.exec(textOf(await tools.scan_area.handler({ ...AREA })))![1];
-    await jobs.idle(id);
-    const r = await tools.write_report.handler({ job_id: id, top: 6, show: 6 });
-    const imgs = r.content.filter((c) => c.type === 'image') as { data: string }[];
-    expect(imgs.reduce((s, i) => s + i.data.length, 0)).toBeLessThanOrEqual(CHAT_IMAGE_BUDGET);
-    expect(imgs.length).toBeGreaterThanOrEqual(1);
-    expect(imgs.length).toBeLessThan(7);
-    expect(readdirSync(join(d, id, 'sheets'))).toHaveLength(6);
-    expect(textOf(r)).toMatch(/more sheets are in/);
-  });
-
-  it('write_report saves a self-contained interactive page', async () => {
-    const { tools, id, d, relief } = await scanned();
-    await tools.write_report.handler({ job_id: id, top: 3 });
-    const html = readFileSync(join(d, id, 'report.html'), 'utf8');
-    expect(html).toMatch(/^<!doctype html>/i);
-    // Nothing is loaded from the network: no links out, no remote scripts, styles, fonts or images.
-    expect(html).not.toMatch(/(src|href)\s*=\s*["']?\s*(https?:)?\/\//i);
-    expect(html).not.toMatch(/@import|url\(\s*["']?https?:/i);
-    expect(html).toMatch(/data:image\/png;base64,/);
-    expect(html).toMatch(/possib/i);
-    expect(html).not.toMatch(/confirmed (mound|site)/i);
-    expect(html).toMatch(/Keep the coordinates private/);
-    expect(relief).toHaveBeenCalledTimes(3);
-    const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1]);
-    expect(data.candidates).toHaveLength(9);
-    expect(data.candidates[0].rank).toBe(1);
-    expect(data.candidates[0].relief.n).toBe(4);
-    expect(data.candidates[5].relief).toBeUndefined();
-  });
-
-  it('the page carries the lidar points of the top possibilities for a 3D view like the phone', async () => {
-    const { tools, id, d, points } = await scanned();
-    await tools.write_report.handler({ job_id: id, top: 3 });
-    const html = readFileSync(join(d, id, 'report.html'), 'utf8');
-    expect(points).toHaveBeenCalledTimes(3);
-    const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1]);
-    expect(data.candidates[0].points.n).toBe(2);
-    expect(data.candidates[0].points.dataset).toBe('FL_Test_2018');
-    expect(data.candidates[5].points).toBeUndefined();
-    expect(html).toMatch(/getContext\('webgl'/);
-    expect(html).toMatch(/Lidar points in 3D/);
-  });
-
-  it('points that are slow to arrive do not hold the report up', async () => {
-    const s = setup();
-    const never = vi.fn(() => new Promise<null>(() => {}));
-    const tools = createTools(s.jobs, { views: s.views, relief: s.relief, points: never, pointsBudgetMs: 30 });
-    const r = await tools.scan_area.handler({ ...AREA });
-    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
-    await s.jobs.idle(id);
-    await tools.write_report.handler({ job_id: id, top: 2 });
-    const html = readFileSync(join(s.d, id, 'report.html'), 'utf8');
-    const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1]);
-    expect(data.candidates[0].points).toBeUndefined();
-    expect(data.candidates[0].relief.n).toBe(4);
-  });
-
-  it('sheets are drawn a few at a time, not one after the other', async () => {
-    const s = setup();
-    let now = 0, most = 0;
-    const views = vi.fn(async () => { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 15)); now--; return raster(12, 6, [90, 90, 90]); });
-    const tools = createTools(s.jobs, { views, relief: s.relief });
-    const r = await tools.scan_area.handler({ ...AREA });
-    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
-    await s.jobs.idle(id);
-    await tools.write_report.handler({ job_id: id, top: 6 });
-    expect(views).toHaveBeenCalledTimes(6);
-    expect(most).toBe(3);
-    expect(readdirSync(join(s.d, id, 'sheets')).sort()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `candidate-${n}.png`));
-  });
-
-  it('a sheet that never arrives is left out and the report is still written', async () => {
-    const s = setup();
-    const views = vi.fn((c: { rank: number }) => (c.rank === 2 ? new Promise<null>(() => {}) : Promise.resolve(raster(12, 6, [90, 90, 90]))));
-    const tools = createTools(s.jobs, { views, relief: s.relief, sheetTimeoutMs: 40 });
-    const r = await tools.scan_area.handler({ ...AREA });
-    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
-    await s.jobs.idle(id);
-    const t0 = Date.now();
-    const out = await tools.write_report.handler({ job_id: id, top: 3 });
-    expect(Date.now() - t0).toBeLessThan(2000);
-    expect(readdirSync(join(s.d, id, 'sheets')).sort()).toEqual(['candidate-1.png', 'candidate-3.png']);
-    expect(existsSync(join(s.d, id, 'report.html'))).toBe(true);
-    expect(textOf(out)).toMatch(/1 sheet could not be drawn in time/);
-    // The relief is not asked for when the lidar for that spot did not arrive.
-    expect(s.relief).toHaveBeenCalledTimes(2);
-  });
-
-  it('when every sheet stalls, the report stops asking after two rounds', async () => {
-    const s = setup();
-    const views = vi.fn(() => new Promise<null>(() => {}));
-    const tools = createTools(s.jobs, { views, relief: s.relief, sheetTimeoutMs: 30 });
-    const r = await tools.scan_area.handler({ ...AREA });
-    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
-    await s.jobs.idle(id);
-    const out = await tools.write_report.handler({ job_id: id, top: 9 });
-    expect(views.mock.calls.length).toBeLessThanOrEqual(6);
-    expect(textOf(out)).toMatch(/9 sheets could not be drawn in time/);
-  });
-
-  it('the interactive page has no laws panel; the written report keeps the laws', async () => {
-    const { tools, id, d } = await scanned();
-    await tools.write_report.handler({ job_id: id, top: 1 });
-    const html = readFileSync(join(d, id, 'report.html'), 'utf8');
-    expect(html).not.toMatch(/Laws and reporting|1168|ARPA|Archaeological Resources/i);
-    expect(html).toMatch(/possib/i);
-    expect(readFileSync(join(d, id, 'report.md'), 'utf8')).toMatch(/law/i);
-  });
-
-  it('open_report opens the saved page, and asks for a report first when there is none', async () => {
-    const { tools, id, d, open } = await scanned();
-    const none = await tools.open_report.handler({ job_id: id });
-    expect(none.isError).toBe(true);
-    expect(open).not.toHaveBeenCalled();
-    await tools.write_report.handler({ job_id: id, top: 1 });
-    const r = await tools.open_report.handler({ job_id: id });
-    expect(r.isError).toBeFalsy();
-    expect(open).toHaveBeenCalledWith(join(d, id, 'report.html'));
-  });
-
   it('lists show each score as parts in percent when the scan gave them', async () => {
     const d = mkdtempSync(join(tmpdir(), 'klidar-tools-'));
     const parts: TileRunner = async (tile) => ({
@@ -309,17 +155,6 @@ describe('MCP tools', () => {
     const t = textOf(await tools.list_candidates.handler({ job_id: id }));
     expect(t).toMatch(/scales 100%, dome 91%, round 80%, height 100%, ring ditch 50%/);
     expect(t).toMatch(/Pimple mound field -25/);
-  });
-
-  it('a page with awkward text in a job name cannot break out of its data block', async () => {
-    const s = setup();
-    const r = await s.tools.scan_area.handler({ ...AREA, name: '</script><script>alert(1)</script>' });
-    const id = /job ([^\s:]+)/.exec(textOf(r))![1];
-    await s.jobs.idle(id);
-    await s.tools.write_report.handler({ job_id: id, top: 0 });
-    const html = readFileSync(join(s.d, id, 'report.html'), 'utf8');
-    expect(html).not.toMatch(/<script>alert/);
-    expect(html.match(/<\/script>/g)).toHaveLength(2);
   });
 
   it('resume_scan runs a stopped scan on to the end', async () => {
@@ -372,7 +207,7 @@ describe('MCP tools', () => {
 
   it('unknown job ids are tool errors, not crashes', async () => {
     const { tools } = setup();
-    for (const name of ['scan_status', 'list_candidates', 'write_report', 'open_report', 'cancel_scan', 'resume_scan'] as const) {
+    for (const name of ['scan_status', 'list_candidates', 'cancel_scan', 'resume_scan'] as const) {
       const r = await tools[name].handler({ job_id: 'nope' });
       expect(r.isError).toBe(true);
     }

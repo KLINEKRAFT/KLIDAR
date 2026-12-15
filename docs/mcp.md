@@ -5,6 +5,7 @@ KLIDAR has a local connector for Claude Desktop on the Mac. With it, Claude can 
 - It never reads or writes KLIDAR's database (your finds and known sites stay where they are).
 - It has no public web address. The live view is a page only this Mac can open, at a private address kept in `~/.klidar/live-view.json` so an open page reconnects after Claude Desktop restarts.
 - It reads public USGS lidar, stream, pond and well data for the area you ask about, the same as the app does.
+- For a report it also asks the USGS aerial photo service (`imagery.nationalmap.gov`, the NAIP image service) for a photo of the scanned area and of each top possibility. The photos are kept in the scan's `aerial/` folder so each is asked for once. That is the only other request it makes.
 - Reports are saved in `~/Documents/KLIDAR Reports`, one folder per scan. Nothing is uploaded.
 
 Every result is a possibility found by shape, never a confirmed site. Never dig, probe or visit; see the laws in each report.
@@ -65,7 +66,7 @@ The tools:
 | `list_jobs` | The scans saved on this Mac. |
 | `list_candidates` | Possibilities best first, with score, position, size, look-alike and evidence. |
 | `candidate_views` | Pictures of up to 6 possibilities: hillshade, openness and 0.25 m contours. |
-| `write_report` | Shows the report, the overview map and the top candidate sheets in the chat, and saves `report.md`, the interactive `report.html`, `overview.png` and the sheets in the job folder. |
+| `write_report` | Shows the report, the overview map and the top candidate sheets in the chat, and saves `report.md`, the interactive `report.html`, `overview.png` and the sheets in the job folder. `coordinates: false` leaves every latitude and longitude out of `report.html`. |
 | `open_report` | Opens the interactive report in your browser. |
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `rescan_area` | Scans the same ground as an earlier scan again on the current engine. The earlier scan is kept. |
@@ -131,15 +132,17 @@ Two areas are scanned at a time. Each area becomes an ordinary scan job with its
 
 ## The interactive report
 
-`report.html` is one file in the job folder. It opens in your browser, loads nothing from the internet, and is never uploaded.
+`report.html` is one file in the job folder. It opens in your browser, loads nothing from the internet, and is never uploaded. It is a snapshot: `write_report` writes it again.
 
-- A ranked list you can filter by lowest score and by look-alike, and sort by score, width or height.
-- Each score as bars in percent: seen across scales, dome match, roundness, height in range, and what was taken off.
-- The overview map with a marker on each of the top 30; select one to jump to it.
-- For each of the top possibilities, the three-view sheet and the lidar points in 3D, as on the phone: drag to turn and tilt, pinch or use Zoom to move in, colour by height, class or brightness, stretch the height, and split the classes into layers. The points come from the same USGS 3DEP point cloud the phone uses and are saved inside the page, so it still works offline. If the points cannot be read in time, that possibility shows a simpler turning relief of the ground instead.
+- At the top: the scan's name, date, tiles and engine, the number of possibilities, how many score 60 or more, the top score, and how many were too large to judge.
+- The hillshade of the scanned ground with a ring on every possibility, beside the ranked list (rank, size and height, look-alike, score and a hairline score bar). Selecting a ring or a row selects the same possibility in both. Sort by score, size or height; filter by lowest score and look-alike.
+- Under the map a slider from LIDAR to AERIAL fades a USGS aerial photo over the hillshade, and over the selected possibility's hillshade. With no aerial photo the slider is not shown. Photos that do not arrive within 20 seconds are left out; the report is written all the same.
+- The selected possibility, below: hillshade, openness and 0.25 m contours with its size drawn as a ring, the score parts as bars (scales, dome, roundness, height, then what was taken off), the evidence lines, its coordinates with Copy and a Hide coordinates switch, and the lidar points in 3D as on the phone: drag to turn and tilt, pinch or use Zoom to move in, colour by height, class or brightness, stretch the height, and split the classes into layers. If the points cannot be read in time, a simpler turning relief of the ground is shown instead.
+- The top possibilities (the `top` of `write_report`, 10 unless you ask for up to 30) are in the page in full. The rest show their row and ring and the line "Open through Claude to see this pick."
+- With `coordinates: false` the page holds no latitude or longitude at all, not only hidden ones.
 - The laws and the reporting number are in `report.md` and the chat report, not on this page.
 
-Pictures sent to the chat are kept small so the chat can carry them: the overview is a reduced copy, and the sheets stop when the limit is reached. The full-size files are always in the folder.
+Pictures sent to the chat are kept small so the chat can carry them: the overview is a reduced copy, and the sheets stop when the limit is reached. The full-size files are always in the folder. The chat pictures and `overview.png` keep their numbered marks; the page draws its own rings.
 
 ## What the scan looks for
 

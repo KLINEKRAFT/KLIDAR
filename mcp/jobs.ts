@@ -52,6 +52,14 @@ export type TileEvent =
   | { kind: 'start'; job: string; idx: number }
   | { kind: 'finish'; job: string; idx: number; result: 'done' | 'no-lidar' | 'unread'; candidates: JobCandidate[] };
 
+/** One tile's saved overview from a job folder, or null when it has none. */
+export function readTileOverview(folder: string, idx: number): TileOverview | null {
+  const meta = join(folder, 'tiles', `${idx}.json`);
+  if (!existsSync(meta)) return null;
+  const m = JSON.parse(readFileSync(meta, 'utf8')) as Omit<TileOverview, 'gray'>;
+  return { ...m, gray: new Uint8Array(readFileSync(join(folder, 'tiles', `${idx}.bin`))) };
+}
+
 export interface JobOptions { concurrency?: number; retries?: number; retryDelayMs?: number }
 
 /** Measured on a 324-tile, 1,000 km2 scan on the Mac (2026-12-14): 78 minutes with four workers, 58 s a tile each. */
@@ -284,10 +292,7 @@ export class JobManager {
 
   /** Tile overview saved by the runner, if any. */
   overview(id: string, idx: number): TileOverview | null {
-    const meta = join(this.folder(id), 'tiles', `${idx}.json`);
-    if (!existsSync(meta)) return null;
-    const m = JSON.parse(readFileSync(meta, 'utf8')) as Omit<TileOverview, 'gray'>;
-    return { ...m, gray: new Uint8Array(readFileSync(join(this.folder(id), 'tiles', `${idx}.bin`))) };
+    return readTileOverview(this.folder(id), idx);
   }
 
   private run(job: Job): void {

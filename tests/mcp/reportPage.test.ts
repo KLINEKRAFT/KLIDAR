@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { createRequire } from 'node:module';
 import { reportPage } from '../../mcp/report/page';
-import type { PickSummary, ReportData } from '../../mcp/report/data';
+import { STRONG_SCORE } from '../../mcp/live/snapshot';
+import type { PickDetail, PickSummary, ReportData } from '../../mcp/report/data';
 
 // jsdom ships without type declarations here, so it is loaded through require with the small surface used.
 interface Dom { window: Window & typeof globalThis }
@@ -10,6 +11,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: JsdomCtor 
 
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 const GREY = 'data:image/png;base64,iVBORw0KGgo=';
+const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
 const pick = (i: number, over: Partial<PickSummary> = {}): PickSummary => ({
   id: (i + 1).toString(16).padStart(12, '0'), rank: i + 1, score: 90 - i, d: 20 + i, h: 1 + i / 10, alt: 'Natural knoll',
@@ -166,5 +168,154 @@ describe('reportPage', () => {
     const doc = dom.window.document;
     expect(doc.getElementById('name')?.textContent).toBe('</script><b>');
     expect(doc.getElementById('status')?.textContent).toContain('Loading');
+  });
+});
+
+const detail = (p: PickSummary, over: Partial<PickDetail> = {}): PickDetail => ({
+  id: p.id, evidence: ['Round rise on a flat', 'Sharp break of slope'],
+  parts: { persistence: 1, match: 0.82, roundness: 0.7, height: 0.9, penalties: [{ label: 'Near a mapped pond', weight: 0.12 }] },
+  ringFrac: 0.25, panels: { hillshade: GREY, open: GREY, contours: GREY }, ...over,
+});
+
+const choose = (doc: Document, id: string) => doc.querySelector<HTMLElement>(`#rows .row[data-id="${id}"]`)!.click();
+const pickText = (doc: Document) => doc.getElementById('pick')?.textContent ?? '';
+
+describe('reportPage: the selected pick', () => {
+  it('moving the slider sets the aerial\'s opacity on the map and the selected panel', () => {
+    const p = pick(0);
+    const { dom, doc } = load(data([p], { overviewAerial: JPEG, details: { [p.id]: detail(p, { aerial: JPEG }) } }));
+    const fade = doc.getElementById('fade') as HTMLInputElement;
+    expect(fade.closest('[hidden]')).toBeNull();
+    expect(fade.min).toBe('0');
+    expect(fade.max).toBe('100');
+    expect(fade.value).toBe('0');
+    const bar = doc.getElementById('fadebar')!.textContent ?? '';
+    expect(bar.indexOf('LIDAR')).toBeLessThan(bar.indexOf('AERIAL'));
+    choose(doc, p.id);
+    fade.value = '40';
+    fade.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    expect((doc.getElementById('ov-aerial') as HTMLElement).style.opacity).toBe('0.4');
+    expect(doc.querySelector<HTMLElement>('#pick .aerial')!.style.opacity).toBe('0.4');
+  });
+
+  it('a pick chosen after the slider moved takes the same opacity', () => {
+    const a = pick(0), b = pick(1);
+    const { dom, doc } = load(data([a, b], { overviewAerial: JPEG, details: { [a.id]: detail(a, { aerial: JPEG }), [b.id]: detail(b, { aerial: JPEG }) } }));
+    const fade = doc.getElementById('fade') as HTMLInputElement;
+    fade.value = '70';
+    fade.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    choose(doc, b.id);
+    expect(doc.querySelector<HTMLElement>('#pick .aerial')!.style.opacity).toBe('0.7');
+  });
+
+  it('no aerial, no slider', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p) } }));
+    expect(doc.getElementById('fadebar')?.hidden).toBe(true);
+    expect((doc.getElementById('ov-aerial') as HTMLElement).hidden).toBe(true);
+    choose(doc, p.id);
+    expect(doc.querySelector('#pick .aerial')).toBeNull();
+  });
+
+  it('the selected pick shows its three panels with a ring of its width, its score parts and its evidence', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p) } }));
+    expect(doc.getElementById('pick')?.hidden).toBe(true);
+    choose(doc, p.id);
+    expect(doc.getElementById('pick')?.hidden).toBe(false);
+    expect(doc.querySelectorAll('#pick .panel img')).toHaveLength(3);
+    const ring = doc.querySelector<HTMLElement>('#pick .pring')!;
+    expect(ring.style.width).toBe('25%');
+    const t = pickText(doc);
+    for (const s of ['Scales', 'Dome', 'Roundness', 'Height', 'Near a mapped pond', 'Round rise on a flat', 'Sharp break of slope']) expect(t).toContain(s);
+    expect(t.indexOf('Scales')).toBeLessThan(t.indexOf('Dome'));
+    expect(t.indexOf('Roundness')).toBeLessThan(t.indexOf('Near a mapped pond'));
+  });
+
+  it('a pick with no panels still shows its evidence', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: { id: p.id, evidence: ['Round rise on a flat'] } } }));
+    choose(doc, p.id);
+    expect(pickText(doc)).toContain('Round rise on a flat');
+    expect(doc.querySelectorAll('#pick .panel img')).toHaveLength(0);
+    expect(pickText(doc)).not.toContain('Open through Claude to see this pick.');
+  });
+
+  it('a pick with a relief and no points shows the relief view', () => {
+    const p = pick(0);
+    const relief = { n: 4, cellM: 10, z: [0, 0, 0, 0, 0, 50, 60, 0, 0, 55, 70, 0, 0, 0, 0, 0] };
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { relief }) } }));
+    choose(doc, p.id);
+    const cv = doc.querySelector('#pick canvas');
+    expect(cv).not.toBeNull();
+    expect(cv!.getAttribute('aria-label')).toMatch(/3D relief/);
+    expect(pickText(doc)).toContain('Relief in 3D');
+  });
+
+  it('a pick outside the detailed set shows the open-through-Claude line', () => {
+    const a = pick(0), b = pick(1);
+    const { doc } = load(data([a, b], { details: { [a.id]: detail(a) } }));
+    choose(doc, b.id);
+    expect(pickText(doc)).toContain('Open through Claude to see this pick.');
+    expect(doc.querySelectorAll('#pick .panel img')).toHaveLength(0);
+  });
+
+  it('with coordinates on, the pick shows them with Copy and a Hide coordinates switch', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { coordinates: true, details: { [p.id]: detail(p, { coords: [12.345671, -45.678912] }) } }));
+    choose(doc, p.id);
+    const ll = doc.querySelector<HTMLElement>('#pick .ll')!;
+    expect(ll.textContent).toBe('12.34567, -45.67891');
+    const buttons = [...doc.querySelectorAll<HTMLButtonElement>('#pick button')].map((b) => b.textContent);
+    expect(buttons).toContain('Copy');
+    const hide = doc.getElementById('hide-coords') as HTMLButtonElement;
+    expect(hide.textContent).toBe('Hide coordinates');
+    hide.click();
+    expect(hide.getAttribute('aria-pressed')).toBe('true');
+    expect(doc.querySelector<HTMLElement>('#pick .ll')!.hidden).toBe(true);
+  });
+
+  it('with coordinates off the page holds no latitude or longitude', () => {
+    const picks = [pick(0), pick(1)];
+    const coords: [number, number][] = [[12.345671, -45.678912], [13.987654, -44.123456]];
+    const details = Object.fromEntries(picks.map((p, i) => [p.id, detail(p, { coords: coords[i] })]));
+    const { html, doc } = load(data(picks, { coordinates: false, details }));
+    for (const [lat, lng] of coords) {
+      expect(html).not.toContain(lat.toFixed(3));
+      expect(html).not.toContain(lng.toFixed(3));
+    }
+    choose(doc, picks[0].id);
+    expect(doc.querySelector('#pick .ll')).toBeNull();
+    expect(doc.getElementById('hide-coords')).toBeNull();
+  });
+
+  it('score bars and selection marks never use the accent as a fill', () => {
+    const html = reportPage({ mode: 'file', data: data([pick(0)]) });
+    expect(html).not.toMatch(/background:var\(--accent\)/);
+    expect(html).not.toMatch(/background:#D9E8FF/i);
+  });
+});
+
+describe('reportPage: list details', () => {
+  it('rows are buttons inside list items and keep focus when chosen', () => {
+    const { doc } = load(data([pick(0), pick(1)]));
+    const row = doc.querySelector<HTMLButtonElement>('#rows .row[data-id="000000000002"]')!;
+    expect(row.getAttribute('role')).toBeNull();
+    expect(row.parentElement?.getAttribute('role')).toBe('listitem');
+    row.focus();
+    row.click();
+    const now = doc.activeElement as HTMLElement;
+    expect(now.getAttribute('data-id')).toBe('000000000002');
+    expect(now.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the strong label follows the strong score', () => {
+    const html = reportPage({ mode: 'file', data: data([pick(0)]) });
+    expect(html).toContain(`SCORE ${STRONG_SCORE}+`);
+  });
+
+  it('the map clips rings that sit on its edge', () => {
+    const html = reportPage({ mode: 'file', data: data([pick(0)]) });
+    expect(html).toMatch(/\.map\{[^}]*overflow:hidden/);
   });
 });
