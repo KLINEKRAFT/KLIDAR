@@ -137,7 +137,7 @@ export interface WellsState {
 
 export type ContextLayer = 'water' | 'topo' | 'aerial' | 'soils';
 
-export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' }
+export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' } | { name: 'known' }
   | { name: 'points'; lat: number; lng: number; label: string; sizeM?: number } | { name: 'hunts' };
 
 export type SiteDraft = Partial<KnownSite> & { lat: number; lng: number };

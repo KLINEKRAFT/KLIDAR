@@ -29,6 +29,7 @@ import { mountPublicLayer } from './sites/publicLayer';
 import { afterScan, refreshFinds } from './notebook/sync';
 import { mountFindSheet } from './notebook/findSheet';
 import { mountNotebookPage } from './notebook/notebookPage';
+import { mountKnownSitesPage } from './sites/knownPage';
 import { mountPointsPage } from './pointcloud/page';
 import { mountFindsLayer } from './notebook/findsLayer';
 import { snapshotFind } from './notebook/snapshot';
@@ -116,6 +117,7 @@ window.addEventListener('klidar:fitbounds', (e) => {
   map.fitBounds([[w, s], [ea, n]], { padding: 60, maxZoom: 17 });
 });
 mountNotebookPage(pagesRoot, store);
+mountKnownSitesPage(pagesRoot, store);
 mountPointsPage(pagesRoot, store);
 mountHuntsPage(pagesRoot, store);
 mountFindSheet(sheetRoot, store);

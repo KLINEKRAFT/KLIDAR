@@ -1,6 +1,6 @@
 # Scan report and showcase: design
 
-2026-12-15. For Claude Code. Approved by Colin on 2026-12-15. Copy this file to `docs/superpowers/specs/2026-12-15-scan-report-design.md` in the repo. Plan: `claude/scan-report-plan.md`, to be copied to `docs/superpowers/plans/2026-12-15-scan-report.md`.
+2026-12-15. Approved by Colin on 2026-12-15. Plan: `docs/superpowers/plans/2026-12-15-scan-report.md`.
 
 Mockups: the "KLIDAR scan report options" design canvas. The boards that count are "R2 Report: A1 map, A2 buttons, aerial slider", "R2 Showcase: B1 with aerial swipe", "B2 Survey folio (light, printable)" and "C Long-run opening". They are built from the Moundville test scan (engine 0.8.1, 13 possibilities). The mockups have square corners and fake the 3D view; the real pages use the chamfered cuts in `CLAUDE.md` and the real point view.
 
@@ -56,7 +56,7 @@ Built from the picks Colin kept. Dark, large pictures, slow motion.
 
 ## Anti-goals
 
-- Anything leaving the Mac other than the connector's own requests to USGS for lidar and aerial photos. The pages load nothing from the internet.
+- Anything leaving the Mac other than the connector's own requests for public lidar (USGS) and aerial photos (USDA). The pages load nothing from the internet.
 - Coordinates, place names or real scan data in git, tests or fixtures. The repo is public (`CLAUDE.md` rule 4).
 - Coordinates hidden by styling only. When they are off they are not in the file.
 - A dashboard of boxed cards, or motion that suggests work that is not happening. Both were rejected for the live map.
@@ -82,7 +82,7 @@ Colin handed over how it gets built; approach 3 is my pick.
 ### Pictures
 
 - **Clean pictures.** The overview is drawn without the baked numbers (`composeOverview`) and the candidate panels without the baked red circle (`candidatePanels`), as three separate images. The page draws rings and markers from the fractions it already gets (`fx`, `fy`). `report.md`, `overview.png` and the chat pictures keep the marked versions.
-- **Aerial.** A new module asks the USGS NAIP image service (`imagery.nationalmap.gov`, `USGSNAIPPlus/ImageServer/exportImage`) for a JPEG of the same ground: once for the overview and once per pick, for the same UTM window as that pick's panels so the two line up pixel for pixel. This was tried for Moundville on 2026-12-15 and lines up. Aerial that cannot be read in time is left out and that pick shows no slider; the report always arrives. Fetched aerial is kept in the job folder so it is asked for once.
+- **Aerial.** A new module asks the USDA NAIP image service for a JPEG of the same ground: once for the overview and once per pick, for the same UTM window as that pick's panels so the two line up pixel for pixel. It is the service the app's Aerial photos layer already uses (`NAIP` in `src/map/contextLayers.ts`, `apps.geo.fpac.usda.gov`), which holds the newest photos. The USGS NAIP Plus service is not used: the roadmap's Aerial year pick entry found it holds only Oklahoma 2021. A same-size request to the USDA service for the Moundville tile was tried on 2026-12-15 and lines up with the hillshade. Aerial that cannot be read in time is left out and that pick shows no slider; the report always arrives. Fetched aerial is kept in the job folder so it is asked for once.
 - **3D.** The existing point view and its relief fallback, unchanged, in the report and the showcase. In the showcase it turns slowly by itself and stops under reduce-motion.
 
 ### The file and the served page
@@ -116,7 +116,7 @@ Colin handed over how it gets built; approach 3 is my pick.
 - **Height patch.** Each pick carries its ground heights for the view window (centimetres, packed like the points, sampled down to about 256 cells a side when the window is larger).
 - **Sun-angle slider.** The page shades the height patch itself, so the light's direction and height can be moved. The default matches today's hillshade (sun from 315).
 - **Cross-section.** Two taps on a close-up draw a line and show the height profile along it, in metres, with the vertical stretch stated.
-- **Older aerial years.** A year stepper on the aerial where older photos exist. The source is not settled: the NAIP service above serves the latest mosaic. The builder must find a public source for earlier years and report back before building this part.
+- **Older aerial years.** A year stepper on the aerial where older photos exist. The source is the one the app's Aerial year pick uses: the Microsoft Planetary Computer NAIP collection, with the years in `NAIP_PICKS`. Microsoft then sees the window asked for, as it does in the app. The builder confirms how to get a still picture of one window from it before building this part.
 
 ## Build order
 

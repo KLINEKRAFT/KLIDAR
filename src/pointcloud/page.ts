@@ -5,7 +5,9 @@ import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 import { segment } from '../ui/sheet';
 import { colorize, DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, classGroup, type ColorMode, type Palette } from './colors';
-import { loadOwnPoints, loadPoints } from './client';
+import { loadD25Points, loadOwnPoints, loadPoints } from './client';
+import { d25TilesFor } from './d25';
+import type { D25Tile } from './d25Index';
 import { adoptOwnFile, getOwnFile, OWN_ERROR_TEXT } from './ownFile';
 import { BOX_M } from './read';
 import type { PointResult, PointSet } from './types';
@@ -22,12 +24,16 @@ export interface SceneApi {
   dispose(): void;
 }
 export interface PointsDeps {
-  load: (lat: number, lng: number, onProgress: (done: number, total: number) => void, sizeM?: number) => Promise<PointResult>;
+  load: (lat: number, lng: number, onProgress: (done: number, total: number) => void, sizeM?: number, signal?: AbortSignal) => Promise<PointResult>;
   createScene: (host: HTMLElement) => Promise<SceneApi>;
   /** Points from the user's own file; the default reads the file picked in Layers or on this page. */
-  loadOwn?: (lat: number, lng: number, onProgress: (done: number, total: number) => void) => Promise<PointResult>;
+  loadOwn?: (lat: number, lng: number, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PointResult>;
+  /** Points from the USGS 2025 lidar tiles around the spot. */
+  loadD25?: (lat: number, lng: number, onProgress: (done: number, total: number) => void, sizeM?: number, signal?: AbortSignal) => Promise<PointResult>;
+  /** The 2025 lidar tiles a box needs; none means D25 does not reach this spot. */
+  d25Tiles?: (lat: number, lng: number, sizeM?: number) => D25Tile[];
 }
-type Source = '3dep' | 'file';
+type Source = '3dep' | 'd25' | 'file';
 
 const PALETTE_KEY = 'klidar.pointPalette';
 const DEFAULT_EXAG = 2;
@@ -36,10 +42,17 @@ const ERRORS: Record<string, string> = {
   offline: 'Offline. The point cloud needs a connection.',
   unavailable: 'Could not read the point cloud here. Try again later.',
 };
+const D25_ERRORS: Record<string, string> = {
+  'no-data': 'No 2025 lidar points at this spot.',
+  offline: 'Offline. The 2025 lidar needs a connection.',
+  unavailable: 'Could not read the 2025 lidar here. Sign in and try again.',
+};
 const NOT_COVERED = 'This file does not cover this spot.';
 const FILE_UNREADABLE = 'Could not read this file.';
-const NOTE: Record<Source, string> = { '3dep': 'Public 3DEP lidar points.', file: 'Your own file. It stays on this device.' };
-const KICKER: Record<Source, string> = { '3dep': '3D · USGS 3DEP', file: '3D · My file' };
+const NOTE: Record<Source, string> = { '3dep': 'Public 3DEP lidar points.', d25: 'Public USGS 2025 lidar points.', file: 'Your own file. It stays on this device.' };
+const KICKER: Record<Source, string> = { '3dep': '3D · USGS 3DEP', d25: '3D · USGS 2025 lidar', file: '3D · My file' };
+const SOURCE_LABEL: Record<Source, string> = { '3dep': '3DEP', d25: '2025 lidar', file: 'My file' };
+const LOADING: Record<Source, string> = { '3dep': 'Finding the point cloud…', d25: 'Finding the 2025 lidar…', file: 'Reading your file…' };
 const density = (d: number) => (d >= 10 ? Math.round(d).toLocaleString('en-US') : d.toFixed(1));
 
 function savedPalette(): Palette {
@@ -54,16 +67,18 @@ function slider(label: string, min: number, max: number, value: number, onInput:
 }
 
 const defaultDeps: PointsDeps = {
-  load: (lat, lng, onProgress, sizeM) => loadPoints(lat, lng, onProgress, { sizeM }),
+  load: (lat, lng, onProgress, sizeM, signal) => loadPoints(lat, lng, onProgress, { sizeM, signal }),
   createScene: async (host) => (await import('./scene')).createScene(host),
 };
 
 /** The 3D page, shown while `page.name` is 'points'. */
 export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps: PointsDeps = defaultDeps): void {
-  const loadOwn: NonNullable<PointsDeps['loadOwn']> = deps.loadOwn ?? (async (lat, lng, onProgress) => {
+  const loadOwn: NonNullable<PointsDeps['loadOwn']> = deps.loadOwn ?? (async (lat, lng, onProgress, signal) => {
     const file = getOwnFile(), own = store.get().ownCloud;
-    return file && own ? loadOwnPoints(file, own, lat, lng, onProgress) : { error: 'no-data' };
+    return file && own ? loadOwnPoints(file, own, lat, lng, onProgress, { signal }) : { error: 'no-data' };
   });
+  const loadD25: NonNullable<PointsDeps['loadD25']> = deps.loadD25 ?? ((lat, lng, onProgress, sizeM, signal) => loadD25Points(lat, lng, onProgress, { sizeM, signal }));
+  const d25Tiles = deps.d25Tiles ?? d25TilesFor;
   let openKey = '';
   let teardown: () => void = () => {};
 
@@ -90,6 +105,7 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     const own0 = store.get().ownCloud;
     let source: Source = own0 && inside(own0) ? 'file' : '3dep';
     let loadSeq = 0;
+    let reading: AbortController | null = null;
 
     const back = tapTarget(frame(el('button', { className: 'panel btn', attrs: { 'aria-label': 'Back to map' } }, icon('chevronLeft'))));
     back.addEventListener('click', () => store.set({ page: { name: 'map' } }));
@@ -147,13 +163,21 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     const legend = el('p', { className: 'mono hint pc-legend', attrs: { hidden: '' } });
 
     // Source: public 3DEP lidar, or the user's own file once one is chosen.
-    const sourceSeg = segment<Source>([{ label: '3DEP', value: '3dep' }, { label: 'My file', value: 'file' }], (v) => {
-      if (v === source) return;
-      source = v;
-      run();
-    });
-    const sourceRow = el('div', { className: 'scale-row pc-source' }, el('span', { className: 'cap', text: 'Source' }), sourceSeg.node);
-    const syncOwnUi = () => sourceRow.toggleAttribute('hidden', !store.get().ownCloud);
+    // Public 3DEP always; 2025 lidar where USGS flew it; My file once a file is chosen. Rebuilt when that changes.
+    const hasD25 = d25Tiles(lat, lng, sizeM).length > 0;
+    const sourceRow = el('div', { className: 'scale-row pc-source' });
+    let sourceSeg: ReturnType<typeof segment<Source>> | null = null;
+    const syncOwnUi = () => {
+      const options: Source[] = ['3dep', ...(hasD25 ? ['d25' as const] : []), ...(store.get().ownCloud ? ['file' as const] : [])];
+      sourceSeg = segment<Source>(options.map((v) => ({ label: SOURCE_LABEL[v], value: v })), (v) => {
+        if (v === source) return;
+        source = v;
+        run();
+      });
+      sourceSeg.set(source);
+      sourceRow.replaceChildren(el('span', { className: 'cap', text: 'Source' }), sourceSeg.node);
+      sourceRow.toggleAttribute('hidden', options.length < 2);
+    };
     syncOwnUi();
     const fileInput = el('input', { attrs: { type: 'file', accept: '.laz', hidden: '', 'aria-label': 'Choose a point cloud file' } });
     const chooseBtn = tapTarget(el('button', { className: 'outline cap pc-choose', text: 'Choose a file' }));
@@ -205,23 +229,26 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     const run = () => {
       const seq = ++loadSeq;
       const src = source;
+      reading?.abort();
+      const ctl = (reading = new AbortController());
       scene?.dispose();
       scene = null;
       points = null;
       if (!status.isConnected) bottom.before(status);
-      status.textContent = src === 'file' ? 'Reading your file…' : 'Finding the point cloud…';
+      status.textContent = LOADING[src];
       kicker.textContent = KICKER[src];
       note.textContent = NOTE[src];
       info.textContent = '';
-      sourceSeg.set(src);
+      sourceSeg?.set(src);
       const unit = src === 'file' ? 'nodes' : 'tiles';
       void (async () => {
         const onProgress = (done: number, total: number) => { if (!closed && seq === loadSeq) status.textContent = `Reading points · ${done} of ${total} ${unit}`; };
         // Your own file is always read at the usual box; only a known site's 3DEP read carries a size.
-        const r = await (src === 'file' ? loadOwn(lat, lng, onProgress) : sizeM === undefined ? deps.load(lat, lng, onProgress) : deps.load(lat, lng, onProgress, sizeM));
+        const r = await (src === 'file' ? loadOwn(lat, lng, onProgress, ctl.signal) : src === 'd25' ? loadD25(lat, lng, onProgress, sizeM, ctl.signal) : deps.load(lat, lng, onProgress, sizeM, ctl.signal));
         if (closed || seq !== loadSeq) return;
         if ('error' in r) {
           if (src === 'file') status.replaceChildren(r.error === 'no-data' ? NOT_COVERED : FILE_UNREADABLE, ...(r.error === 'no-data' ? [flyBtn] : []));
+          else if (src === 'd25') status.textContent = D25_ERRORS[r.error] ?? D25_ERRORS.unavailable;
           else status.textContent = ERRORS[r.error] ?? ERRORS.unavailable;
           return;
         }
@@ -239,7 +266,10 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
         s.setExaggeration(exag);
         s.setSlice({ ...slice });
         s.setExploded(exploded);
-        if (src === 'file') {
+        if (src === 'd25') {
+          const st = points.stats;
+          info.textContent = [`${points.n.toLocaleString('en-US')} points`, `USGS D25 ${points.year}`, ...(st ? [`${density(st.densityPerM2)} points/m2`, `${Math.round(st.groundShare * 100)}% ground`] : []), `${points.boxM} m box`].join(' · ');
+        } else if (src === 'file') {
           const st = points.stats;
           info.textContent = [`${points.n.toLocaleString('en-US')} points`, points.dataset, ...(st ? [`${density(st.densityPerM2)} points/m2`, `${Math.round(st.groundShare * 100)}% ground`] : []), `${points.boxM} m box`].join(' · ');
         } else {
@@ -251,7 +281,7 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     };
     run();
 
-    return () => { closed = true; insetObserver?.disconnect(); scene?.dispose(); scene = null; };
+    return () => { closed = true; reading?.abort(); insetObserver?.disconnect(); scene?.dispose(); scene = null; };
   };
 
   store.subscribe(render);

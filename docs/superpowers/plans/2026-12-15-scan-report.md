@@ -2,8 +2,6 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Copy this file to `docs/superpowers/plans/2026-12-15-scan-report.md` in the repo before starting.
-
 **Goal:** One consistent report for every scan and survey, with a real aerial photo over the lidar, saved Keep / Not sure / Reject decisions, and a showcase page built from the kept picks.
 
 **Architecture:** `write_report` keeps writing one self-contained `report.html` as a read-only snapshot. The same page code is also served by the existing page server (`mcp/live/server.ts`), where it loads any pick on demand, saves decisions to `decisions.json` in the scan's folder, and builds `showcase.html`. All new report code lives in `mcp/report/`.
@@ -12,14 +10,14 @@ Copy this file to `docs/superpowers/plans/2026-12-15-scan-report.md` in the repo
 
 **Spec:** `docs/superpowers/specs/2026-12-15-scan-report-design.md` (approved by Colin 2026-12-15). Read it first. Mockups: the "KLIDAR scan report options" design canvas, boards "R2 Report", "R2 Showcase", "B2 Survey folio" and "C Long-run opening".
 
-**Scope:** build steps 1 to 4 of the spec, one PR per milestone below. The closer-look tools (height patch, sun angle, cross-section, older aerial years) get their own plan after these merge.
+**Scope:** build steps 1 to 4 of the spec, one PR per milestone below. The closer-look tools (height patch, sun angle, cross-section, older aerial years from Planetary Computer as in the app's Aerial year pick) get their own plan after these merge.
 
 ## Global Constraints
 
 - `CLAUDE.md` holds. Tests first, suite green, `npx tsc --noEmit` clean before every commit. No emojis anywhere. Commit author `Colin Kline <colin.ikline@gmail.com>` with the trailer `Co-Authored-By: Claude <noreply@anthropic.com>`. Open a PR per milestone; merge only when Colin says so.
 - The repo is public. No real coordinates, place names or scan data in code, tests or fixtures. Tests use made-up grids and the fake runner pattern in `tests/mcp/tools.test.ts`.
 - Every page loads nothing from the internet. The file keeps the meta policy `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'`. Served pages use the live view's header policy unchanged.
-- The only new outside request is the connector asking `https://imagery.nationalmap.gov` for aerial photos.
+- The only new outside request is the connector asking the USDA NAIP image service (`https://apps.geo.fpac.usda.gov`) for aerial photos. It is the service the app's Aerial photos layer already uses. The USGS NAIP Plus service is not used.
 - Served pages get positions as page units. Latitude and longitude go to a served page only through the coordinates route.
 - Coordinates that are off are absent from the file, not hidden by styling.
 - Page scripts are plain script with no template literals, as in `mcp/reportHtml.ts` and `mcp/live/page.ts`.
@@ -44,7 +42,7 @@ Copy this file to `docs/superpowers/plans/2026-12-15-scan-report.md` in the repo
 | `mcp/views.ts` (modify) | Clean separate panels beside the existing marked sheet |
 | `mcp/lidarViews.ts` (modify) | Read clean panels and their ground window for one pick |
 | `mcp/overview.ts` (modify) | Overview without rings and numbers |
-| `mcp/aerial.ts` (create) | Ask USGS for an aerial JPEG of a window; cache it in the job folder |
+| `mcp/aerial.ts` (create) | Ask the USDA NAIP service for an aerial JPEG of a window; cache it in the job folder |
 | `mcp/pickId.ts` (create) | Stable, opaque id for a pick |
 | `mcp/decisions.ts` (create) | Read and write `decisions.json` |
 | `mcp/report/data.ts` (create) | Build the report's data for a scan |
@@ -96,9 +94,9 @@ Copy this file to `docs/superpowers/plans/2026-12-15-scan-report.md` in the repo
 **Interfaces:**
 - Consumes: `PickWindow` (Task 1), `Area` from `mcp/jobs.ts`.
 - Produces:
-  - `export const AERIAL_HOST = 'https://imagery.nationalmap.gov'`
+  - `export const AERIAL_SERVICE = 'https://apps.geo.fpac.usda.gov/geo-imagery/rest/services/naip/conus_naip/ImageServer'` (the same address as `NAIP` in `src/map/contextLayers.ts`; keep the two in step with a comment in each)
   - `export const AERIAL_TIMEOUT_MS = 12_000`, `export const AERIAL_MAX_PX = 1024`
-  - `export function aerialUrlForWindow(win: PickWindow): string`: `.../arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage` with `bbox=x0,y0-h*cell,x0+w*cell,y0`, `bboxSR` and `imageSR` both the EPSG code that matches `toUtm` for `win.zone`, `size` = `w`,`h` scaled up to at most `AERIAL_MAX_PX` on the long side, `format=jpg`, `f=image`.
+  - `export function aerialUrlForWindow(win: PickWindow): string`: `AERIAL_SERVICE + '/exportImage'` with `bbox=x0,y0-h*cell,x0+w*cell,y0`, `bboxSR` and `imageSR` both the EPSG code that matches `toUtm` for `win.zone`, `size` = `w`,`h` scaled up to at most `AERIAL_MAX_PX` on the long side, `format=jpg`, `f=image`.
   - `export function aerialUrlForArea(a: Area, w: number, h: number): string`: `bbox=west,south,east,north`, `bboxSR=4326`, `imageSR=4326`, `size=w,h` (the overview raster's size, so the two line up).
   - `export type Fetcher = (url: string, o: { signal: AbortSignal }) => Promise<{ ok: boolean; headers: { get(k: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }>`
   - `export async function fetchAerial(url: string, fetcher: Fetcher = fetch, timeoutMs = AERIAL_TIMEOUT_MS): Promise<Uint8Array | null>`: null unless the answer is ok, its content type starts with `image/`, and its bytes start with the JPEG marker `FF D8`.
@@ -200,7 +198,7 @@ Page additions, as board "R2 Report": under the map a range input (0 to 100, def
 - [ ] **Step 2:** Run both test files. Expected: FAIL.
 - [ ] **Step 3:** Implement. Gather panels, aerial and points together, a few at a time, each under its budget, as `gatherPoints` does now.
 - [ ] **Step 4:** Run `npx vitest run tests/mcp` and `npx tsc --noEmit`. Expected: PASS. Then build the connector (`npm run mcp:build`) and open a report written from a test scan; check it at 1280 wide and at 390 x 844.
-- [ ] **Step 5:** Update `docs/mcp.md` ("The interactive report" and the first list: add the aerial request to USGS). Commit: "Report: selected pick, aerial slider, new write_report". Open PR 1.
+- [ ] **Step 5:** Update `docs/mcp.md` ("The interactive report" and the first list: add the aerial request to USDA). Commit: "Report: selected pick, aerial slider, new write_report". Open PR 1.
 
 ---
 

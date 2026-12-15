@@ -366,6 +366,19 @@ Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing 
 - **Limits:** COPC only. A Web Mercator (EPSG:3857) file is read as ground metres, so its box and density are off by about 1.2x at 36 N. Plain LAS and LAZ is the next milestone (needs a pass over the whole file). A file whose classification is mostly unclassified shows a low ground share. The iPhone file picker was not tested; the input uses `accept=".laz"`, so if iOS greys files out, drop the attribute.
 - **Not done:** drone DEM (GeoTIFF) as a terrain view; keeping the file between visits.
 
+## 2025 lidar, USGS D25 (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-d25-lidar-design.md`. Plan: `docs/superpowers/plans/2026-12-15-d25-lidar.md`.
+
+- **What:** the 3D view gets a third Source, "2025 lidar", offered only where the USGS project OK_ArkansasCacheLCimarron_D25 reaches (Muskogee to Cherokee, the Spiro and Poteau area, Lawton, Woodward and Alva; not Tulsa, Oklahoma City, Bartlesville, Stillwater, Enid, Ada or Idabel). The row shows 3DEP, 2025 lidar and My file as they apply. The page still opens on 3DEP, or on My file when that covers the spot; 2025 lidar loads only when tapped. Same colours, slice, exploded view and density line (`n points · USGS D25 2025 · density points/m2 · ground% ground · 150 m box`).
+- **Why:** about 3.4 times the ground points of the 2016 data near Muskogee (10.9 against 3.2 ground points per m2; 78% against 61% of 1 m cells with a ground return), ground heights within about 20 cm.
+- **How:** a committed run-length table of the 78,730 published tiles (`src/pointcloud/d25Coverage.ts`, made by `scripts/build-d25-coverage.mjs` from the public tile lists) lets the phone work out which 2000 ft tiles a box touches, so nothing about the spot is sent. One narrow function, `api/d25-tile`, streams a single tile from the USGS host: block 1 to 6, tile in the table, redirects refused, nothing cached, and only for a signed-in user (Supabase access token checked, no secret key). The worker reads each tile whole, one at a time, with laz-perf, keeps the points in the box, and converts feet to metres from the tile's own projection text.
+- **Checked on real data:** the real Muskogee tile (24.5 MB) through the reader in Node and in a 390 x 844 browser with the real worker: 407,074 points in the 150 m box, 18 points/m2, 59% ground, edges at exactly 75 m. The relay and its sign-in check were tested against fakes only.
+- **Open risk, check on the preview:** whether Vercel streams 24 MB tiles inside its time and bandwidth limits on this plan (`maxDuration` is 300 s, as for hunt-work, and must stay at or above the phone's 120 s wait). Sign in on the preview, open a 3D view near Muskogee, choose 2025 lidar. Also open one near Spiro, around 35.27 N, -95.26 W, where north and south tiles meet (checked on real tiles: the block 3 sliver there adds about 0.6% extra points). A box over a tile corner needs up to four tiles (about 100 MB).
+- **Limits:** terrain views (relief, sky view, contours) are unchanged, because USGS has not published a 1 m DEM for D25. Progress counts tiles, not bytes inside a tile. No tile cache, so each view downloads its tiles again. If any tile fails after one retry the read fails (it never shows a thinner cloud with a wrong density).
+- **Also fixed:** a source switch or leaving the 3D page now stops a running read (3DEP, own file and 2025 lidar), which closes the old "stale read keeps running" note from the own point cloud review.
+- **Not done:** the other D25 uses (a 1 m DEM from the points), other USGS projects, and tile caching.
+
 ## Mound pins with 3D (2026-12-15)
 
 Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs/superpowers/plans/2026-12-15-mound-pins-3d.md`. File format: `docs/mound-list.md`.
@@ -377,6 +390,13 @@ Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs
 - **Profile link:** `US-nnn:<suffix>` rows link to their park's profile, and the profile shows "Mounds on the map" when signed in and the park has mound pins.
 - **Not done:** the mound list itself (made on the Mac by Claude in the chat app), saved point clouds for offline use, and a found or missed mark on the map pin.
 
+## Known sites list (2026-12-15)
+
+- **The list:** Settings, Known sites, List opens `#/known`: every saved known site by name (numbers in order, so Mound 2 comes before Mound 10), with kind, town and state, size and the engine result. A search box narrows it by name, town, state, kind or `ext_id`.
+- **Tap a row:** goes back to the map, flies to the site at zoom 17 and opens its sheet, so 3D, View profile and Delete are one tap away.
+- **Private:** it reads the signed-in list already in memory and shows a sign-in line when signed out. Nothing new is stored or sent.
+- **Not done:** sorting by anything but name, and filters (test sites only, missed by the engine).
+
 ## Live survey map (2026-12-15, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-live-survey-map-design.md`. Plan: `docs/superpowers/plans/2026-12-14-live-survey-map.md`.
@@ -385,3 +405,13 @@ Design: `docs/superpowers/specs/2026-12-14-live-survey-map-design.md`. Plan: `do
 - **Privacy:** the server listens on `127.0.0.1` only. Every request needs a random token and a `127.0.0.1:<port>` Host header, and POSTs only from its own page. The page loads nothing from the internet and is never sent latitude or longitude, only positions projected into 0..1 page units. The reports index links the live view of a running scan or survey once the server is up.
 - **Time running:** the top row shows how long the scan or survey has run since it last started or resumed. The connector sends a length of time (never a clock time) and the page counts on from it; Pause keeps the last value on screen, and Resume starts again from zero. A page opened while paused or finished shows nothing.
 - **Not done:** checking it in a browser on the Mac (Task 7, Colin's). The port and token are kept in `~/.klidar/live-view.json` (0600; a new token at the first start after 30 days or when the saved port is taken), so a page left open across a restart shows "Connector stopped" and reconnects by itself once the scan is running again.
+
+## Scan report and showcase (next task, planned 2026-12-15, Mac connector)
+
+Design: `docs/superpowers/specs/2026-12-15-scan-report-design.md` (approved by Colin 2026-12-15). Plan: `docs/superpowers/plans/2026-12-15-scan-report.md`. Not built yet.
+
+- **What:** one look for every scan, survey and chat-made result. The report becomes a map and ranked list with an aerial slider over the lidar, and Keep, Not sure and Reject with reject reasons. A showcase page is built from the kept picks, with an aerial swipe, the 3D point view and a print version.
+- **How:** `write_report` keeps writing one self-contained file as a read-only snapshot. `open_report` opens the same page through the live view's page server, where decisions are saved in the scan's folder and any pick loads on demand. A new tool, `write_showcase`, replaces hand-built result pages.
+- **Order:** four milestones, a PR each: the report look, the served report and decisions, the showcase and print, the survey report.
+- **Privacy:** the pages load nothing from the internet. The connector asks the USDA NAIP service for aerial photos, the one the app's Aerial photos layer uses. A served page gets positions as page units, and coordinates are left out of the showcase file unless asked for.
+- **Later:** a second plan for the closer-look tools: cross-section, sun-angle slider and older aerial years.

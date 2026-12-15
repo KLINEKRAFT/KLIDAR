@@ -29,7 +29,7 @@ const click = (root: HTMLElement, text: string) => [...root.querySelectorAll<HTM
 
 test('opening the 3D page loads points around the spot and shows the source', async () => {
   const s = open();
-  expect(s.load).toHaveBeenCalledWith(36.15, -95.99, expect.any(Function));
+  expect(s.load).toHaveBeenCalledWith(36.15, -95.99, expect.any(Function), undefined, expect.any(AbortSignal));
   await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledWith(POINTS));
   expect(s.root.textContent).toContain('C-01 · Possible mound');
   expect(s.root.textContent).toMatch(/USGS 3DEP.*2019/);
@@ -112,7 +112,7 @@ const openSized = (sizeM: number, boxM: number) => {
 
 test('a sized box is passed to the loader, named in the info line and sets the slice range', async () => {
   const s = openSized(320, 320);
-  expect(s.load).toHaveBeenCalledWith(36.15, -95.99, expect.any(Function), 320);
+  expect(s.load).toHaveBeenCalledWith(36.15, -95.99, expect.any(Function), 320, expect.any(AbortSignal));
   await vi.waitFor(() => expect(s.root.textContent).toContain('320 m box'));
   const pos = s.root.querySelector<HTMLInputElement>('input[aria-label="Slice position"]')!;
   expect(pos.min).toBe('-160');
@@ -124,7 +124,7 @@ test('the same spot at another size loads again', async () => {
   await vi.waitFor(() => expect(s.root.textContent).toContain('320 m box'));
   s.store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'A', sizeM: 600 } });
   expect(s.load).toHaveBeenCalledTimes(2);
-  expect(s.load).toHaveBeenLastCalledWith(36.15, -95.99, expect.any(Function), 600);
+  expect(s.load).toHaveBeenLastCalledWith(36.15, -95.99, expect.any(Function), 600, expect.any(AbortSignal));
 });
 
 // ---- the user's own point cloud ----
@@ -160,7 +160,7 @@ test('with no file the page shows no source switch', async () => {
 
 test('with a file covering the spot the page opens on My file and calls loadOwn', async () => {
   const s = openOwn({ cloud: CLOUD });
-  expect(s.loadOwn).toHaveBeenCalledWith(36.15, -95.99, expect.any(Function));
+  expect(s.loadOwn).toHaveBeenCalledWith(36.15, -95.99, expect.any(Function), expect.any(AbortSignal));
   expect(s.load).not.toHaveBeenCalled();
   await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledWith(OWN_POINTS));
   expect(sourceRow(s.root).hasAttribute('hidden')).toBe(false);
@@ -235,7 +235,7 @@ test('Choose a file on the page adopts the file and switches to it', async () =>
   const input = s.root.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, 'files', { value: [copcFile('mine.copc.laz')], configurable: true });
   input.dispatchEvent(new Event('change'));
-  await vi.waitFor(() => expect(s.loadOwn).toHaveBeenCalledWith(36.1075, -95.998, expect.any(Function)));
+  await vi.waitFor(() => expect(s.loadOwn).toHaveBeenCalledWith(36.1075, -95.998, expect.any(Function), expect.any(AbortSignal)));
   expect(s.store.get().ownCloud?.name).toBe('mine.copc.laz');
   expect(sourceRow(s.root).hasAttribute('hidden')).toBe(false);
   setOwnFile(null);
@@ -251,4 +251,136 @@ test('a refused file on the page shows its message and changes nothing', async (
   await vi.waitFor(() => expect(s.root.textContent).toContain("KLIDAR cannot read this file's coordinate system."));
   expect(s.store.get().ownCloud).toBeNull();
   expect(s.loadOwn).not.toHaveBeenCalled();
+});
+
+
+// ---- the USGS 2025 lidar source ----
+
+const TILE = { block: 3, x: 2748000, y: 282000 };
+const D25_POINTS: PointSet = {
+  n: 3000, x: new Float32Array([0, 1]), y: new Float32Array([0, 1]), z: new Float32Array([130, 131]),
+  intensity: new Uint16Array([1, 2]), cls: new Uint8Array([2, 5]), zMin: 130, zMax: 131, iMax: 2, dataset: 'USGS_LPC_OK_ArkansasCacheLCimarron_D25', year: 2025, boxM: 150,
+  stats: { densityPerM2: 12, groundShare: 0.7 },
+};
+function openD25(o: { tiles?: typeof TILE[]; loadD25?: ReturnType<typeof vi.fn>; cloud?: OwnCloud | null } = {}) {
+  const store = createStore<AppState>({ ...initialState(), ownCloud: o.cloud ?? null });
+  const root = document.createElement('div');
+  const scene = fakeScene();
+  const load = vi.fn(async (): Promise<PointResult> => ({ data: POINTS }));
+  const loadOwn = vi.fn(async (): Promise<PointResult> => ({ data: OWN_POINTS }));
+  const loadD25 = o.loadD25 ?? vi.fn(async (): Promise<PointResult> => ({ data: D25_POINTS }));
+  mountPointsPage(root, store, { load, loadOwn, loadD25, d25Tiles: () => o.tiles ?? [TILE], createScene: async () => scene.api });
+  store.set({ page: { name: 'points', lat: 35.7484, lng: -95.3694, label: 'Map centre' } });
+  return { store, root, load, loadOwn, loadD25, scene };
+}
+const labels = (root: HTMLElement) => [...sourceRow(root).querySelectorAll('button')].map(b => b.textContent);
+
+test('where D25 reaches, the Source row offers 2025 lidar beside 3DEP', async () => {
+  const s = openD25();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalled());
+  expect(sourceRow(s.root).hasAttribute('hidden')).toBe(false);
+  expect(labels(s.root)).toEqual(['3DEP', '2025 lidar']);
+});
+
+test('where D25 does not reach, there is no 2025 lidar option and no row', async () => {
+  const s = openD25({ tiles: [] });
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalled());
+  expect(sourceRow(s.root).hasAttribute('hidden')).toBe(true);
+  expect(labels(s.root)).toEqual(['3DEP']);
+});
+
+test('the page opens on 3DEP even where D25 reaches, and downloads nothing from D25 until it is tapped', async () => {
+  const s = openD25();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledWith(POINTS));
+  expect(s.load).toHaveBeenCalledTimes(1);
+  expect(s.loadD25).not.toHaveBeenCalled();
+});
+
+test('with a file and D25 both available the row has three options', async () => {
+  const s = openD25({ cloud: CLOUD });
+  expect(labels(s.root)).toEqual(['3DEP', '2025 lidar', 'My file']);
+});
+
+test('tapping 2025 lidar reads the D25 tiles and shows their density line, kicker and note', async () => {
+  const s = openD25();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
+  click(s.root, '2025 lidar');
+  expect(s.loadD25).toHaveBeenCalledWith(35.7484, -95.3694, expect.any(Function), undefined, expect.any(AbortSignal));
+  expect(s.root.textContent).toContain('Finding the 2025 lidar…');
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledWith(D25_POINTS));
+  expect(s.root.querySelector('.pc-info')!.textContent).toBe('3,000 points · USGS D25 2025 · 12 points/m2 · 70% ground · 150 m box');
+  expect(s.root.querySelector('.page-kicker')!.textContent).toBe('3D · USGS 2025 lidar');
+  expect(s.root.textContent).toContain('Public USGS 2025 lidar points.');
+  expect(s.root.textContent).not.toContain('Public 3DEP lidar points.');
+});
+
+test('a known site\'s box size reaches the D25 read too', async () => {
+  const store = createStore<AppState>(initialState());
+  const root = document.createElement('div');
+  const loadD25 = vi.fn(async (): Promise<PointResult> => ({ data: { ...D25_POINTS, boxM: 320 } }));
+  mountPointsPage(root, store, { load: vi.fn(async (): Promise<PointResult> => ({ data: POINTS })), loadD25, d25Tiles: (_a, _b, size) => (size === 320 ? [TILE] : []), createScene: async () => fakeScene().api });
+  store.set({ page: { name: 'points', lat: 35.7484, lng: -95.3694, label: 'A', sizeM: 320 } });
+  click(root, '2025 lidar');
+  expect(loadD25).toHaveBeenCalledWith(35.7484, -95.3694, expect.any(Function), 320, expect.any(AbortSignal));
+});
+
+test.each([
+  ['no-data', 'No 2025 lidar points at this spot.'],
+  ['offline', 'Offline. The 2025 lidar needs a connection.'],
+  ['unavailable', 'Could not read the 2025 lidar here. Sign in and try again.'],
+])('a D25 %s answer says %s', async (error, text) => {
+  const s = openD25({ loadD25: vi.fn(async (): Promise<PointResult> => ({ error } as PointResult)) });
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
+  click(s.root, '2025 lidar');
+  await vi.waitFor(() => expect(s.root.textContent).toContain(text));
+});
+
+test('progress while reading D25 counts tiles', async () => {
+  let report!: (d: number, t: number) => void;
+  const loadD25 = vi.fn((_a: number, _b: number, onProgress: (d: number, t: number) => void) => { report = onProgress; return new Promise<PointResult>(() => {}); });
+  const s = openD25({ loadD25 });
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
+  click(s.root, '2025 lidar');
+  report(1, 3);
+  expect(s.root.textContent).toContain('Reading points · 1 of 3 tiles');
+});
+
+test('switching away from a running D25 read cancels it and ignores its late answer', async () => {
+  let signal!: AbortSignal, release!: (r: PointResult) => void;
+  const loadD25 = vi.fn((_a: number, _b: number, _p: unknown, _s: unknown, sig: AbortSignal) => { signal = sig; return new Promise<PointResult>(r => { release = r; }); });
+  const s = openD25({ loadD25 });
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
+  click(s.root, '2025 lidar');
+  expect(signal.aborted).toBe(false);
+  click(s.root, '3DEP');
+  expect(signal.aborted).toBe(true);
+  release({ data: D25_POINTS });
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(2));
+  await new Promise(r => setTimeout(r, 20));
+  expect(s.scene.api.setPoints).not.toHaveBeenCalledWith(D25_POINTS);
+  expect(s.root.textContent).toContain('Public 3DEP lidar points.');
+});
+
+test('leaving the page cancels a running read', async () => {
+  let signal!: AbortSignal;
+  const loadD25 = vi.fn((_a: number, _b: number, _p: unknown, _s: unknown, sig: AbortSignal) => { signal = sig; return new Promise<PointResult>(() => {}); });
+  const s = openD25({ loadD25 });
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
+  click(s.root, '2025 lidar');
+  s.store.set({ page: { name: 'map' } });
+  expect(signal.aborted).toBe(true);
+});
+
+test('adopting a file while D25 is available adds My file to the one row', async () => {
+  polyfillBlobBytes();
+  setOwnFile(null);
+  const s = openD25();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalledTimes(1));
+  const input = s.root.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, 'files', { value: [copcFile('mine.copc.laz')], configurable: true });
+  input.dispatchEvent(new Event('change'));
+  await vi.waitFor(() => expect(s.loadOwn).toHaveBeenCalled());
+  expect(labels(s.root)).toEqual(['3DEP', '2025 lidar', 'My file']);
+  expect(s.root.querySelectorAll('.pc-source').length).toBe(1);
+  setOwnFile(null);
 });
