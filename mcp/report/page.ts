@@ -230,6 +230,11 @@ select option{background:#0E131A;color:var(--text)}
 .frame .aerial{position:absolute;inset:0;height:100%;object-fit:fill;pointer-events:none;opacity:0}
 .pring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);aspect-ratio:1/1;border:1.5px solid var(--cand);border-radius:50%;pointer-events:none;z-index:2;box-shadow:0 0 0 1px rgba(11,15,20,.45)}
 .panel figcaption{margin-top:8px}
+.panels.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.frame canvas.relief{display:block;width:100%;height:auto;image-rendering:pixelated}
+.rkey{display:flex;align-items:center;gap:6px;font:11px var(--mono);color:var(--dim);margin-top:4px}
+.rkey span{white-space:nowrap}
+.rkey i{display:block;flex:1;max-width:90px;min-width:10px;height:8px;background:linear-gradient(90deg,#4A90D9,#1A222D,#FF8C3C)}
 .pcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;margin-top:28px}
 .pcols h3{margin:0 0 12px}
 .part{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) 44px;gap:14px;align-items:center;min-height:28px;font-size:13px}
@@ -248,7 +253,7 @@ select option{background:#0E131A;color:var(--text)}
 .chip{color:var(--text)}
 .opennote{margin:0;color:var(--dim);font-size:14px}
 .pick .pv3{max-width:1180px}
-@media (max-width:760px){.ptop{grid-template-columns:1fr}.panels{gap:6px}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
+@media (max-width:760px){.ptop{grid-template-columns:1fr}.panels{gap:6px}.panels.four{grid-template-columns:repeat(2,minmax(0,1fr))}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
 @media (max-width:760px){main{padding:20px 18px 40px}.bar{column-gap:12px}#name{flex:1 1 0}.meta{margin-left:0;width:100%;order:3}.build{padding:0 10px;letter-spacing:.12em}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}.area{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.abar{grid-column:1/-1}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
@@ -575,6 +580,25 @@ const JS = `
       f.appendChild(h('figcaption', 'cap', k[1]));
       row.appendChild(f);
     });
+    // Local relief from the pick's surface: what stands above or sinks below the ground around it.
+    if (d.surface && typeof PV !== 'undefined') {
+      var rf = h('figure', 'panel'), rfr = h('div', 'frame');
+      rfr.appendChild(PV.reliefCanvas(d, 'Local relief of the ground around rank ' + p.rank + ': orange higher, blue lower than the ground within 15 m'));
+      if (d.ringFrac > 0) {
+        var rr = h('i', 'pring');
+        rr.style.width = pct(d.ringFrac) + '%';
+        rfr.appendChild(rr);
+      }
+      rf.appendChild(rfr);
+      rf.appendChild(h('figcaption', 'cap', 'LOCAL RELIEF · 15 M'));
+      var key = h('div', 'rkey');
+      key.appendChild(h('span', '', '-0.5 m'));
+      key.appendChild(h('i'));
+      key.appendChild(h('span', '', '+0.5 m'));
+      rf.appendChild(key);
+      row.appendChild(rf);
+      row.className = 'panels four';
+    }
     return row;
   }
 

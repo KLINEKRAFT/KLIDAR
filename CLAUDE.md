@@ -55,6 +55,7 @@ Never paste or commit the Supabase secret or service-role key.
 - **Theme:** Gunmetal by default (bg #0B0F14, panels #0E131A at 90%, text #E6ECF3, accent #D9E8FF). The other schemes are listed in `src/theme/themes.ts`.
 - **Panels:** chamfered corners with no blur, no rounded corners and no bevel. Cuts are 9 px on cards and buttons and 5 px on chips.
 - **Accent:** a solid fill, used only for the one primary action on a screen. Everything else gets a hairline outline.
+- **Data colours:** orange #FF8C3C marks raised ground in report views (points, surface and the local relief panel); blue #4A90D9 marks lower ground. Orange is a data colour for raised ground, never a UI accent.
 - **Type:** Geist for words, and Geist Mono for every number, coordinate and small-caps label.
 - **Not wanted:** an onX-meets-tactical feel is the target. Paper or field-notebook styling and generic "AI" UI are out.
 - **Layout:** the map is always home. There is no tab bar. Sheets slide up from the bottom.
