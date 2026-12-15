@@ -3,12 +3,12 @@ import { buildRegistry, validateRegistry, RAW } from '../../src/sites/registry';
 
 const reg = buildRegistry(RAW);
 
-test('19 unique profiles, 19 map features and 19 CSV rows, all joined', () => {
-  expect(reg.sites).toHaveLength(19);
-  expect(new Set(reg.sites.map((s) => s.id)).size).toBe(19);
-  expect(new Set(reg.sites.map((s) => s.slug)).size).toBe(19);
-  expect(RAW.geojson.features).toHaveLength(19);
-  expect(RAW.csvRows).toHaveLength(19);
+test('20 unique profiles, 20 map features and 20 CSV rows, all joined', () => {
+  expect(reg.sites).toHaveLength(20);
+  expect(new Set(reg.sites.map((s) => s.id)).size).toBe(20);
+  expect(new Set(reg.sites.map((s) => s.slug)).size).toBe(20);
+  expect(RAW.geojson.features).toHaveLength(20);
+  expect(RAW.csvRows).toHaveLength(20);
   expect(reg.sites.every((s) => s.marker !== null)).toBe(true);
   expect(validateRegistry(RAW)).toEqual([]);
 });
@@ -100,4 +100,11 @@ test('timeline events are sorted into occupation, documentation, research and pr
   // Mixed-case event types in inherited records still group.
   const cahokia = reg.byId.get('US-004')!.timelineGroups.map((g) => g.key);
   expect(cahokia).toEqual(['documentation', 'history']);
+});
+
+test('a minimal profile builds with no new data shape', async () => {
+  const { withMinimal } = await import('./minimalProfile');
+  const raw = withMinimal();
+  expect(validateRegistry(raw)).toEqual(validateRegistry(RAW));
+  expect(buildRegistry(raw).byId.get('US-900')!.marker).toEqual([-98.8, 12.3]);
 });

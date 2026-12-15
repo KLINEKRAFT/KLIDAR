@@ -86,9 +86,9 @@ test('the 3D page uses a bare #/3d with no coordinates, and a reload of it lands
   store.set({ page: { name: 'map' } });
 });
 
-test('the directory lists all 19 sites and searches', () => {
+test('the directory lists all 20 sites and searches', () => {
   const { root } = open({ name: 'sites' });
-  expect(root.querySelectorAll('.site-card')).toHaveLength(19);
+  expect(root.querySelectorAll('.site-card')).toHaveLength(20);
   const q = root.querySelector<HTMLInputElement>('input[type="search"]')!;
   q.value = 'spiro';
   q.dispatchEvent(new Event('input'));
@@ -284,4 +284,17 @@ test('an unrelated update leaves an open profile alone', () => {
   const page = root.querySelector('.page');
   store.set({ sunAzimuth: 123 });
   expect(root.querySelector('.page')).toBe(page);
+});
+
+test('a minimal profile renders, and its mound pins lead the page', async () => {
+  const { withMinimal } = await import('./minimalProfile');
+  const r = buildRegistry(withMinimal());
+  const { root } = open({ name: 'site', slug: 'example-mounds' }, r);
+  expect(root.querySelector('h1')!.textContent).toBe('Example Mounds');
+  expect(heads(root)).toEqual(['LiDAR research', 'Sources', 'On the map']);
+  const store = createStore({ ...initialState(), page: { name: 'site', slug: 'example-mounds' } as AppState['page'], account: { email: 'c@x' } as never, knownSites: [mound('US-900:a', 12.3, -98.8)] });
+  const root2 = document.createElement('div');
+  document.body.append(root2);
+  mountSitesPages(root2, store, () => r);
+  expect(heads(root2)[0]).toBe('Mounds');
 });

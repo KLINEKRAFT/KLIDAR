@@ -132,7 +132,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       }
       if (!s.account) {
         account.replaceChildren(
-          el('p', { className: 'hint', text: 'Sign in to keep your private list of known sites. The 19 public sites are built in and need no sign-in.' }),
+          el('p', { className: 'hint', text: 'Sign in to keep your private list of known sites. The public Earthworks sites are built in and need no sign-in.' }),
           email, password,
           el('div', { className: 'acct-row' }, send));
         return;
@@ -142,7 +142,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       account.replaceChildren(
         el('div', { className: 'ctx-row' }, who, signOut),
         el('div', { className: 'ctx-row' }, count, el('span', { className: 'acct-acts' }, known, importBtn, accuracy)),
-        el('p', { className: 'hint', text: 'Long-press the map to add a site. Your sites are visible only to you. The 19 public sites are built in: open Sites on the map, no import needed. Import is for your own extra research.' }),
+        el('p', { className: 'hint', text: 'Long-press the map to add a site. Your sites are visible only to you. The public Earthworks sites are built in: open Sites on the map, no import needed. Import is for your own extra research.' }),
         file);
     };
 

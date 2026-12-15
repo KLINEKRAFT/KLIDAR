@@ -389,6 +389,16 @@ Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs
 - **Profile link:** `US-nnn:<suffix>` rows link to their park's profile, and the profile shows "Mounds on the map" when signed in and the park has mound pins.
 - **Not done:** the mound list itself (made on the Mac by Claude in the chat app), saved point clouds for offline use, and a found or missed mark on the map pin.
 
+## Earthworks mound pins (2026-12-15)
+
+Handoff task C1. Design: `docs/superpowers/specs/2026-12-15-earthworks-mound-pins-design.md`. Plan: `docs/superpowers/plans/2026-12-15-earthworks-mound-pins.md`.
+
+- **Town marker:** a park's generalized town marker is left off the map once any known site carries its id, bare or with a mound suffix (`US-001:a`). The mound pins then stand for the park. Signed out, nothing changes.
+- **Mounds section:** signed in, a park with mound pins leads its page with a Mounds list in reading order (Mound 2, Mound 10, Mound A, Mound B, Mound B1): name, kind, size and the engine result. An exact row opens that mound in 3D; a town-level row lists without 3D. The list folds after 12 behind `Show all`. `Mounds on the map` is the section's one accent button, and the town-marker section is left out. Pins that load after the page opened appear in place.
+- **Back from 3D** returns to the park page it was opened from.
+- **Minimal profiles:** a park added by the mound research gets a minimal profile in the existing data shape (see `data/earthworks/README.md`). Kolomoki (`US-020`) is the first, with a town-level marker at Blakely, GA.
+- **Not done:** the mound list itself and the other new parks' profiles (data, made in the chat app).
+
 ## Known sites list (2026-12-15)
 
 - **The list:** Settings, Known sites, List opens `#/known`: every saved known site by name (numbers in order, so Mound 2 comes before Mound 10), with kind, town and state, size and the engine result. A search box narrows it by name, town, state, kind or `ext_id`.
