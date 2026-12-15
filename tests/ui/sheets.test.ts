@@ -203,3 +203,28 @@ test('Layers has an Aerial opacity slider that follows the aerial layer and driv
   expect(s.store.get().context.aerial).toBe(false);
   expect(s.store.get().aerialOpacity).toBe(60);
 });
+
+test('Layers lets you pick the aerial year: newest or 2023 at 0.3 m', () => {
+  const s = open('layers');
+  const row = () => [...s.root.querySelectorAll('.ctx-row')].find((r) => r.textContent?.includes('Aerial photos'))!;
+  const pressed = () => [...s.root.querySelectorAll('.aerial-year button[aria-pressed="true"]')].map((b) => b.textContent);
+  expect(s.store.get().aerialPick).toBeNull();
+  expect(pressed()).toEqual(['Newest']);
+  click(s.root, '2023');
+  expect(s.store.get().aerialPick).toBe(2023);
+  expect(s.store.get().context.aerial).toBe(true);
+  expect(pressed()).toEqual(['2023']);
+  expect(row().textContent).toMatch(/2023/);
+  expect(row().textContent).toMatch(/0\.3 m/);
+  click(s.root, 'Newest');
+  expect(s.store.get().aerialPick).toBeNull();
+  expect(pressed()).toEqual(['Newest']);
+});
+
+test('Layers says when the picked aerial year could not be reached', () => {
+  const s = open('layers');
+  s.store.set({ context: { ...s.store.get().context, aerial: true }, aerialPick: 2023, aerialPickStatus: 'unavailable' });
+  expect(s.root.textContent).toMatch(/Could not reach Planetary Computer/);
+  click(s.root, '2023');
+  expect(s.store.get().aerialPickStatus).toBe('ok');
+});

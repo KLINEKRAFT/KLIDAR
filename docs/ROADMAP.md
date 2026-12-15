@@ -339,3 +339,10 @@ Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing 
 - **Scale bar:** metres and feet and miles, bottom right, wide screens only. Rail buttons have hover labels.
 - **Side panel:** at `min-width: 1100px` with a mouse, sheets dock at the right (420 px) instead of covering the map; the map stays usable beside them and the controls move clear of the panel. Below that, sheets stay bottom sheets. Full-screen pages still cover the map.
 - **Not done:** a draggable lidar-versus-aerial compare divider.
+
+## Aerial year pick (2026-12-15)
+
+- **Aerial year:** Layers has an "Aerial year" row under Aerial photos: Newest, or 2023. The newest photos still come from the USDA FPAC service, which holds only the newest year. A picked year comes from the Microsoft Planetary Computer NAIP collection, where Oklahoma 2023 is 0.3 m (2025 is 0.6 m). Picking a year turns the layer on. The pick is not saved between visits.
+- **How:** the app registers a search for the year (`POST .../mosaic/register`) and draws the returned mosaic as `{z}/{x}/{y}` tiles. The id is made per request and appears to expire after about a day, so it is registered while the app runs, again after 12 hours, and never saved. If the service does not answer, the newest photos stay on screen and Layers says so; it asks again after 30 seconds.
+- **Privacy and CSP:** the service sees the tiles for the area on screen, as the other context layers do. The existing CSP already allows `https:`; no change.
+- **Adding a year:** add it to `NAIP_PICKS` in `src/map/contextLayers.ts`. Checked live for Oklahoma: 2023 is 0.3 m, 2019 and 2021 are 0.6 m, 2010 to 2017 are 1.0 m. The USGS NAIP Plus service was checked and only has Oklahoma 2021, so it is not used.
