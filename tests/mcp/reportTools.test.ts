@@ -684,6 +684,7 @@ describe('the report and showcase of a survey', () => {
     expect((html.match(/<section class="chapter /g) ?? []).length).toBe(2);
     expect(html).toContain('Could be a spoil heap');
     expect(html).toContain(`Survey of ${s.created.slice(0, 10)}`);
+    expect(html).toContain('ALSO ON THIS SURVEY');
     expect(html).not.toContain('Test survey');
     expect(html).not.toContain('Spot 1');
     expect(textOf(r)).toMatch(/2 chapters/);

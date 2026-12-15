@@ -69,7 +69,7 @@ function rest(d: ShowcaseData): string {
   if (!d.rest.length) return '';
   const items = d.rest.map((r) => `<li class="ri">${r.thumb ? img(r.thumb, `Hillshade around rank ${r.rank}`) : '<span class="blank"></span>'}`
     + `<span class="rs${r.score >= STRONG_SCORE ? ' strong' : ''}">${r.score}</span><span class="cap">RANK ${r.rank} · ${r.d} M</span></li>`).join('');
-  return `<section class="also"><h2 class="cap">ALSO ON THIS SCAN</h2><ul class="rgrid">${items}</ul></section>`;
+  return `<section class="also"><h2 class="cap">ALSO ON THIS ${d.survey ? 'SURVEY' : 'SCAN'}</h2><ul class="rgrid">${items}</ul></section>`;
 }
 
 function fig(v: string | number, cap: string, cls = ''): string {

@@ -38,6 +38,11 @@ function load(d: ShowcaseData) {
 }
 
 describe('showcasePage', () => {
+  it('names the other picks after a scan or a survey', () => {
+    expect(load(data([chapter(0)])).doc.querySelector('.also h2')?.textContent).toBe('ALSO ON THIS SCAN');
+    expect(load(data([chapter(0)], { survey: true })).doc.querySelector('.also h2')?.textContent).toBe('ALSO ON THIS SURVEY');
+  });
+
   it('one chapter per pick, numbered 01, 02', () => {
     const { doc } = load(data([chapter(0), chapter(1)]));
     const nums = [...doc.querySelectorAll('.chapter .num')].map((e) => e.textContent);

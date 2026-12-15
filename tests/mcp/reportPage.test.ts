@@ -856,6 +856,14 @@ describe('reportPage: survey', () => {
     ...over,
   });
 
+  it('an area of one tile scanned in under a minute reads "1 tile · under 1 min"', () => {
+    const d = survey([pick(0, { area: 0 })]);
+    d.facts = { ...d.facts, areas: [{ name: 'Spot 1', tiles: 1, read: 1, seconds: 20, state: 'done' }, { name: 'Spot 2', tiles: 2, read: 2, seconds: 95, state: 'done' }] } as typeof d.facts;
+    const { doc } = load(d);
+    const areas = [...doc.querySelectorAll<HTMLElement>('#areas .area')].map((a) => a.querySelector('.at')?.textContent);
+    expect(areas).toEqual(['1 tile · under 1 min', '2 tiles · 2 min']);
+  });
+
   it('a survey page shows the tile total and one bar per area', () => {
     const picks = [pick(0, { area: 0, score: 72 }), pick(1, { area: 1, score: 50, decision: 'keep' })];
     const { doc } = load(survey(picks));

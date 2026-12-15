@@ -89,6 +89,8 @@ export interface ShowcaseData {
   ledger: { rank: number; score: number; d: number; h: number; alt: string }[];
   plate0: { image: string; marks: { n: number; fx: number; fy: number }[] };
   reviewed: boolean; coordinates: boolean;
+  /** True for a survey's showcase, which says "survey" where a scan's says "scan". */
+  survey?: boolean;
 }
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
@@ -227,11 +229,12 @@ export async function buildSurveyShowcaseData(
   const ranked = picks.map((c) => ({ ...c, rank: c.overall }));
   const idOf = (c: SurveyCandidate) => pickId(c.jobId, c);
   const date = s.created.slice(0, 10);
-  return assemble(ranked, deps, {
+  const data = await assemble(ranked, deps, {
     idOf, folderOf: (c) => (o.folderOf ? o.folderOf(c.jobId) : folder),
     place: (c) => o.at?.(idOf(c)) ?? { fx: 0.5, fy: 0.5 },
   }, {
     decisionOf: o.decisionOf, rule: o.rule, doubts: o.doubts, coordinates: o.coordinates,
     title: o.title ?? (o.coordinates ? s.name : `Survey of ${date}`), date, engine: o.engine ?? ENGINE_VERSION, hero: o.hero,
   });
+  return { ...data, survey: true };
 }
