@@ -1,6 +1,6 @@
 # Score fixes (D1): design
 
-Date: 2026-12-15. Status: draft for Colin. Nothing is built until he approves it. This changes scoring, so the PR that builds it waits for him to merge.
+Date: 2026-12-15. Status: approved by Colin on 2026-12-15 as written (see Decisions at the end). This changes scoring, so the PR that builds it waits for him to merge.
 
 These four fixes come from the engine review of 2026-12-15. The Oklahoma shapes design (`2026-12-15-oklahoma-shapes-design.md`) leaves them out on purpose. No coordinates or place names are recorded here. Tests use made-up ground only.
 
@@ -72,10 +72,10 @@ This needs two changes, because a dome on a slope is today neither traced nor me
 - **Speed and memory.** `npm run bench -- measure` stays within 1.25 times its `0.10.1` time.
 - **Where it runs.** The labels are on Colin's Mac. The benchmark runs from a build of this branch with `KLIDAR_BENCH_DIR` pointed at the existing bench data, which is read and never changed. Until it runs, the PR stays a draft and says that the benchmark is still to run.
 
-## Questions for Colin
+## Decisions (Colin, 2026-12-15)
 
-1. **Duplicates.** Is "more than half of the smaller rise's footprint" the right test?
-2. **Scales.** Keep the absolute 0.25 m mark, or make it relative to the rise's height, for example 25% of its peak? Relative favours tall mounds further.
-3. **Slopes.** Accept more natural knolls on slopes being listed, held to the gate, in exchange for finding domes on hillsides? Is 50 m the right detrend radius? A larger radius keeps bigger mounds whole but flattens less of the slope.
-4. **Height.** Full marks from 1 m to 8 m and zero at 12 m? Or no upper penalty at all in the small pass?
-5. **Order.** D1 first as `0.11.0`, with the shapes milestones moved back one version each?
+1. Duplicates: more than half of the smaller rise's footprint. Yes.
+2. Scales: keep the absolute 0.25 m mark.
+3. Slopes: yes, detrend at 50 m. If background at 70+ rises past the gate, raise the bar for rises found only by the detrended trace rather than drop the trace.
+4. Height: full marks 1 to 8 m, zero at 12 m.
+5. Order: D1 first as engine `0.11.0`; the Oklahoma shapes milestones move to `0.12.0`, `0.13.0` and `0.14.0`, and their gate is measured against the D1 run.
