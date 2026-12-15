@@ -376,3 +376,11 @@ Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs
 - **Import updates by `ext_id`:** a repeat import updates the saved rows and adds only new ones; the engine columns are read from the file.
 - **Profile link:** `US-nnn:<suffix>` rows link to their park's profile, and the profile shows "Mounds on the map" when signed in and the park has mound pins.
 - **Not done:** the mound list itself (made on the Mac by Claude in the chat app), saved point clouds for offline use, and a found or missed mark on the map pin.
+
+## Live survey map (2026-12-15, Mac connector)
+
+Design: `docs/superpowers/specs/2026-12-14-live-survey-map-design.md`. Plan: `docs/superpowers/plans/2026-12-14-live-survey-map.md`.
+
+- **What:** `open_live_view` opens a page on Colin's Mac that shows a running scan or bulk survey filling in tile by tile, with the possibilities found so far, and Pause and Resume (the existing cancel and resume). The connector gains a small `node:http` server, started on the first use (or at connector start when the live view was used before and a scan resumed), that serves the page, a Server-Sent Events feed and saved tile hillshades.
+- **Privacy:** the server listens on `127.0.0.1` only. Every request needs a random token and a `127.0.0.1:<port>` Host header, and POSTs only from its own page. The page loads nothing from the internet and is never sent latitude or longitude, only positions projected into 0..1 page units. The reports index links the live view of a running scan or survey once the server is up.
+- **Not done:** checking it in a browser on the Mac (Task 7, Colin's). The port and token are kept in `~/.klidar/live-view.json` (0600; a new token at the first start after 30 days or when the saved port is taken), so a page left open across a restart shows "Connector stopped" and reconnects by itself once the scan is running again.

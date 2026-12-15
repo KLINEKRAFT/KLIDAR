@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { JobManager, type TileRunner, type TileOutcome } from '../../mcp/jobs';
+import { JobManager, type TileRunner, type TileOutcome, type TileEvent } from '../../mcp/jobs';
 import type { HuntTile } from '../../src/hunt/tiles';
 
 const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
@@ -44,6 +44,17 @@ describe('JobManager', () => {
     expect(c.map((x) => x.score)).toEqual([...c.map((x) => x.score)].sort((a, b) => b - a));
     expect(existsSync(join(d, r.data.id, 'job.json'))).toBe(true);
     expect(JSON.parse(readFileSync(join(d, r.data.id, 'candidates.json'), 'utf8'))).toHaveLength(9);
+  });
+
+  it('counts candidates, all or at a minimum score, without ranking them', async () => {
+    const jobs = new JobManager(dir(), fakeRunner(), { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const scores = jobs.candidates(r.data.id).map((c) => c.score);
+    expect(jobs.countCandidates(r.data.id)).toBe(scores.length);
+    for (const min of [0, 50, 55, 58, 59]) expect(jobs.countCandidates(r.data.id, min), String(min)).toBe(scores.filter((s) => s >= min).length);
+    expect(jobs.countCandidates('missing')).toBe(0);
   });
 
   it('keeps only candidates inside the area asked for', async () => {
@@ -189,5 +200,97 @@ describe('JobManager with an outline', () => {
     expect(jobs.remove(r.data.id)).toEqual({ data: true });
     expect(existsSync(join(d, r.data.id))).toBe(false);
     expect(jobs.get(r.data.id)).toBeUndefined();
+  });
+});
+
+describe('tile events', () => {
+  // A box well under one tile across: exactly one tile.
+  const SMALL = { west: -81.74, south: 29.2, east: -81.735, north: 29.205 };
+  const gate = () => { let open!: () => void; const p = new Promise<void>((r) => { open = r; }); return { p, open }; };
+
+  it('emits start then finish for each tile', async () => {
+    const g = gate();
+    const lng = (SMALL.west + SMALL.east) / 2, lat = (SMALL.south + SMALL.north) / 2;
+    const held: TileRunner = async () => {
+      await g.p;
+      return { candidates: [{ lat, lng, outline: [[lng, lat]], score: 50, height_m: 0.8, diameter_m: 20, evidence: ['Round rise'], alt: 'Unknown' }], sources: ['FL_Test_2018'] };
+    };
+    const jobs = new JobManager(dir(), held, { concurrency: 1, retries: 0 });
+    const events: TileEvent[] = [];
+    jobs.onTile((e) => events.push(e));
+    const r = jobs.start(SMALL);
+    if ('error' in r) throw new Error(r.error);
+    const id = r.data.id;
+    expect(r.data.tiles).toBe(1);
+    expect(events).toEqual([{ kind: 'start', job: id, idx: 0 }]);
+    g.open();
+    await jobs.idle(id);
+    expect(events).toEqual([
+      { kind: 'start', job: id, idx: 0 },
+      { kind: 'finish', job: id, idx: 0, result: 'done', candidates: [expect.objectContaining({ tile: 0, score: 50 })] },
+    ]);
+    expect((events[1] as Extract<TileEvent, { kind: 'finish' }>).candidates).toHaveLength(1);
+  });
+
+  it('reports no-lidar and unread', async () => {
+    const events: TileEvent[] = [];
+    const none = new JobManager(dir(), async () => ({ error: 'no-tiles' }), { retries: 0 });
+    none.onTile((e) => events.push(e));
+    const a = none.start(SMALL);
+    if ('error' in a) throw new Error(a.error);
+    await none.idle(a.data.id);
+    const bad = new JobManager(dir(), async () => ({ error: 'boom' }), { retries: 0 });
+    bad.onTile((e) => events.push(e));
+    const b = bad.start(SMALL);
+    if ('error' in b) throw new Error(b.error);
+    await bad.idle(b.data.id);
+    const finishes = events.filter((e) => e.kind === 'finish');
+    expect(finishes).toEqual([
+      { kind: 'finish', job: a.data.id, idx: 0, result: 'no-lidar', candidates: [] },
+      { kind: 'finish', job: b.data.id, idx: 0, result: 'unread', candidates: [] },
+    ]);
+  });
+
+  it('hasOverview is true only for tiles whose overview was saved', async () => {
+    const withView: TileRunner = async (tile) => (tile.idx === 0
+      ? { candidates: [], sources: ['S'], overview: { gray: new Uint8Array(4), w: 2, h: 2, factor: 2, win: { x0: 0, y0: 0, w: 2, h: 2, zone: 15 } } }
+      : { candidates: [], sources: ['S'] });
+    const jobs = new JobManager(dir(), withView, { retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    expect(jobs.hasOverview(r.data.id, 0)).toBe(true);
+    expect(jobs.hasOverview(r.data.id, 1)).toBe(false);
+    expect(jobs.hasOverview('no-such-job', 0)).toBe(false);
+  });
+
+  it('inFlight lists tiles being scanned', async () => {
+    const g = gate();
+    const base = fakeRunner();
+    const held: TileRunner = async (tile, o) => { await g.p; return base(tile, o); };
+    const jobs = new JobManager(dir(), held, { concurrency: 2, retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    expect(jobs.inFlight(r.data.id)).toEqual([0, 1]);
+    expect(jobs.inFlight('nope')).toEqual([]);
+    g.open();
+    await jobs.idle(r.data.id);
+    expect(jobs.inFlight(r.data.id)).toEqual([]);
+  });
+
+  it('a throwing listener does not stop the scan', async () => {
+    const jobs = new JobManager(dir(), fakeRunner(), { concurrency: 3, retries: 0 });
+    const seen: TileEvent[] = [];
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    jobs.onTile(() => { throw new Error('listener broke'); });
+    jobs.onTile((e) => seen.push(e));
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    expect(jobs.get(r.data.id)!.state).toBe('done');
+    expect(jobs.get(r.data.id)!.done).toHaveLength(9);
+    expect(seen).toHaveLength(18);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 });

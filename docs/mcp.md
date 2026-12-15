@@ -3,7 +3,7 @@
 KLIDAR has a local connector for Claude Desktop on the Mac. With it, Claude can run long area scans for you, look at the results and write a report with pictures. Everything runs on your Mac.
 
 - It never reads or writes KLIDAR's database (your finds and known sites stay where they are).
-- It has no web address. Only Claude Desktop on this Mac can use it.
+- It has no public web address. The live view is a page only this Mac can open, at a private address kept in `~/.klidar/live-view.json` so an open page reconnects after Claude Desktop restarts.
 - It reads public USGS lidar, stream, pond and well data for the area you ask about, the same as the app does.
 - Reports are saved in `~/Documents/KLIDAR Reports`, one folder per scan. Nothing is uploaded.
 
@@ -54,6 +54,7 @@ Ask in plain words, for example:
 - "Show me the top 5 possibilities."
 - "Write the report with sheets for the top 10."
 - "Open the interactive report."
+- "How is the survey going? Open the live view."
 
 The tools:
 
@@ -69,6 +70,7 @@ The tools:
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `rescan_area` | Scans the same ground as an earlier scan again on the current engine. The earlier scan is kept. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
+| `open_live_view` | Opens a live map of the running survey or scan in your browser (or the one you name): tiles fill in as they are read, with the possibilities found so far, and Pause and Resume buttons. Only this Mac can reach it. |
 | `open_index` | Rewrites `index.html` at the top of the reports folder and opens it: every survey and scan with a link to its report. |
 | `archive_scans` | Moves one scan, one survey, or everything older than N days into the `Archive` folder. Nothing is deleted. |
 | `unarchive_scans` | Brings an archived scan or survey back. |
@@ -81,6 +83,20 @@ The tools:
 | `cancel_survey` | Stops a survey and keeps what it found. |
 
 About 15 seconds per 2 km tile, several at a time: 25 km2 takes about a minute, a county a few hours. A scan keeps going while Claude Desktop is open (the chat does not have to wait) and picks up where it left off the next time Claude Desktop starts.
+
+## The live view
+
+"Open the live view" starts a small page server on this Mac the first time you ask. It listens on `127.0.0.1` only, so nothing else on your network can reach it, and every request has to carry a random token. The page is one self-contained file that loads nothing from the internet, and it is never sent latitude or longitude: positions are worked out on the connector and sent as plain page units. Pause stops the scan and keeps what it found, and Resume carries on, the same as `cancel_scan` and `resume_scan`.
+
+The address (the port and the token) is kept in `~/.klidar/live-view.json`, which only your Mac user can read, and is reused after a restart, so a page left open reconnects by itself. The server starts with Claude Desktop only when the live view has been used before and a scan or survey picked up where it left off; otherwise it starts on the first "open the live view".
+
+A new token is made at the first start after 30 days, whenever the saved port is not available (the server then moves to another port, so an open page cannot find it: ask "open the live view" again), and when the file is damaged or other users could read it.
+
+What is left to know:
+
+- Anyone who can read `~/.klidar/live-view.json` as your Mac user could open the live view.
+- A page left open keeps asking the saved port every 10 s while the connector is down. A program on this Mac that takes that port in the meantime, and lets it go before the connector is back, could learn the token.
+- While the server runs, `index.html` in the reports folder holds the same link with the token in it, and that folder may sync to iCloud. The link works only from this Mac.
 
 ## Bulk surveys
 
@@ -165,6 +181,7 @@ Optional `env` entries in the config:
 
 - `KLIDAR_REPORTS_DIR`: another folder for reports.
 - `KLIDAR_CONCURRENCY`: how many tiles to scan at once (default: CPU cores minus one, at most 4).
+- `KLIDAR_LIVE_STATE`: another file for the live view address (default: `~/.klidar/live-view.json`).
 
 ## If something goes wrong
 

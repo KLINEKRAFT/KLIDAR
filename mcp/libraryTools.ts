@@ -7,12 +7,14 @@ import { z } from 'zod';
 import type { JobManager } from './jobs.js';
 import type { SurveyManager } from './surveys.js';
 import type { Tool, ToolResult } from './tools.js';
-import { writeIndex } from './indexHtml.js';
+import { writeIndex, type LiveUrl } from './indexHtml.js';
 import { jobReview, surveyReview } from './review.js';
 
 export interface LibraryDeps {
   /** Open a file on this Mac in its default app. */
   open(path: string): Promise<void>;
+  /** The live view address of a scan or survey, or null while the live view is not running; the index links it. */
+  liveUrl?: LiveUrl;
 }
 
 const text = (t: string) => ({ type: 'text' as const, text: t });
@@ -36,7 +38,7 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
     if (owner) return { error: `That scan is one area of survey ${owner.id}. ${verb} the survey instead, with survey_id.` };
     return { job: a.job_id! };
   };
-  const index = () => { try { writeIndex(jobs, surveys); } catch { /* the page is rebuilt next time */ } };
+  const index = () => { try { writeIndex(jobs, surveys, deps.liveUrl); } catch { /* the page is rebuilt next time */ } };
 
   return {
     archive_scans: {
@@ -114,7 +116,7 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       async handler() {
         let file: string;
-        try { file = writeIndex(jobs, surveys); } catch (e) { return fail(`The index could not be written: ${e instanceof Error ? e.message : 'unknown error'}`); }
+        try { file = writeIndex(jobs, surveys, deps.liveUrl); } catch (e) { return fail(`The index could not be written: ${e instanceof Error ? e.message : 'unknown error'}`); }
         try { await deps.open(file); } catch { return ok(`The index is at ${file}, but it could not be opened from here; open it from Finder.`); }
         return ok(`Opened ${file}.`);
       },

@@ -6,6 +6,10 @@ import { join, relative, sep } from 'node:path';
 import type { Job, JobManager } from './jobs.js';
 import type { Survey, SurveyManager } from './surveys.js';
 import { ENGINE_VERSION } from '../src/scan/pipeline.js';
+import type { LiveTarget } from './live/snapshot.js';
+
+/** The address of a scan or survey's live view, or null while the live view server is not running. */
+export type LiveUrl = (t: LiveTarget) => string | null;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const day = (iso: string) => iso.slice(0, 16).replace('T', ' ');
@@ -37,7 +41,7 @@ summary{cursor:pointer;font-size:17px;font-weight:600}
 details[open] summary{margin-bottom:12px}
 `;
 
-interface Ctx { jobs: JobManager; root: string }
+interface Ctx { jobs: JobManager; root: string; liveUrl?: LiveUrl }
 
 function link(ctx: Ctx, folder: string, file: string, label: string): string {
   if (!existsSync(join(folder, file))) return '';
@@ -45,13 +49,21 @@ function link(ctx: Ctx, folder: string, file: string, label: string): string {
   return `<a href="${href}">${label}</a>`;
 }
 
+/** A "Live view" link for a scan or survey that is still running, once the live view server is up. */
+function liveLink(ctx: Ctx, t: LiveTarget, running: boolean): string {
+  if (!running || !ctx.liveUrl) return '';
+  const url = ctx.liveUrl(t);
+  return url ? `<a href="${esc(url)}">Live view</a>` : '';
+}
+
 /** A scan from an earlier engine is marked: its scores were worked out differently and do not compare with newer scans. */
 const engineCell = (j: Job) => j.engine === ENGINE_VERSION ? `<td class="n">${esc(j.engine)}</td>` : `<td class="n"><span class="old" title="Scanned on an older engine; scores are not comparable with newer scans">${esc(j.engine)} old</span></td>`;
 
-function jobRow(ctx: Ctx, j: Job, name = j.name): string {
+/** A survey's area scans pass live = false: the survey carries their link. */
+function jobRow(ctx: Ctx, j: Job, name = j.name, live = true): string {
   const c = ctx.jobs.candidates(j.id);
   const state = j.state === 'cancelled' ? 'stopped' : j.failed.length ? `${j.state}, ${j.failed.length} unread` : (j.noLidar ?? 0) >= j.tiles ? 'no 1 m lidar' : j.state;
-  const report = link(ctx, ctx.jobs.folder(j.id), 'report.html', 'Report') || '<span class="hint">No report yet</span>';
+  const report = [link(ctx, ctx.jobs.folder(j.id), 'report.html', 'Report') || '<span class="hint">No report yet</span>', live ? liveLink(ctx, { kind: 'job', id: j.id }, j.state === 'running') : ''].filter(Boolean).join(' ');
   return `<tr><td class="d">${day(j.created)}</td><td>${esc(name)}</td><td>${esc(state)}</td><td class="n">${j.done.length}/${j.tiles}</td><td class="n">${c.length}</td><td class="n">${c.length ? c[0].score : ''}</td>${engineCell(j)}<td>${report}</td></tr>`;
 }
 
@@ -61,15 +73,15 @@ function surveyBlock(ctx: Ctx, surveys: SurveyManager, s: Survey): string {
   const c = surveys.counts(s.id);
   const rows = s.areas.map((a) => {
     const j = a.jobId ? ctx.jobs.get(a.jobId) : undefined;
-    if (j) return jobRow(ctx, j, a.name);
+    if (j) return jobRow(ctx, j, a.name, false);
     return `<tr><td class="d"></td><td>${esc(a.name)}</td><td>${a.error ? 'could not start' : 'not started'}</td><td class="n">0/${a.tiles}</td><td class="n"></td><td class="n"></td><td class="n"></td><td></td></tr>`;
   });
   const list = link(ctx, surveys.folder(s.id), 'survey.md', 'Combined list');
-  return `<div class="survey"><div class="head"><h3>${esc(s.name)}</h3><span class="mono hint">${day(s.created)} · ${s.state === 'cancelled' ? 'stopped' : s.state} · ${c.areas} area${c.areas === 1 ? '' : 's'} · ${c.candidates} possibilit${c.candidates === 1 ? 'y' : 'ies'}</span>${list}</div>${table(rows)}</div>`;
+  return `<div class="survey"><div class="head"><h3>${esc(s.name)}</h3>${liveLink(ctx, { kind: 'survey', id: s.id }, s.state === 'running')}<span class="mono hint">${day(s.created)} · ${s.state === 'cancelled' ? 'stopped' : s.state} · ${c.areas} area${c.areas === 1 ? '' : 's'} · ${c.candidates} possibilit${c.candidates === 1 ? 'y' : 'ies'}</span>${list}</div>${table(rows)}</div>`;
 }
 
-export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager): string {
-  const ctx: Ctx = { jobs, root: jobs.dir };
+export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager, liveUrl?: LiveUrl): string {
+  const ctx: Ctx = { jobs, root: jobs.dir, liveUrl };
   const all = surveys.list(true);
   const owned = new Set(all.flatMap((s) => s.areas.map((a) => a.jobId).filter((x): x is string => !!x)));
   const lone = jobs.list(true).filter((j) => !owned.has(j.id));
@@ -107,8 +119,8 @@ export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager): string
 }
 
 /** Write index.html at the top of the reports folder and return its path. */
-export function writeIndex(jobs: JobManager, surveys: SurveyManager): string {
+export function writeIndex(jobs: JobManager, surveys: SurveyManager, liveUrl?: LiveUrl): string {
   const file = join(jobs.dir, 'index.html');
-  writeFileSync(file, buildIndexHtml(jobs, surveys));
+  writeFileSync(file, buildIndexHtml(jobs, surveys, liveUrl));
   return file;
 }
