@@ -77,7 +77,7 @@ ${survey ? SURVEY_FIGS : SCAN_FIGS}
   <section id="areas" class="areas" aria-label="Areas" hidden></section>
   <section class="work">
     <div class="mapcol">
-      <div id="map" class="map"><img id="ov" alt="Hillshade of the scanned ground"><img id="ov-aerial" class="aerial" alt="" aria-hidden="true" hidden><div id="rings" class="rings"></div></div>
+      <div id="map" class="map"><img id="ov" alt="Hillshade of the scanned ground" hidden><img id="ov-aerial" class="aerial" alt="" aria-hidden="true" hidden><div id="rings" class="rings"></div></div>
       <div id="fadebar" class="fade" hidden><span class="cap">LIDAR</span><input id="fade" type="range" min="0" max="100" step="1" value="0" aria-label="Fade the aerial photo over the lidar"><span class="cap">AERIAL</span></div>
     </div>
     <div class="listcol">
@@ -424,6 +424,7 @@ const JS = `
   function renderMap() {
     var d = state.data, img = $('ov'), layer = $('rings');
     img.src = d.overview;
+    img.hidden = false;
     if (d.aspect > 0) $('map').style.aspectRatio = String(1 / d.aspect);
     clear(layer);
     ringEls = {};

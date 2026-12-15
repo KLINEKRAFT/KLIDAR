@@ -369,8 +369,11 @@ describe('reportPage: served loading', () => {
 
   it('loads the data with the token, then a pick when it is selected', async () => {
     const { doc, asked } = served(routes());
+    // No broken picture while the data is on its way: the map's image is hidden until it has an address.
+    expect(doc.getElementById('ov')?.hidden).toBe(true);
     await settle();
     expect(asked).toEqual(['/report/demo-1/data?t=tok']);
+    expect(doc.getElementById('ov')?.hidden).toBe(false);
     expect(doc.getElementById('status')?.hidden).toBe(true);
     expect(doc.getElementById('f-poss')?.textContent).toBe('2');
     expect(doc.querySelectorAll('#rows .row')).toHaveLength(2);
