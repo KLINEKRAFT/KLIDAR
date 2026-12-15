@@ -8,15 +8,8 @@ import { stateFor, STATE_NAME } from './laws.js';
 import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../src/pointcloud/colors.js';
 import type { PointPatch } from './lidarPoints.js';
 
-/** A small square of ground heights around a candidate, for the turning 3D view. */
-export interface ReliefPatch {
-  /** Cells per side. */
-  n: number;
-  /** Metres per cell. */
-  cellM: number;
-  /** Heights above the lowest cell, in centimetres, row by row from the north-west. */
-  z: number[];
-}
+export type { ReliefPatch } from './report/data.js';
+import type { ReliefPatch } from './report/data.js';
 
 export interface HtmlParts {
   /** PNG bytes of the overview map. */

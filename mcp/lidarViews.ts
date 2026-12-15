@@ -6,7 +6,7 @@ import { toUtm } from '../src/geo/utm.js';
 import type { JobCandidate } from './jobs.js';
 import { candidatePanels, panelSet, VIEW_HALF_M, type PanelSet } from './views.js';
 import type { Raster } from './png.js';
-import type { ReliefPatch } from './reportHtml.js';
+import type { ReliefPatch } from './report/data.js';
 
 type Box = [number, number, number, number];
 /** Side of the square the index is asked about, degrees: about 5 km, well inside one 10 km lidar file. */
