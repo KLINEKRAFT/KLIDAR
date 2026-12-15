@@ -1,17 +1,30 @@
 // The 3D views of a pick, shared by the saved report, the served report, the survey report and the showcase:
-// the ground surface from the pick's 1 m heights, and the lidar points themselves. Both are drawn for every pick,
-// side by side where there is room and behind a Surface / Points / Both switch where there is not.
+// the ground surface from the pick's 1 m heights, and the lidar points themselves. One large view at a time,
+// opening on the surface, with a Surface / Points / Both switch on every screen (Both sets them side by side
+// where there is room). Also the local relief panel: ground above or below its 15 m mean, orange higher, blue lower.
 //
 // All views draw through one hidden WebGL context and copy each frame onto their own canvas, so a showcase of
 // twelve chapters needs one context, not twenty-four (browsers drop the oldest past about sixteen).
 import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../../src/pointcloud/colors.js';
 import { safeJson } from './html.js';
 
+/**
+ * Raised ground, in the surface's tint and the local relief panel. A data colour, never a UI accent: the accent
+ * stays the one primary action on a screen.
+ */
+export const RISE_HEX = '#FF8C3C';
+/** Lowered ground in the local relief panel, and the level ground between. */
+const SINK_HEX = '#4A90D9', LEVEL_HEX = '#1A222D';
+/** The local relief panel: the box mean it is read against, and the rise or dip that takes full colour. */
+export const RELIEF_RADIUS_M = 15;
+export const RELIEF_FULL_M = 0.5;
+
 const PALETTE = {
   low: hexToRgb(DEFAULT_PALETTE.low), high: hexToRgb(DEFAULT_PALETTE.high),
   groups: LAYER_ORDER.map((g) => ({ label: GROUP_LABEL[g], hex: DEFAULT_PALETTE[g], rgb: hexToRgb(DEFAULT_PALETTE[g]) })),
   // The surface: bare ground, the rise inside the ring, and the ring itself.
-  ground: hexToRgb('#8C99A8'), rise: hexToRgb(DEFAULT_PALETTE.high), ring: hexToRgb('#D9E8FF'),
+  ground: hexToRgb('#8C99A8'), rise: hexToRgb(RISE_HEX), ring: hexToRgb('#D9E8FF'),
+  relief: { rise: hexToRgb(RISE_HEX), sink: hexToRgb(SINK_HEX), level: hexToRgb(LEVEL_HEX), radiusM: RELIEF_RADIUS_M, fullM: RELIEF_FULL_M },
 };
 
 /** Sun for the surface's shading, as the hillshade panels use: from the north-west, 40 degrees up. */
@@ -29,9 +42,7 @@ export const POINT_VIEW_CSS = `
 .pv3 .panes{display:grid;gap:22px}
 .pv3[data-show=surface] .pane.pts,.pv3[data-show=points] .pane.surf{display:none}
 @container (min-width:760px){
-  .pv3 .panes{grid-template-columns:1fr 1fr}
-  .pv3 .seg{display:none}
-  .pv3[data-show] .pane{display:block}
+  .pv3[data-show=both] .panes{grid-template-columns:1fr 1fr}
 }
 .pv{position:relative}
 .pv .stage{position:relative}
@@ -233,13 +244,35 @@ function points3d(c){var P=c.points;
   reset.addEventListener('click',function(){S.yaw=0.6;S.pitch=0.55;S.zoom.value='1.3';ex.value='2';label();S.touch();});
   spins.push(S);return box;}
 
-// ---- Both views of a pick, with the switch a narrow screen uses.
+// ---- Local relief: each cell's height above or below the mean of the box around it, for a flat panel.
+// Orange higher, blue lower, full colour at PAL.relief.fullM; the box is PAL.relief.radiusM each way.
+// The block's overall slope is taken off first, or a box cut short at the edge reads a slope as a rise or a dip.
+function relief(P){var w=P.w,h=P.h,raw=u16(P.z),n=w*h,W=w+1,sat=new Float64Array(W*(h+1)),R=PAL.relief,r=Math.max(1,Math.round(R.radiusM/P.cellM));
+  var z=new Float64Array(n),hx=(w-1)/2,hy=(h-1)/2,sxz=0,syz=0,sxx=0,syy=0;
+  for(var i0=0;i0<n;i0++){var yy=Math.floor(i0/w),xx=i0-yy*w,dx=xx-hx,dy=yy-hy;z[i0]=raw[i0]*0.01;sxz+=dx*z[i0];syz+=dy*z[i0];sxx+=dx*dx;syy+=dy*dy;}
+  var bx=sxx?sxz/sxx:0,by=syy?syz/syy:0;
+  for(var i1=0;i1<n;i1++){var y3=Math.floor(i1/w);z[i1]-=bx*(i1-y3*w-hx)+by*(y3-hy);}
+  for(var y=0;y<h;y++){var row=0;for(var x=0;x<w;x++){row+=z[y*w+x];sat[(y+1)*W+x+1]=sat[y*W+x+1]+row;}}
+  var rgba=new Uint8ClampedArray(n*4);
+  function mix(a,b,t,k){return Math.round((a[k]+(b[k]-a[k])*t)*255);}
+  for(var y2=0;y2<h;y2++){var y0=Math.max(0,y2-r),y1=Math.min(h,y2+r+1);for(var x2=0;x2<w;x2++){var x0=Math.max(0,x2-r),x1=Math.min(w,x2+r+1);
+    var mean=(sat[y1*W+x1]-sat[y0*W+x1]-sat[y1*W+x0]+sat[y0*W+x0])/((y1-y0)*(x1-x0)),i=y2*w+x2;
+    var t=Math.max(-1,Math.min(1,(z[i]-mean)/R.fullM)),to=t>=0?R.rise:R.sink,a=Math.abs(t);
+    rgba[i*4]=mix(R.level,to,a,0);rgba[i*4+1]=mix(R.level,to,a,1);rgba[i*4+2]=mix(R.level,to,a,2);rgba[i*4+3]=255;}}
+  return {w:w,h:h,rgba:rgba};}
+// The panel's canvas; blank where the browser has no 2D drawing.
+function reliefCanvas(c,label){var P=c.surface,R=relief(P),cv=el('canvas','relief');cv.width=R.w;cv.height=R.h;
+  cv.setAttribute('role','img');cv.setAttribute('aria-label',label);
+  var x=cv.getContext&&cv.getContext('2d');if(x&&x.createImageData){var im=x.createImageData(R.w,R.h);im.data.set(R.rgba);x.putImageData(im,0,0);}
+  return cv;}
+
+// ---- Both views of a pick, with the switch every screen uses.
 var SHOW=[['surface','Surface'],['points','Points'],['both','Both']];
 function missing(t){var b=el('div','pv');b.appendChild(el('p','missing',t));return b;}
 function view(c){if(!c.surface&&!c.points)return null;
-  var box=el('div','pv3'),bar=el('div','bar3'),seg=el('div','seg'),panes=el('div','panes');box.setAttribute('data-show','both');
+  var box=el('div','pv3'),bar=el('div','bar3'),seg=el('div','seg'),panes=el('div','panes');box.setAttribute('data-show','surface');
   bar.appendChild(el('h4','','3D from 1 m lidar'));
-  SHOW.forEach(function(s){var b=el('button','',s[1]);b.type='button';b.setAttribute('data-show',s[0]);b.setAttribute('aria-pressed',s[0]==='both'?'true':'false');
+  SHOW.forEach(function(s){var b=el('button','',s[1]);b.type='button';b.setAttribute('data-show',s[0]);b.setAttribute('aria-pressed',s[0]==='surface'?'true':'false');
     b.addEventListener('click',function(){box.setAttribute('data-show',s[0]);var all=seg.querySelectorAll('button');for(var i=0;i<all.length;i++)all[i].setAttribute('aria-pressed',all[i]===b?'true':'false');for(var k=0;k<spins.length;k++)spins[k].dirty=true;});
     seg.appendChild(b);});
   seg.setAttribute('role','group');seg.setAttribute('aria-label','Which 3D view');bar.appendChild(seg);box.appendChild(bar);
@@ -256,6 +289,6 @@ function loop(t){var dt=last?Math.min(100,Math.max(0,t-last)):16;last=t;
   if(!document.hidden)for(var i=0;i<spins.length;i++){var s=spins[i];if(s.seen&&s.box.isConnected&&s.cv.offsetParent!==null)s.tick(dt);}
   requestAnimationFrame(loop);}
 function start(){if(!looping&&typeof requestAnimationFrame==='function'){looping=true;requestAnimationFrame(loop);}}
-return {view:view,line:line};
+return {view:view,line:line,relief:relief,reliefCanvas:reliefCanvas};
 })();
 `;
