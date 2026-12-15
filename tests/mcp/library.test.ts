@@ -9,9 +9,12 @@ import { parseSurvey } from '../../mcp/surveyFile';
 import { buildIndexHtml } from '../../mcp/indexHtml';
 import { jobReview, scrubEvidence, surveyReview } from '../../mcp/review';
 import { createLibraryTools } from '../../mcp/libraryTools';
+import { DecisionStore } from '../../mcp/decisions';
+import { pickId } from '../../mcp/pickId';
 
 // Nine tiles, so candidates at tile centres fall inside the box.
-const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+// Made-up ground: a small box with no known site in it.
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.045 };
 const cand = (lat: number, lng: number) => ({
   lat, lng, outline: [[lng, lat]] as [number, number][], score: 71, height_m: 1.2, diameter_m: 22, alt: 'Roadside fill or spoil',
   evidence: ['Rises 1.2 m', 'Mapped road 12 m away (County Road 5)', 'State well record 30 m away: Oil well, active, ACME #1'],
@@ -39,7 +42,8 @@ async function setup() {
   const s = surveys.start(p.data);
   await surveys.idle(s.id);
   const open = vi.fn(async () => {});
-  return { d, jobs, surveys, lone: lone.data.id, survey: s.id, open, tools: createLibraryTools(jobs, surveys, { open }) };
+  const decisions = new DecisionStore(jobs);
+  return { d, jobs, surveys, lone: lone.data.id, survey: s.id, open, decisions, tools: createLibraryTools(jobs, surveys, { open, decisions }) };
 }
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.map((c) => c.text ?? '').join('\n');
 const COORD = /\d{2}\.\d{4,}/;
@@ -74,6 +78,15 @@ describe('index page', () => {
     expect(html).not.toMatch(/https?:/);
     expect(html).toMatch(/possibilit/i);
     expect(d).toBeTruthy();
+  });
+
+  it("links an area scan's report inside its survey folder", async () => {
+    const { jobs, surveys, survey } = await setup();
+    const area = surveys.get(survey)!.areas[0].jobId!;
+    writeFileSync(join(jobs.folder(area), 'report.html'), '<html></html>');
+    expect(buildIndexHtml(jobs, surveys)).toContain(`href="surveys/${survey}/areas/${area}/report.html"`);
+    expect(surveys.archive(survey)).toEqual({ data: true });
+    expect(buildIndexHtml(jobs, surveys)).toContain(`href="Archive/surveys/${survey}/areas/${area}/report.html"`);
   });
 
   it('puts archived scans in the archive section with a link that still works', async () => {
@@ -191,6 +204,46 @@ describe('library tools', () => {
     expect(textOf(await tools.archive_scans.handler({ job_id: lone, survey_id: 'x' }))).toMatch(/not both/);
   });
 
+  it('the review file carries decisions and no coordinates', async () => {
+    const { jobs, surveys, tools, lone, survey, decisions } = await setup();
+    const c = jobs.candidates(lone);
+    decisions.set(lone, pickId(lone, c[0]), { decision: 'keep' });
+    decisions.set(lone, pickId(lone, c[1]), { decision: 'reject', reason: 'pond' });
+    decisions.set(lone, pickId(lone, c[2]), { decision: 'unsure', note: 'Look again in winter' });
+    const areaJob = surveys.get(survey)!.areas[0].jobId!;
+    const ac = jobs.candidates(areaJob);
+    decisions.set(areaJob, pickId(areaJob, ac[0]), { decision: 'reject', reason: 'road' });
+    await tools.review_export.handler({ job_id: lone });
+    const raw = readFileSync(join(jobs.folder(lone), 'review.json'), 'utf8');
+    const r = JSON.parse(raw);
+    expect(r.candidates[0]).toMatchObject({ rank: 1, decision: 'keep' });
+    expect(r.candidates[0].reason).toBeUndefined();
+    expect(r.candidates[1]).toMatchObject({ rank: 2, decision: 'reject', reason: 'pond' });
+    expect(r.candidates[2]).toMatchObject({ rank: 3, decision: 'unsure' });
+    expect(r.candidates[3].decision).toBeUndefined();
+    expect(raw).not.toMatch(COORD);
+    expect(raw).not.toMatch(/"lat"|"lng"|Look again/);
+    expect(r.candidates.some((x: { note?: string }) => 'note' in x)).toBe(false);
+    await tools.review_export.handler({ survey_id: survey });
+    const sv = JSON.parse(readFileSync(join(surveys.folder(survey), 'review.json'), 'utf8'));
+    expect(sv.areas[0].candidates[0]).toMatchObject({ decision: 'reject', reason: 'road' });
+    expect(JSON.stringify(sv)).not.toMatch(COORD);
+  });
+
+  it('a free-text reason is left out of review.json and kept in review-named.json', async () => {
+    const { jobs, tools, lone, decisions } = await setup();
+    const c = jobs.candidates(lone);
+    decisions.set(lone, pickId(lone, c[0]), { decision: 'reject', reason: 'Cattle pen by the old barn', note: 'Owner said so' });
+    await tools.review_export.handler({ job_id: lone });
+    const plain = readFileSync(join(jobs.folder(lone), 'review.json'), 'utf8');
+    expect(JSON.parse(plain).candidates[0]).toMatchObject({ decision: 'reject' });
+    expect(JSON.parse(plain).candidates[0].reason).toBeUndefined();
+    expect(plain).not.toMatch(/Cattle pen|Owner said/);
+    await tools.review_export.handler({ job_id: lone, include_names: true });
+    const named = JSON.parse(readFileSync(join(jobs.folder(lone), 'review-named.json'), 'utf8'));
+    expect(named.candidates[0]).toMatchObject({ decision: 'reject', reason: 'Cattle pen by the old barn', note: 'Owner said so' });
+  });
+
   it('keeps the named review file apart from the one without names', async () => {
     const { surveys, tools, survey } = await setup();
     await tools.review_export.handler({ survey_id: survey });
@@ -235,6 +288,35 @@ describe('index live view link', () => {
     jobs.archive(lone);
     expect(buildIndexHtml(jobs, surveys, liveUrl)).not.toContain('Live view');
     expect(d).toBeTruthy();
+  });
+
+  it('the index links to the served report while the server is up', async () => {
+    const { jobs, surveys, lone, survey } = await setup();
+    writeFileSync(join(jobs.folder(lone), 'report.html'), '<html></html>');
+    const reportUrl = (id: string) => `http://127.0.0.1:5000/report/${id}?t=abc`;
+    const down = buildIndexHtml(jobs, surveys, undefined, () => null);
+    expect(down).not.toContain('/report/');
+    expect(down).toContain(`href="${lone}/report.html"`);
+    const html = buildIndexHtml(jobs, surveys, undefined, reportUrl);
+    expect(html).toContain(`href="${reportUrl(lone)}">Review</a>`);
+    // The saved file keeps its own link beside the served one.
+    expect(html).toContain(`href="${lone}/report.html">Report</a>`);
+    // Each of a survey's area scans has its own served report, where its decisions are saved.
+    const areaJob = surveys.get(survey)!.areas[0].jobId!;
+    expect(html).toContain(`href="${reportUrl(areaJob)}">Review</a>`);
+    expect(html).not.toMatch(COORD);
+  });
+
+  it("a survey's row links to its served report and to survey.html when it exists", async () => {
+    const { jobs, surveys, survey } = await setup();
+    const reportUrl = (id: string) => `http://127.0.0.1:5000/report/${id}?t=abc`;
+    const before = buildIndexHtml(jobs, surveys, undefined, reportUrl);
+    expect(before).toContain(`href="${reportUrl(survey)}">Review survey</a>`);
+    expect(before).not.toContain('survey.html');
+    writeFileSync(join(surveys.folder(survey), 'survey.html'), '<html></html>');
+    const html = buildIndexHtml(jobs, surveys, undefined, reportUrl);
+    expect(html).toContain(`href="surveys/${survey}/survey.html">Survey report</a>`);
+    expect(buildIndexHtml(jobs, surveys, undefined, () => null)).not.toContain('Review survey');
   });
 
   it('keeps the link whenever the library tools rewrite the index', async () => {

@@ -1,5 +1,5 @@
 // Long scans as background jobs, saved to a folder on the Mac so they survive a restart.
-import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { huntTiles, areaKm2, inPolygon, MAX_AREA_KM2, TILE_CORE_M, type HuntTile, type Ring } from '../src/hunt/tiles.js';
 import type { HuntCandidateRow } from '../src/hunt/scanTile.js';
@@ -44,6 +44,14 @@ export interface Job {
 
 /** Folder inside the reports folder that holds archived scans and surveys. */
 export const ARCHIVE_DIR = 'Archive';
+/** Folder inside the reports folder (and inside Archive) that holds the surveys. */
+export const SURVEYS_DIR = 'surveys';
+/** Folder inside a survey's folder that holds its area scans. */
+export const AREAS_DIR = 'areas';
+
+const isDir = (p: string): boolean => { try { return statSync(p).isDirectory(); } catch { return false; } };
+/** The folders directly inside root, or none when it cannot be read. */
+const subdirs = (root: string): string[] => { try { return readdirSync(root).filter((n) => isDir(join(root, n))); } catch { return []; } };
 
 export interface JobCandidate extends HuntCandidateRow { tile: number; rank: number }
 
@@ -51,6 +59,14 @@ export interface JobCandidate extends HuntCandidateRow { tile: number; rank: num
 export type TileEvent =
   | { kind: 'start'; job: string; idx: number }
   | { kind: 'finish'; job: string; idx: number; result: 'done' | 'no-lidar' | 'unread'; candidates: JobCandidate[] };
+
+/** One tile's saved overview from a job folder, or null when it has none. */
+export function readTileOverview(folder: string, idx: number): TileOverview | null {
+  const meta = join(folder, 'tiles', `${idx}.json`);
+  if (!existsSync(meta)) return null;
+  const m = JSON.parse(readFileSync(meta, 'utf8')) as Omit<TileOverview, 'gray'>;
+  return { ...m, gray: new Uint8Array(readFileSync(join(folder, 'tiles', `${idx}.bin`))) };
+}
 
 export interface JobOptions { concurrency?: number; retries?: number; retryDelayMs?: number }
 
@@ -82,6 +98,8 @@ export function checkArea(a: Area): string | null {
 
 export class JobManager {
   private jobs = new Map<string, Job>();
+  /** The folder each job's own folder lies in. Held in memory only, from where it was loaded or made. */
+  private homes = new Map<string, string>();
   private cands = new Map<string, JobCandidate[]>();
   private running = new Map<string, { stop: boolean; done: Promise<void>; started: number; doneAtStart: number }>();
   private stopped: ((id: string) => void)[] = [];
@@ -96,26 +114,75 @@ export class JobManager {
     this.retries = opts.retries ?? 2;
     this.retryDelayMs = opts.retryDelayMs ?? 5000;
     mkdirSync(dir, { recursive: true });
+    // Area scans inside their surveys come first, so a stray copy left at the top level does not win.
+    const archive = join(dir, ARCHIVE_DIR);
+    for (const s of subdirs(join(dir, SURVEYS_DIR))) this.load(join(dir, SURVEYS_DIR, s, AREAS_DIR), false);
+    for (const s of subdirs(join(archive, SURVEYS_DIR))) this.load(join(archive, SURVEYS_DIR, s, AREAS_DIR), true);
     this.load(dir, false);
-    if (existsSync(join(dir, ARCHIVE_DIR))) this.load(join(dir, ARCHIVE_DIR), true);
+    this.load(archive, true);
   }
 
   private load(root: string, archived: boolean): void {
-    for (const name of readdirSync(root)) {
+    for (const name of subdirs(root)) {
       const f = join(root, name, 'job.json');
       if (!existsSync(f)) continue;
       try {
         const job = JSON.parse(readFileSync(f, 'utf8')) as Job;
+        if (this.jobs.has(job.id)) {
+          console.error(`klidar: scan ${job.id} is also in ${join(root, name)}; using ${this.folder(job.id)} and leaving that copy as it is`);
+          continue;
+        }
+        const cf = join(root, name, 'candidates.json');
+        const cands = existsSync(cf) ? JSON.parse(readFileSync(cf, 'utf8')) : [];
         // Where the folder lies decides, so a folder moved by hand is still read correctly.
         if (archived) job.archived = true; else delete job.archived;
         this.jobs.set(job.id, job);
-        const cf = join(root, name, 'candidates.json');
-        this.cands.set(job.id, existsSync(cf) ? JSON.parse(readFileSync(cf, 'utf8')) : []);
+        this.homes.set(job.id, root);
+        this.cands.set(job.id, cands);
       } catch { /* a damaged folder is skipped */ }
     }
   }
 
-  folder(id: string): string { return this.jobs.get(id)?.archived ? join(this.dir, ARCHIVE_DIR, id) : join(this.dir, id); }
+  folder(id: string): string { return join(this.homes.get(id) ?? this.dir, id); }
+
+  /** True while the scan is being worked on. */
+  active(id: string): boolean { return this.running.has(id); }
+
+  /** A lone scan lives at the top of the reports folder or of Archive; anything else is an area of a survey. */
+  private lone(id: string): boolean {
+    const h = this.homes.get(id) ?? this.dir;
+    return h === this.dir || h === join(this.dir, ARCHIVE_DIR);
+  }
+
+  /** Move a stopped job's folder into home, then record where it lies and whether it is archived. */
+  rehome(id: string, home: string, archived: boolean): Result<true> {
+    const job = this.jobs.get(id);
+    if (!job) return { error: `No job ${id}.` };
+    if (this.active(id)) return { error: 'That scan is still running; stop it first.' };
+    const from = this.folder(id), dest = join(home, id);
+    if (from !== dest) {
+      if (existsSync(dest)) return { error: `A folder is already there: ${dest}` };
+      try {
+        mkdirSync(home, { recursive: true });
+        renameSync(from, dest);
+      } catch (e) { return { error: `The folder could not be moved: ${e instanceof Error ? e.message : 'unknown error'}` }; }
+    }
+    this.relocated(id, home, archived);
+    return { data: true };
+  }
+
+  /** Record that a job's folder now lies in home because the folder holding it was moved. Moves nothing. */
+  relocated(id: string, home: string, archived: boolean): void {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    this.homes.set(id, home);
+    if (archived) {
+      job.archived = true;
+      // A scan stopped part-way stays stopped while archived.
+      if (job.state === 'running') job.state = 'cancelled';
+    } else delete job.archived;
+    this.save(job);
+  }
 
   private busy(id: string): string | null {
     const job = this.jobs.get(id);
@@ -129,11 +196,13 @@ export class JobManager {
     const bad = this.busy(id);
     if (bad) return { error: bad };
     const job = this.jobs.get(id)!;
+    if (!this.lone(id)) return { error: 'That scan is one area of a survey; archive the survey instead.' };
     if (job.archived) return { data: true };
     try {
       mkdirSync(join(this.dir, ARCHIVE_DIR), { recursive: true });
       renameSync(join(this.dir, id), join(this.dir, ARCHIVE_DIR, id));
     } catch (e) { return { error: `The folder could not be moved: ${e instanceof Error ? e.message : 'unknown error'}` }; }
+    this.homes.set(id, join(this.dir, ARCHIVE_DIR));
     job.archived = true;
     // A scan stopped part-way stays stopped while archived.
     if (job.state === 'running') job.state = 'cancelled';
@@ -146,9 +215,11 @@ export class JobManager {
     const bad = this.busy(id);
     if (bad) return { error: bad };
     const job = this.jobs.get(id)!;
+    if (!this.lone(id)) return { error: 'That scan is one area of a survey; bring the survey back instead.' };
     if (!job.archived) return { data: true };
     try { renameSync(join(this.dir, ARCHIVE_DIR, id), join(this.dir, id)); }
     catch (e) { return { error: `The folder could not be moved: ${e instanceof Error ? e.message : 'unknown error'}` }; }
+    this.homes.set(id, this.dir);
     delete job.archived;
     this.save(job);
     return { data: true };
@@ -161,6 +232,7 @@ export class JobManager {
     try { rmSync(this.folder(id), { recursive: true, force: true }); }
     catch (e) { return { error: `The folder could not be deleted: ${e instanceof Error ? e.message : 'unknown error'}` }; }
     this.jobs.delete(id);
+    this.homes.delete(id);
     this.cands.delete(id);
     return { data: true };
   }
@@ -180,15 +252,19 @@ export class JobManager {
     }
   }
 
-  start(area: Area, opts: { name?: string; minScore?: number; ring?: Ring } = {}): Result<Job & { estimateMin: number }> {
+  start(area: Area, opts: { name?: string; minScore?: number; ring?: Ring; home?: string } = {}): Result<Job & { estimateMin: number }> {
     const bad = checkArea(area);
     if (bad) return { error: bad };
     const tiles = tilesOf({ area, ring: opts.ring });
     if (!tiles.length) return { error: 'The area is too small to scan.' };
     const now = new Date();
     const name = opts.name?.trim() || 'Area scan';
+    const home = opts.home ?? this.dir;
+    // A survey folder counts as taken too, so a scan never shares an id with a survey (the report routes look surveys up first).
+    const taken = (id: string) => this.jobs.has(id) || existsSync(join(this.dir, id)) || existsSync(join(this.dir, ARCHIVE_DIR, id)) || existsSync(join(home, id))
+      || existsSync(join(this.dir, SURVEYS_DIR, id)) || existsSync(join(this.dir, ARCHIVE_DIR, SURVEYS_DIR, id));
     let id = `${stamp(now)}-${slug(name) || 'area'}`;
-    for (let k = 2; this.jobs.has(id) || existsSync(join(this.dir, id)) || existsSync(join(this.dir, ARCHIVE_DIR, id)); k++) id = `${stamp(now)}-${slug(name) || 'area'}-${k}`;
+    for (let k = 2; taken(id); k++) id = `${stamp(now)}-${slug(name) || 'area'}-${k}`;
     const cols = Math.ceil(((area.east - area.west) * 111000 * Math.cos(((area.south + area.north) / 2) * Math.PI / 180)) / TILE_CORE_M);
     const job: Job = {
       id, name, created: now.toISOString(), area, ...(opts.ring ? { ring: opts.ring } : {}), minScore: opts.minScore ?? DEFAULT_MIN_SCORE, engine: ENGINE_VERSION,
@@ -196,6 +272,7 @@ export class JobManager {
       overviewFactor: Math.max(2, Math.ceil((cols * TILE_CORE_M) / OVERVIEW_MAX_PX)),
     };
     this.jobs.set(id, job);
+    this.homes.set(id, home);
     this.cands.set(id, []);
     mkdirSync(this.folder(id), { recursive: true });
     this.save(job);
@@ -284,10 +361,7 @@ export class JobManager {
 
   /** Tile overview saved by the runner, if any. */
   overview(id: string, idx: number): TileOverview | null {
-    const meta = join(this.folder(id), 'tiles', `${idx}.json`);
-    if (!existsSync(meta)) return null;
-    const m = JSON.parse(readFileSync(meta, 'utf8')) as Omit<TileOverview, 'gray'>;
-    return { ...m, gray: new Uint8Array(readFileSync(join(this.folder(id), 'tiles', `${idx}.bin`))) };
+    return readTileOverview(this.folder(id), idx);
   }
 
   private run(job: Job): void {

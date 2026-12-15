@@ -7,14 +7,19 @@ import { z } from 'zod';
 import type { JobManager } from './jobs.js';
 import type { SurveyManager } from './surveys.js';
 import type { Tool, ToolResult } from './tools.js';
-import { writeIndex, type LiveUrl } from './indexHtml.js';
+import { writeIndex, type LiveUrl, type ReportUrl } from './indexHtml.js';
 import { jobReview, surveyReview } from './review.js';
+import type { DecisionStore } from './decisions.js';
 
 export interface LibraryDeps {
   /** Open a file on this Mac in its default app. */
   open(path: string): Promise<void>;
   /** The live view address of a scan or survey, or null while the live view is not running; the index links it. */
   liveUrl?: LiveUrl;
+  /** The served report's address of a scan, or null while the page server is not running; the index links it. */
+  reportUrl?: ReportUrl;
+  /** Saved decisions, carried into the review file. */
+  decisions?: DecisionStore;
 }
 
 const text = (t: string) => ({ type: 'text' as const, text: t });
@@ -38,7 +43,7 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
     if (owner) return { error: `That scan is one area of survey ${owner.id}. ${verb} the survey instead, with survey_id.` };
     return { job: a.job_id! };
   };
-  const index = () => { try { writeIndex(jobs, surveys, deps.liveUrl); } catch { /* the page is rebuilt next time */ } };
+  const index = () => { try { writeIndex(jobs, surveys, deps.liveUrl, deps.reportUrl); } catch { /* the page is rebuilt next time */ } };
 
   return {
     archive_scans: {
@@ -116,7 +121,7 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       async handler() {
         let file: string;
-        try { file = writeIndex(jobs, surveys, deps.liveUrl); } catch (e) { return fail(`The index could not be written: ${e instanceof Error ? e.message : 'unknown error'}`); }
+        try { file = writeIndex(jobs, surveys, deps.liveUrl, deps.reportUrl); } catch (e) { return fail(`The index could not be written: ${e instanceof Error ? e.message : 'unknown error'}`); }
         try { await deps.open(file); } catch { return ok(`The index is at ${file}, but it could not be opened from here; open it from Finder.`); }
         return ok(`Opened ${file}.`);
       },
@@ -124,7 +129,7 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
 
     review_export: {
       title: 'Write a review file with no locations',
-      description: 'Write review.json (or review-named.json when include_names is true) for a scan (job_id) or survey (survey_id): engine, timings, tile counts, missed look-alike checks, and each possibility\'s rank, score, size, look-alike, score parts and evidence. It leaves out coordinates, outlines, area boxes, lidar project names and road and well names, and replaces area names with "Area 1", "Area 2" unless include_names is true. The file is only written to this Mac; nothing is sent anywhere.',
+      description: 'Write review.json (or review-named.json when include_names is true) for a scan (job_id) or survey (survey_id): engine, timings, tile counts, missed look-alike checks, and each possibility\'s rank, score, size, look-alike, score parts, evidence, and the decision saved in the report with its reject reason. It leaves out coordinates, outlines, area boxes, lidar project names and road and well names, and replaces area names with "Area 1", "Area 2" unless include_names is true. A reject reason typed as free text, and any note, are kept only when include_names is true. The file is only written to this Mac; nothing is sent anywhere.',
       inputSchema: { ...which, include_names: z.boolean().optional().describe('true to keep the scan and area names; they can give a place away') },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       async handler(a) {
@@ -136,14 +141,14 @@ export function createLibraryTools(jobs: JobManager, surveys: SurveyManager, dep
         if (a.survey_id) {
           const s = surveys.get(a.survey_id);
           if (!s) return fail(`No survey ${a.survey_id}.`);
-          body = surveyReview(s, jobs, surveys, !!a.include_names);
+          body = surveyReview(s, jobs, surveys, !!a.include_names, deps.decisions ? (id) => deps.decisions!.all(id) : undefined);
           file = join(surveys.folder(s.id), leaf);
           n = surveys.counts(s.id).candidates;
         } else {
           const j = jobs.get(a.job_id!);
           if (!j) return fail(`No scan job ${a.job_id}.`);
           const c = jobs.candidates(j.id);
-          body = jobReview(j, c, a.include_names ? j.name : 'Scan');
+          body = jobReview(j, c, a.include_names ? j.name : 'Scan', { includeNames: !!a.include_names, ...(deps.decisions ? { decisions: deps.decisions.all(j.id) } : {}) });
           file = join(jobs.folder(j.id), leaf);
           n = c.length;
         }

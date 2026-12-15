@@ -7,7 +7,7 @@ import { JobManager, type TileRunner, type TileOutcome } from '../../mcp/jobs';
 import { SurveyManager } from '../../mcp/surveys';
 import { parseSurvey } from '../../mcp/surveyFile';
 import { LiveHub } from '../../mcp/live/hub';
-import { startLiveServer, type LiveServer } from '../../mcp/live/server';
+import { startLiveServer, type LiveServer, type PageRoute } from '../../mcp/live/server';
 import { unzlibSync } from 'fflate';
 import { tilePng, TILE_PX } from '../../mcp/live/tileImage';
 import { inCore, type HuntTile } from '../../src/hunt/tiles';
@@ -66,12 +66,12 @@ const parse = (areas: unknown[]) => {
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 
 let open: LiveServer[] = [];
-const setup = async (runner: TileRunner) => {
+const setup = async (runner: TileRunner, routes?: PageRoute[]) => {
   const d = mkdtempSync(join(tmpdir(), 'klidar-live-server-'));
   const jobs = new JobManager(d, runner, { concurrency: 1, retries: 0 });
   const surveys = new SurveyManager(d, jobs, { areasAtOnce: 1 });
   const hub = new LiveHub(jobs, surveys);
-  const server = await startLiveServer({ jobs, surveys, hub, page });
+  const server = await startLiveServer({ jobs, surveys, hub, page, ...(routes ? { routes } : {}) });
   open.push(server);
   const base = `http://127.0.0.1:${server.port}`;
   const q = `?t=${server.token}`;
@@ -97,6 +97,39 @@ const raw = (port: number, path: string, headers: Record<string, string>, method
 const origin = (s: LiveServer) => ({ origin: `http://127.0.0.1:${s.port}` });
 
 describe('live server', () => {
+  it('live routes still work with report routes installed', async () => {
+    const seen: string[] = [];
+    // One route that answers its own path and leaves everything else to the next.
+    const mine: PageRoute = (c) => {
+      seen.push(c.path);
+      if (c.path !== '/report/x') return false;
+      c.json(c.res, 200, { token: c.token === c.params.get('t'), sameOrigin: c.sameOrigin, method: c.method });
+      return true;
+    };
+    const later: PageRoute = async () => false;
+    const { base, q, jobs, server } = await setup(quick, [mine, later]);
+    const r = jobs.start(TWO, { name: 'Two' });
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const page = await fetch(`${base}/live/${r.data.id}${q}`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain(r.data.id);
+    const tile = await fetch(`${base}/live/${r.data.id}/tile/0/0.png${q}`);
+    expect(tile.status).toBe(200);
+    expect(tile.headers.get('content-type')).toBe('image/png');
+    await tile.arrayBuffer();
+    const own = await fetch(`${base}/report/x${q}`, { headers: origin(server) });
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({ token: true, sameOrigin: true, method: 'GET' });
+    // Routes see nothing before the Host and token checks pass.
+    const before = seen.length;
+    expect((await fetch(`${base}/report/x`)).status).toBe(403);
+    expect((await raw(server.port, `/report/x${q}`, { host: 'evil.test' })).status).toBe(403);
+    expect(seen.length).toBe(before);
+    expect((await fetch(`${base}/report/y${q}`)).status).toBe(404);
+  });
+
+
   it('is bound to 127.0.0.1', async () => {
     const { server } = await setup(quick);
     expect(server.address).toBe('127.0.0.1');
@@ -326,6 +359,18 @@ describe('live server', () => {
     const miss = await fetch(`${base}/live/${s.id}/tile/2/0.png${q}`);
     expect(miss.status).toBe(404);
     await miss.arrayBuffer();
+  });
+
+  it('serves a done tile of an area scan kept inside its survey folder', async () => {
+    const { base, q, surveys, jobs } = await setup(quick);
+    const s = surveys.start(parse([circle('A', 35)]));
+    await surveys.idle(s.id);
+    const area = surveys.get(s.id)!.areas[0].jobId!;
+    expect(jobs.folder(area).startsWith(surveys.areasDir(s.id))).toBe(true);
+    const res = await fetch(`${base}/live/${s.id}/tile/0/0.png${q}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    await res.arrayBuffer();
   });
 
   it('pause stops a running survey and resume restarts it', async () => {

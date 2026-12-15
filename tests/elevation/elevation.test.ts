@@ -103,15 +103,29 @@ const THIRDS: TileRef[] = [
 const WIN = { x0: 0, y0: 30, w: 90, h: 30, zone: 15 };
 const thirds = () => ({ a: fakeTiff(0, 30, 30, 30, 1), b: fakeTiff(30, 30, 30, 30, 2), c: fakeTiff(60, 30, 30, 30, 3) }) as Record<string, unknown>;
 
-test('one unreadable tile is skipped and the rest of the window is still read', async () => {
+test('an unreadable tile that leaves part of the window empty fails the read, so the tile is tried again', async () => {
   const files = thirds();
   const open = vi.fn(async (u: string) => { if (u === 'b') throw new Error('502'); return files[u] as never; });
-  const g = await readWindow(THIRDS, WIN, open, { retryMs: 0 });
-  expect(g.data[10]).toBe(1);
-  expect(Number.isNaN(g.data[45])).toBe(true);
-  expect(g.data[80]).toBe(3);
+  // Two of three thirds read: enough to scan, but the middle would be smeared over by fillNoData.
+  await expect(readWindow(THIRDS, WIN, open, { retryMs: 0 })).rejects.toMatchObject({ code: 'read-failed' });
   // The failed tile was tried a second time before it was given up on.
   expect(open.mock.calls.filter(([u]) => u === 'b')).toHaveLength(2);
+});
+
+test('an unreadable tile is skipped when an older survey covers its ground', async () => {
+  const files = { ...thirds(), old: fakeTiff(0, 30, 90, 30, 7) } as Record<string, unknown>;
+  const tiles = [...THIRDS, { url: 'old', project: 'Old', published: '2010' }];
+  const g = await readWindow(tiles, WIN, async (u) => { if (u === 'b') throw new Error('502'); return files[u] as never; }, { retryMs: 0 });
+  expect(g.data[10]).toBe(1);
+  expect(g.data[45]).toBe(7);
+  expect(g.data[80]).toBe(3);
+});
+
+test('ground no tile covers stays empty when every tile was read', async () => {
+  const files = thirds();
+  const g = await readWindow(THIRDS.filter((t) => t.url !== 'b'), WIN, async (u) => files[u] as never, { retryMs: 0 });
+  expect(g.data[10]).toBe(1);
+  expect(Number.isNaN(g.data[45])).toBe(true);
 });
 
 test('a tile that fails once is read on the second try', async () => {
@@ -121,12 +135,10 @@ test('a tile that fails once is read on the second try', async () => {
   expect(g.data[45]).toBe(2);
 });
 
-test('a tile whose pixels cannot be read is skipped like one that cannot be opened', async () => {
+test('a tile whose pixels cannot be read counts as failed like one that cannot be opened', async () => {
   const files = thirds();
   const bad = { getImage: async () => ({ ...(await (files.b as ReturnType<typeof fakeTiff>).getImage()), readRasters: async () => { throw new Error('range'); } }) };
-  const g = await readWindow(THIRDS, WIN, async (u) => (u === 'b' ? bad : files[u]) as never, { retryMs: 0 });
-  expect(g.data[10]).toBe(1);
-  expect(Number.isNaN(g.data[45])).toBe(true);
+  await expect(readWindow(THIRDS, WIN, async (u) => (u === 'b' ? bad : files[u]) as never, { retryMs: 0 })).rejects.toMatchObject({ code: 'read-failed' });
 });
 
 test('when failed tiles leave too little to scan, the read fails rather than looking like no coverage', async () => {

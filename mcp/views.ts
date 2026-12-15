@@ -7,6 +7,14 @@ const PARAMS: Omit<ViewParams, 'view'> = { reliefScale: 15, sunAzimuth: 315, exa
 export const PANEL_VIEWS = ['hillshade', 'open', 'contours'] as const;
 const RED: [number, number, number] = [255, 70, 70];
 
+/** The three renders as separate grey layers, with no circle and no scaling. */
+export interface PanelSet { w: number; h: number; hillshade: Uint8ClampedArray; open: Uint8ClampedArray; contours: Uint8ClampedArray }
+
+export function panelSet(g: Grid): PanelSet {
+  const layer = (v: (typeof PANEL_VIEWS)[number]) => Uint8ClampedArray.from(renderGray(g, { ...PARAMS, view: v }));
+  return { w: g.w, h: g.h, hillshade: layer('hillshade'), open: layer('open'), contours: layer('contours') };
+}
+
 /**
  * Three panels for a grid cut around a candidate: hillshade, openness, contours.
  * (cx, cy) is the candidate centre in grid cells; the outline circle has the candidate's diameter.

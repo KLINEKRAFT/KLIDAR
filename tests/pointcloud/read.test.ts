@@ -148,3 +148,20 @@ test('a large box never returns more points than the cap, even when the stored t
   expect(p.cls.length).toBe(p.n);
   expect(p.boxM).toBe(600);
 });
+
+test('when stored tile counts over-state what is in the box, strideCap keeps more of it while cap still bounds the result', async () => {
+  const ept = { bounds: [CX - 400, CY - 400, -400, CX + 400, CY + 400, 400], points: 1, dataType: 'laszip', hierarchyType: 'json' };
+  const inside: [number, number, number, number][] = Array.from({ length: 40 }, (_, i) => [(i - 20) * K, (i % 7) * K, 200, 2]);
+  const fetcher = async (u: string) => {
+    if (u.endsWith('/ept.json')) return new Response(JSON.stringify(ept));
+    // The tile says 4,000 points, as a deep tile that mostly lies outside the box would; 40 are inside.
+    if (u.includes('/ept-hierarchy/')) return new Response(JSON.stringify({ '0-0-0-0': 4000 }));
+    return new Response(lasFile(inside) as unknown as BodyInit);
+  };
+  const tight = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, cap: 50 });
+  expect(tight.n).toBeLessThan(5);
+  const loose = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, cap: 50, strideCap: 5000 });
+  expect(loose.n).toBe(40);
+  const capped = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, cap: 20, strideCap: 5000 });
+  expect(capped.n).toBeLessThanOrEqual(20);
+});

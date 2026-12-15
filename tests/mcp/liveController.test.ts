@@ -35,6 +35,7 @@ const fakeStart = (opts: { fail?: number; port?: number } = {}) => {
     const s: LiveServer = {
       port, token, address: '127.0.0.1',
       url: (t) => `http://127.0.0.1:${port}/live/${t.id}?t=${token}`,
+      reportUrl: (id) => `http://127.0.0.1:${port}/report/${id}?t=${token}`,
       close: async () => { closed.push(s); },
     };
     return s;
@@ -65,6 +66,14 @@ describe('live controller', () => {
     expect(await c.ensureServer()).toBe(a);
     expect(f.calls).toHaveLength(1);
     expect(c.server()).toBe(a);
+  });
+
+  it('passes its page routes to the server', async () => {
+    const f = fakeStart();
+    const routes = [() => false];
+    const c = controller({ statePath: statePath(), start: f.start, routes });
+    await c.ensureServer();
+    expect(f.calls[0].routes).toBe(routes);
   });
 
   it('tries again after a start that failed', async () => {

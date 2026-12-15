@@ -1,6 +1,7 @@
 // One hunt tile through the same scan the phone runs (src/scan/pipeline.ts), for the server worker.
 import { findTiles as usgsTiles, type TileRef } from '../elevation/tiles.js';
-import { assertCoverage, readWindow as readCog, windowBounds, windowForView, type UtmWindow } from '../elevation/read.js';
+import { assertCoverage, ElevationError, readWindow as readCog, windowBounds, windowForView, type UtmWindow } from '../elevation/read.js';
+import { LOOKUP_TIMEOUT_MS, READ_TIMEOUT_MS, timedFetch, withDeadline } from '../elevation/deadline.js';
 import { fetchFlowlines, NHD_TIMEOUT_MS } from '../scan/nhd.js';
 import { fetchWells, type Well } from '../scan/wells.js';
 import { fetchWaterbodies } from '../scan/ponds.js';
@@ -41,9 +42,13 @@ export interface TileDeps {
   roads?(b: [number, number, number, number]): Promise<Road[]>;
 }
 
+/**
+ * Every outside request has a time limit, as on the phone: the lidar index and the lidar files can accept a
+ * request and never answer, which held connector scans at 0 tiles until Claude Desktop was restarted.
+ */
 export const defaultTileDeps: TileDeps = {
-  findTiles: (b) => usgsTiles(b),
-  readWindow: (t, w) => readCog(t, w),
+  findTiles: (b) => usgsTiles(b, timedFetch(LOOKUP_TIMEOUT_MS)),
+  readWindow: (t, w) => withDeadline(readCog(t, w), READ_TIMEOUT_MS, () => new ElevationError('unavailable', 'Elevation download timed out')),
   flowlines: (b) => fetchFlowlines(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) })),
   wells: (b) => fetchWells(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(WELLS_TIMEOUT_MS) })),
   ponds: (b) => fetchWaterbodies(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) })),

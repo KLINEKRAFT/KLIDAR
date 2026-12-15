@@ -112,3 +112,23 @@ test('a whole tile keeps more than the phone list of 20', async () => {
   if (!('candidates' in out)) throw new Error('scan failed');
   expect(out.candidates.length).toBeGreaterThan(20);
 });
+
+test('the default lidar lookup gives up on an index that never answers, so a connector tile can be tried again', async () => {
+  vi.useFakeTimers();
+  const hang = vi.fn((_u: unknown, i?: RequestInit) => new Promise<Response>((_r, reject) => {
+    i?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  }));
+  vi.stubGlobal('fetch', hang);
+  try {
+    const { defaultTileDeps } = await import('../../src/hunt/scanTile');
+    const { LOOKUP_TIMEOUT_MS } = await import('../../src/elevation/deadline');
+    const p = defaultTileDeps.findTiles([-97, 35, -96.98, 35.02]);
+    const seen = expect(p).rejects.toMatchObject({ code: 'offline' });
+    await vi.advanceTimersByTimeAsync(LOOKUP_TIMEOUT_MS + 1);
+    await seen;
+    expect(hang).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

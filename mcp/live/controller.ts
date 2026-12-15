@@ -13,6 +13,8 @@ export interface LiveControllerDeps {
   jobs: JobManager;
   surveys: SurveyManager;
   page: LiveServerDeps['page'];
+  /** Extra page routes (the report), passed to the server. */
+  routes?: LiveServerDeps['routes'];
   /** Where the port and token are kept between starts. */
   statePath: string;
   /** Called once the server is up (to rewrite the index with its link). */
@@ -45,7 +47,7 @@ export function createLiveController(deps: LiveControllerDeps): LiveController {
   const launch = async (): Promise<LiveServer> => {
     const { state, loaded } = loadLiveState(statePath, now());
     hub ??= new LiveHub(jobs, surveys);
-    const s = await start({ jobs, surveys, hub, page, token: state.token, ...(state.port ? { port: state.port } : {}) });
+    const s = await start({ jobs, surveys, hub, page, token: state.token, ...(state.port ? { port: state.port } : {}), ...(deps.routes ? { routes: deps.routes } : {}) });
     if (s.token !== state.token) {
       // The saved port was not available, so the server made a new token: a new date with it.
       saveLiveState(statePath, { port: s.port, token: s.token, created: new Date(now()).toISOString() });

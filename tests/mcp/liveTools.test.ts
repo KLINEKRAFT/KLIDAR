@@ -22,6 +22,7 @@ function setup(runner: TileRunner = never) {
   const server: LiveServer = {
     port: 4321, token: 'tok', address: '127.0.0.1',
     url: (t: LiveTarget) => `http://127.0.0.1:4321/live/${t.id}?t=tok`,
+    reportUrl: (id: string) => `http://127.0.0.1:4321/report/${id}?t=tok`,
     close: async () => {},
   };
   const ensureServer = vi.fn(async () => server);

@@ -10,6 +10,8 @@ export const LOOKUP_TIMEOUT_MS = 45_000;
 export const READ_TIMEOUT_MS = 90_000;
 /** How long one point-cloud file may take. */
 export const POINTS_TIMEOUT_MS = 45_000;
+/** How long one whole 2025 lidar tile (17 to 24 MB) may take on a phone connection. */
+export const D25_TIMEOUT_MS = 120_000;
 
 /** A fetch that aborts ms after it starts, headers and body together. */
 export const timedFetch = (ms: number, fetchFn: typeof fetch = fetch): typeof fetch => (input, init) => {

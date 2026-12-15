@@ -8,3 +8,5 @@ dist/
 mcp/dist/
 bench/dist/
 bench/data/
+# Private survey files Colin keeps in his Mac checkout; never committed.
+rivers/

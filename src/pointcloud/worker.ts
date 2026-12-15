@@ -6,12 +6,16 @@ import { FetchError, readPointsInBox, type LazModule } from './read';
 import { fileSource, readCopc } from './copc';
 import { readCopcPointsInBox, type CopcLaz } from './copcRead';
 import { crsFromWkt } from './crs';
-import { POINTS_TIMEOUT_MS, timedFetch } from '../elevation/deadline';
+import { readD25PointsInBox } from './d25Read';
+import type { D25Tile } from './d25Index';
+import { D25_TIMEOUT_MS, POINTS_TIMEOUT_MS, timedFetch } from '../elevation/deadline';
 import type { PointSet } from './types';
 
 export type PointsIn = { lat: number; lng: number; datasets: { base: string; name: string; year: number }[]; sizeM?: number };
 /** The user's own COPC file, read in place from the File. Tells itself apart from PointsIn by `kind`. */
 export type OwnPointsIn = { kind: 'file'; file: File; wkt: string; name: string; lat: number; lng: number };
+/** Tiles of the USGS 2025 lidar, read whole through the app's own relay with the user's sign-in token. */
+export type D25PointsIn = { kind: 'd25'; tiles: D25Tile[]; lat: number; lng: number; token: string; sizeM?: number };
 export type PointsOut =
   | { type: 'progress'; done: number; total: number }
   | { type: 'done'; points: PointSet }
@@ -35,10 +39,26 @@ async function readOwn(m: OwnPointsIn, lp: LazModule) {
   return p;
 }
 
-self.onmessage = async (e: MessageEvent<PointsIn | OwnPointsIn>) => {
+/** One whole tile from the relay. A refused or failed answer is a plain Error; no answer at all is a FetchError. */
+async function getTile(t: D25Tile, token: string): Promise<Uint8Array> {
+  let res: Response;
+  try {
+    res = await timedFetch(D25_TIMEOUT_MS)(`/api/d25-tile?block=${t.block}&x=${t.x}&y=${t.y}`, { headers: { authorization: `Bearer ${token}` } });
+  } catch { throw new FetchError('offline'); }
+  if (!res.ok) throw new Error(`tile ${res.status}`);
+  try { return new Uint8Array(await res.arrayBuffer()); } catch { throw new FetchError('offline'); }
+}
+
+self.onmessage = async (e: MessageEvent<PointsIn | OwnPointsIn | D25PointsIn>) => {
   try {
     lazPerf ??= createLazPerf({ locateFile: () => wasmUrl }) as unknown as Promise<LazModule>;
     const lp = await lazPerf;
+    if ('kind' in e.data && e.data.kind === 'd25') {
+      const { tiles, lat, lng, token, sizeM } = e.data;
+      const p = await readD25PointsInBox(tiles, lat, lng, lp, { sizeM, fetcher: (t) => getTile(t, token), onProgress: (done, total) => post({ type: 'progress', done, total }) });
+      post({ type: 'done', points: p }, transferable(p));
+      return;
+    }
     if ('kind' in e.data) {
       const p = await readOwn(e.data, lp);
       post({ type: 'done', points: p }, transferable(p));

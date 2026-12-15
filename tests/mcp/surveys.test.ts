@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, existsSync } from 'node:fs';
+import { mkdtempSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager, type TileRunner, type TileOutcome } from '../../mcp/jobs';
@@ -133,7 +133,7 @@ describe('SurveyManager', () => {
     expect(surveys.owner(ids[0])!.id).toBe(s.id);
     expect(surveys.archive(s.id)).toEqual({ data: true });
     expect(existsSync(join(d, 'Archive', 'surveys', s.id, 'survey.json'))).toBe(true);
-    for (const id of ids) expect(existsSync(join(d, 'Archive', id, 'job.json'))).toBe(true);
+    for (const id of ids) expect(existsSync(join(d, 'Archive', 'surveys', s.id, 'areas', id, 'job.json'))).toBe(true);
     expect(surveys.list()).toHaveLength(0);
     expect(surveys.list(true)).toHaveLength(1);
 
@@ -149,5 +149,111 @@ describe('SurveyManager', () => {
     expect(surveys2.get(s.id)).toBeUndefined();
     for (const id of ids) expect(jobs2.get(id)).toBeUndefined();
     expect(existsSync(join(d, 'surveys', s.id))).toBe(false);
+  });
+
+  it('makes each area scan inside the survey folder', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const s = surveys.start(file(3));
+    await surveys.idle(s.id);
+    for (const a of surveys.get(s.id)!.areas) expect(jobs.folder(a.jobId!)).toBe(join(surveys.areasDir(s.id), a.jobId!));
+    expect(readdirSync(d)).toEqual(['surveys']);
+  });
+
+  it('archives a survey as one folder and reads it back after a restart', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const s = surveys.start(file(3));
+    await surveys.idle(s.id);
+    const ids = surveys.get(s.id)!.areas.map((a) => a.jobId!);
+    expect(surveys.archive(s.id)).toEqual({ data: true });
+    expect(existsSync(join(d, 'surveys', s.id))).toBe(false);
+    for (const id of ids) expect(existsSync(join(d, 'Archive', 'surveys', s.id, 'areas', id, 'job.json'))).toBe(true);
+
+    const jobs2 = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    const surveys2 = new SurveyManager(d, jobs2);
+    expect(surveys2.get(s.id)!.archived).toBe(true);
+    for (const id of ids) expect(jobs2.get(id)!.archived).toBe(true);
+    expect(surveys2.candidates(s.id)).toHaveLength(3);
+
+    expect(surveys2.unarchive(s.id)).toEqual({ data: true });
+    expect(existsSync(join(d, 'Archive', 'surveys', s.id))).toBe(false);
+    for (const id of ids) {
+      expect(existsSync(join(d, 'surveys', s.id, 'areas', id, 'job.json'))).toBe(true);
+      expect(jobs2.get(id)!.archived).toBeUndefined();
+    }
+    expect(surveys2.get(s.id)!.archived).toBeUndefined();
+    const jobs3 = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    for (const id of ids) expect(jobs3.get(id)!.archived).toBeUndefined();
+  });
+
+  it('removes a survey and leaves nothing behind', async () => {
+    const d = dir();
+    const jobs = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const s = surveys.start(file(2));
+    await surveys.idle(s.id);
+    expect(surveys.remove(s.id)).toEqual({ data: true });
+    expect(existsSync(join(d, 'surveys', s.id))).toBe(false);
+    expect(jobs.list(true)).toEqual([]);
+  });
+
+  it('archives and resumes a survey stopped before every area started', async () => {
+    const d = dir();
+    const run = runner({ hold: true });
+    const jobs = new JobManager(d, run, { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs, { areasAtOnce: 1 });
+    const s = surveys.start(file(3));
+    await tick();
+    surveys.cancel(s.id);
+    for (const r of run.state.release.splice(0)) r();
+    await surveys.idle(s.id);
+    for (const a of surveys.get(s.id)!.areas) if (a.jobId) await jobs.idle(a.jobId);
+    expect(surveys.get(s.id)!.areas.filter((a) => !a.jobId).length).toBeGreaterThan(0);
+    expect(surveys.archive(s.id)).toEqual({ data: true });
+    expect(surveys.unarchive(s.id)).toEqual({ data: true });
+    expect(surveys.resume(s.id)).toBe(true);
+    while (surveys.get(s.id)!.state === 'running') { for (const r of run.state.release.splice(0)) r(); await tick(); }
+    expect(surveys.get(s.id)!.state).toBe('done');
+    expect(surveys.counts(s.id).done).toBe(3);
+    for (const a of surveys.get(s.id)!.areas) expect(jobs.folder(a.jobId!)).toBe(join(surveys.areasDir(s.id), a.jobId!));
+  });
+  it('never gives a survey and a scan the same id, whichever starts first in the same minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-02T03:04:05Z'));
+    try {
+      const d = dir();
+      const jobs = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+      const surveys = new SurveyManager(d, jobs);
+      const one = (name: string) => {
+        const r = parseSurvey(JSON.stringify({ name, areas: [{ name, lat: 30.0, lng: -100.0, radius_m: 300 }] }));
+        if ('error' in r) throw new Error(r.error);
+        return r.data;
+      };
+      // A survey "Bend" whose one area is also "Bend": the area scan starts in the same minute.
+      const s = surveys.start(one('Bend'));
+      const area = surveys.get(s.id)!.areas[0].jobId!;
+      expect(area).toBeDefined();
+      expect(area).not.toBe(s.id);
+      expect(surveys.get(area)).toBeUndefined();
+      // A lone scan of the same name in the same minute.
+      const lone = jobs.start({ west: -100.05, south: 30.5, east: -100.0, north: 30.55 }, { name: 'Bend' });
+      if ('error' in lone) throw new Error(lone.error);
+      expect([s.id, area]).not.toContain(lone.data.id);
+      // A survey started after a lone scan "Field" took the plain id.
+      const first = jobs.start({ west: -100.05, south: 31.0, east: -100.0, north: 31.05 }, { name: 'Field' });
+      if ('error' in first) throw new Error(first.error);
+      const later = surveys.start(one('Field'));
+      expect(later.id).not.toBe(first.data.id);
+      expect(jobs.get(later.id)).toBeUndefined();
+      await surveys.idle(s.id);
+      await surveys.idle(later.id);
+      await jobs.idle(lone.data.id);
+      await jobs.idle(first.data.id);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

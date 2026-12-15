@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, mkdirSync, renameSync, cpSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager, type TileRunner, type TileOutcome, type TileEvent } from '../../mcp/jobs';
 import type { HuntTile } from '../../src/hunt/tiles';
 
-const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+// Made-up ground: a small box with no known site in it.
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.045 };
 const centre = (t: HuntTile): [number, number] => [(t.core[0] + t.core[2]) / 2, (t.core[1] + t.core[3]) / 2];
 
 /** One candidate in the middle of every tile, scored by tile index. */
@@ -29,7 +30,7 @@ describe('JobManager', () => {
   it('scans every tile of an area, ranks candidates by score and saves them', async () => {
     const d = dir();
     const jobs = new JobManager(d, fakeRunner(), { concurrency: 3, retries: 0 });
-    const r = jobs.start(AREA, { name: 'Ocala test' });
+    const r = jobs.start(AREA, { name: 'Demo test' });
     if ('error' in r) throw new Error(r.error);
     expect(r.data.tiles).toBe(9);
     await jobs.idle(r.data.id);
@@ -205,7 +206,7 @@ describe('JobManager with an outline', () => {
 
 describe('tile events', () => {
   // A box well under one tile across: exactly one tile.
-  const SMALL = { west: -81.74, south: 29.2, east: -81.735, north: 29.205 };
+  const SMALL = { west: -100.03, south: 30.02, east: -100.025, north: 30.025 };
   const gate = () => { let open!: () => void; const p = new Promise<void>((r) => { open = r; }); return { p, open }; };
 
   it('emits start then finish for each tile', async () => {
@@ -292,5 +293,141 @@ describe('tile events', () => {
     expect(seen).toHaveLength(18);
     expect(err).toHaveBeenCalled();
     err.mockRestore();
+  });
+});
+
+describe('job homes', () => {
+  const gate = () => { let open!: () => void; const p = new Promise<void>((r) => { open = r; }); return { p, open }; };
+  const make = async (d: string, home?: string, name = 'In survey') => {
+    const jobs = new JobManager(d, fakeRunner(), { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA, { name, ...(home ? { home } : {}) });
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    return { jobs, id: r.data.id };
+  };
+  const again = (d: string) => new JobManager(d, fakeRunner(), { concurrency: 3, retries: 0 });
+
+  it('makes a job in the home it is given', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { jobs, id } = await make(d, home);
+    expect(existsSync(join(home, id, 'job.json'))).toBe(true);
+    expect(existsSync(join(d, id))).toBe(false);
+    expect(jobs.folder(id)).toBe(join(home, id));
+    expect(existsSync(join(home, id, 'candidates.json'))).toBe(true);
+  });
+
+  it("finds a job in a survey's areas folder after a restart", async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { id } = await make(d, home);
+    const j2 = again(d);
+    expect(j2.get(id)).toBeDefined();
+    expect(j2.candidates(id)).toHaveLength(9);
+    expect(j2.get(id)!.archived).toBeUndefined();
+    expect(j2.folder(id)).toBe(join(home, id));
+  });
+
+  it('reads a job under Archive/surveys as archived', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { id } = await make(d, home);
+    mkdirSync(join(d, 'Archive', 'surveys'), { recursive: true });
+    renameSync(join(d, 'surveys', 's1'), join(d, 'Archive', 'surveys', 's1'));
+    const j2 = again(d);
+    expect(j2.get(id)!.archived).toBe(true);
+    expect(j2.folder(id)).toBe(join(d, 'Archive', 'surveys', 's1', 'areas', id));
+    expect(j2.resumeInterrupted()).toEqual([]);
+  });
+
+  it('two scans of the same name in different homes get different ids', () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const jobs = new JobManager(d, fakeRunner(), { concurrency: 1, retries: 0 });
+    const a = jobs.start(AREA, { name: 'Same', home });
+    const b = jobs.start(AREA, { name: 'Same' });
+    if ('error' in a || 'error' in b) throw new Error('start failed');
+    expect(a.data.id).not.toBe(b.data.id);
+  });
+
+  it('rehome moves a stopped job', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { jobs, id } = await make(d, undefined, 'Lone');
+    expect(jobs.rehome(id, home, false)).toEqual({ data: true });
+    expect(existsSync(join(home, id, 'job.json'))).toBe(true);
+    expect(existsSync(join(d, id))).toBe(false);
+    expect(again(d).candidates(id)).toHaveLength(9);
+  });
+
+  it('rehome refuses a running job and an occupied destination', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const g = gate();
+    const base = fakeRunner();
+    const held: TileRunner = async (t, o) => { await g.p; return base(t, o); };
+    const jobs = new JobManager(d, held, { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA, { name: 'Held' });
+    if ('error' in r) throw new Error(r.error);
+    const id = r.data.id;
+    const busy = jobs.rehome(id, home, false);
+    expect('error' in busy && busy.error).toMatch(/still running/);
+    g.open();
+    await jobs.idle(id);
+    mkdirSync(join(home, id), { recursive: true });
+    const taken = jobs.rehome(id, home, false);
+    expect('error' in taken && taken.error).toMatch(/already there/);
+    expect(jobs.folder(id)).toBe(join(d, id));
+    expect(again(d).candidates(id)).toHaveLength(9);
+  });
+
+  it('relocated records a folder that moved with its parent', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { jobs, id } = await make(d, home);
+    mkdirSync(join(d, 'Archive', 'surveys'), { recursive: true });
+    renameSync(join(d, 'surveys', 's1'), join(d, 'Archive', 'surveys', 's1'));
+    const to = join(d, 'Archive', 'surveys', 's1', 'areas');
+    jobs.relocated(id, to, true);
+    expect(jobs.folder(id)).toBe(join(to, id));
+    expect(jobs.get(id)!.archived).toBe(true);
+    expect(JSON.parse(readFileSync(join(to, id, 'job.json'), 'utf8')).archived).toBe(true);
+  });
+
+  it('archive and unarchive refuse a job that lives in a survey', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { jobs, id } = await make(d, home);
+    const a = jobs.archive(id);
+    expect('error' in a && a.error).toMatch(/one area of a survey/);
+    const u = jobs.unarchive(id);
+    expect('error' in u && u.error).toMatch(/one area of a survey/);
+    expect(existsSync(join(home, id, 'job.json'))).toBe(true);
+  });
+
+  it('uses the copy inside the survey when an id lies in two places', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { id } = await make(d, home);
+    cpSync(join(home, id), join(d, id), { recursive: true });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const j2 = again(d);
+    expect(j2.folder(id)).toBe(join(home, id));
+    expect(err.mock.calls.some((c) => String(c[0]).includes(join(d, id)))).toBe(true);
+    err.mockRestore();
+    expect(existsSync(join(home, id))).toBe(true);
+    expect(existsSync(join(d, id))).toBe(true);
+  });
+
+  it('skips stray files', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { id } = await make(d, home);
+    writeFileSync(join(d, '.DS_Store'), 'x');
+    writeFileSync(join(d, 'surveys', '.DS_Store'), 'x');
+    writeFileSync(join(d, 'surveys', 's1', 'notes.zip'), 'x');
+    writeFileSync(join(home, '.DS_Store'), 'x');
+    mkdirSync(join(d, 'Archive', 'surveys'), { recursive: true });
+    writeFileSync(join(d, 'Archive', '.DS_Store'), 'x');
+    writeFileSync(join(d, 'Archive', 'surveys', '.DS_Store'), 'x');
+    const j2 = again(d);
+    expect(j2.get(id)).toBeDefined();
+  });
+
+  it('loads an area folder whose survey.json is missing', async () => {
+    const d = dir(), home = join(d, 'surveys', 's1', 'areas');
+    const { id } = await make(d, home);
+    expect(existsSync(join(d, 'surveys', 's1', 'survey.json'))).toBe(false);
+    expect(again(d).list().map((j) => j.id)).toContain(id);
   });
 });
