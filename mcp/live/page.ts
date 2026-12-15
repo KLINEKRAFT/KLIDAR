@@ -45,7 +45,7 @@ export function livePage(o: { id: string; token: string; name: string }): string
   <div id="stopped" role="status" hidden>Connector stopped. Finds so far are kept. <span class="dim">Trying again every 10 s. It reconnects by itself when Claude Desktop is back with the scan running. If it does not, ask Claude to open the live view.</span></div>
   <header>
     <span class="brand">KLIDAR</span><span class="sep"></span><span id="name">${esc(o.name)}</span>
-    <div class="right"><span id="state" class="cap"></span><button id="ctl" type="button" hidden></button></div>
+    <div class="right"><span id="clock" class="clock" hidden><span class="cap">Time running</span><b id="clock-v"></b></span><span id="state" class="cap"></span><button id="ctl" type="button" hidden></button></div>
   </header>
   <p id="note" class="note" hidden></p>
   <section class="hero" aria-label="Progress">
@@ -105,6 +105,8 @@ header{display:flex;align-items:center;gap:16px;min-height:38px}
 .sep{width:1px;height:14px;background:var(--line);flex:none}
 #name{font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .right{margin-left:auto;display:flex;align-items:center;gap:20px;flex:none}
+.clock[hidden]{display:none}
+.clock b{font:400 15px var(--mono);font-variant-numeric:tabular-nums;margin-left:12px}
 #state:not(:empty)::before{content:"";display:inline-block;width:6px;height:6px;margin-right:9px;vertical-align:1px;background:var(--dim)}
 [data-state=running] #state::before{background:var(--accent)}
 #ctl{font:500 13px/1 var(--sans);color:var(--bg);background:var(--accent);border:0;padding:0 22px;height:36px;cursor:pointer;
@@ -160,7 +162,7 @@ body:not([data-state=running]) .ping,body:not([data-state=running]) .breathe,bod
 .legend svg{width:14px;height:14px;flex:none;overflow:visible}
 .gaps{margin:10px 0 0;font-size:13px;color:var(--dim)}
 #stopped{margin:0 0 18px;padding:10px 14px;background:rgba(14,19,26,.9);border-left:2px solid var(--unread);font-size:13px}
-@media (max-width:860px){main{padding:20px 18px 40px}.hero{flex-direction:column;align-items:flex-start;gap:24px}.pctline{font-size:96px}.below{grid-template-columns:1fr;gap:30px}}
+@media (max-width:860px){main{padding:20px 18px 40px}header{flex-wrap:wrap;row-gap:12px}.right{width:100%;margin-left:0;gap:14px}.clock{margin-right:auto}.hero{flex-direction:column;align-items:flex-start;gap:24px}.pctline{font-size:96px}.below{grid-template-columns:1fr;gap:30px}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 
@@ -292,6 +294,32 @@ const JS = `
     });
   }
 
+  /** Time running: the connector says how long the run has lasted, and the page counts on from there. The page never holds a clock time. */
+  var clockBase = null, clockTimer = null;
+  function two(n) { return n < 10 ? '0' + n : String(n); }
+  function clockText(ms) {
+    var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? h + ':' + two(m) + ':' + two(s % 60) : m + ':' + two(s % 60);
+  }
+  function drawClock() {
+    if (!clockBase) return;
+    $('clock').hidden = false;
+    $('clock-v').textContent = clockText(clockBase.ms + (clockBase.live ? Date.now() - clockBase.at : 0));
+  }
+  /** Keep the time shown as it is now, and stop counting. */
+  function freezeClock() {
+    if (clockBase && clockBase.live) clockBase = { ms: clockBase.ms + Date.now() - clockBase.at, at: 0, live: false };
+    if (clockTimer !== null) { clearInterval(clockTimer); clockTimer = null; }
+    drawClock();
+  }
+  function setClock(p) {
+    if (p.state === 'running' && p.runMs !== null && p.runMs !== undefined) {
+      clockBase = { ms: p.runMs, at: Date.now(), live: true };
+      if (clockTimer === null) clockTimer = setInterval(drawClock, 1000);
+      drawClock();
+    } else freezeClock();
+  }
+
   var last = null;
   function subLine(p, tail) { $('sub').textContent = fmt(p.done) + ' of ' + fmt(p.total) + ' tiles' + tail; }
 
@@ -305,6 +333,7 @@ const JS = `
     $('f-cands').textContent = fmt(p.candidates);
     $('f-strong').textContent = fmt(p.strong);
     $('f-pace').textContent = p.perMin === null || p.perMin === undefined ? '-' : (p.perMin < 10 ? p.perMin.toFixed(1) : fmt(Math.round(p.perMin)));
+    setClock(p);
     $('bar').style.width = (p.total > 0 ? (p.done / p.total) * 100 : 0) + '%';
     areaNames = p.areas.map(function (a) { return a.name; });
     var ul = $('areas');
@@ -393,6 +422,7 @@ const JS = `
       $('stopped').hidden = false;
       // Nothing is running that this page can see or control until the connector is back.
       setState('offline');
+      freezeClock();
       if (last) subLine(last, ' \\u00b7 connector stopped');
       if (retry === null) retry = setTimeout(connect, RETRY_MS);
     });

@@ -80,6 +80,15 @@ export class SurveyManager {
     });
   }
 
+  /** When each running survey last started or resumed. Held in memory only: a pause, a finish or a restart begins the count again. */
+  private readonly runStart = new Map<string, number>();
+
+  /** Milliseconds a survey has been running since it last started or resumed, or null when it is not running. */
+  runningFor(id: string): number | null {
+    const at = this.runStart.get(id);
+    return at === undefined ? null : Math.max(0, Date.now() - at);
+  }
+
   folder(id: string): string { return join(this.surveys.get(id)?.archived ? this.archiveRoot : this.root, id); }
 
   /** The survey an area scan belongs to, if any. */
@@ -255,6 +264,7 @@ export class SurveyManager {
   /** Start waiting areas until the limit is reached; finish the survey when nothing is left. */
   private pump(s: Survey): void {
     if (s.state !== 'running') { this.settle(s); return; }
+    if (!this.runStart.has(s.id)) this.runStart.set(s.id, Date.now());
     const job = (a: SurveyAreaState): Job | undefined => (a.jobId ? this.jobs.get(a.jobId) : undefined);
     // A job folder that has gone missing is scanned afresh.
     for (const a of s.areas) if (a.jobId && !job(a)) delete a.jobId;
@@ -287,6 +297,7 @@ export class SurveyManager {
 
   private settle(s: Survey): void {
     if (s.state === 'running') return;
+    this.runStart.delete(s.id);
     const w = this.waiters.get(s.id);
     this.waiters.delete(s.id);
     for (const done of w ?? []) done();

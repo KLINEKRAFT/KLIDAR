@@ -9,6 +9,7 @@ import { buildProgress, buildSnapshot, projectionFor, resolveTarget, areaOf, typ
 import type { HuntTile } from '../../src/hunt/tiles';
 
 const AREA = { west: -95, south: 35, east: -94, north: 35.5 };
+const SMALL = { west: -94.61, south: 35.3, east: -94.6, north: 35.31 };
 const centre = (t: HuntTile): [number, number] => [(t.core[0] + t.core[2]) / 2, (t.core[1] + t.core[3]) / 2];
 const overview = { gray: new Uint8Array(4), w: 2, h: 2, factor: 2, win: { x0: 0, y0: 0, w: 2, h: 2, zone: 15 } };
 
@@ -232,6 +233,82 @@ describe('live snapshot', () => {
     spy.mockRestore();
     h.release();
     await surveys.idle(s.id);
+  });
+
+  describe('time running', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('counts a running scan from when it started, and has none once it stops', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const h = held();
+      const { jobs, surveys } = setup(h.run);
+      const r = jobs.start(SMALL, { name: 'J' });
+      if ('error' in r) throw new Error(r.error);
+      const t: LiveTarget = { kind: 'job', id: r.data.id };
+      expect(buildProgress(t, jobs, surveys).runMs).toBe(0);
+      vi.advanceTimersByTime(90_000);
+      expect(buildProgress(t, jobs, surveys).runMs).toBe(90_000);
+      h.release();
+      await jobs.idle(r.data.id);
+      expect(buildProgress(t, jobs, surveys).runMs).toBeNull();
+    });
+
+    it('starts again from zero when a paused scan is resumed', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const h = held();
+      const { jobs, surveys } = setup(h.run);
+      const r = jobs.start(SMALL, { name: 'J' });
+      if ('error' in r) throw new Error(r.error);
+      const t: LiveTarget = { kind: 'job', id: r.data.id };
+      vi.advanceTimersByTime(60_000);
+      jobs.cancel(r.data.id);
+      h.release();
+      await jobs.idle(r.data.id);
+      expect(buildProgress(t, jobs, surveys)).toMatchObject({ state: 'cancelled', runMs: null });
+      vi.advanceTimersByTime(300_000);
+      const again = jobs.resume(r.data.id);
+      expect('data' in again).toBe(true);
+      vi.advanceTimersByTime(5_000);
+      expect(buildProgress(t, jobs, surveys).runMs).toBe(5_000);
+      await jobs.idle(r.data.id);
+    });
+
+    it('counts a survey from its own start, not from the area that is running now', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const gates: (() => void)[] = [];
+      const run: TileRunner = async (tile) => {
+        await new Promise<void>((r) => gates.push(r));
+        return quick()(tile, { minScore: 0, overviewFactor: 2 });
+      };
+      const { jobs, surveys } = setup(run, 1);
+      const s = surveys.start(parse([circle('A', 35.3), circle('B', 35.4)]));
+      const t: LiveTarget = { kind: 'survey', id: s.id };
+      vi.advanceTimersByTime(120_000);
+      expect(buildProgress(t, jobs, surveys).runMs).toBe(120_000);
+      // Area A finishes and area B starts; the survey clock keeps going.
+      while (surveys.get(s.id)!.areas[1].jobId === undefined) { gates.splice(0).forEach((g) => g()); await tick(); }
+      vi.advanceTimersByTime(30_000);
+      expect(buildProgress(t, jobs, surveys).runMs).toBe(150_000);
+      for (let i = 0; i < 50 && surveys.get(s.id)!.state === 'running'; i++) { gates.splice(0).forEach((g) => g()); await tick(); }
+      expect(buildProgress(t, jobs, surveys)).toMatchObject({ state: 'done', runMs: null });
+    });
+
+    it('stops a survey clock on pause and restarts it on resume', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const h = held();
+      const { jobs, surveys } = setup(h.run, 1);
+      const s = surveys.start(parse([circle('A', 35.3), circle('B', 35.4)]));
+      const t: LiveTarget = { kind: 'survey', id: s.id };
+      vi.advanceTimersByTime(45_000);
+      surveys.cancel(s.id);
+      expect(buildProgress(t, jobs, surveys)).toMatchObject({ state: 'cancelled', runMs: null });
+      vi.advanceTimersByTime(600_000);
+      surveys.resume(s.id);
+      vi.advanceTimersByTime(7_000);
+      expect(buildProgress(t, jobs, surveys).runMs).toBe(7_000);
+      h.release();
+      await surveys.idle(s.id);
+    });
   });
 
   it('resolveTarget prefers the running survey, then a running lone job, then the newest', async () => {

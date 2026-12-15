@@ -17,6 +17,8 @@ export interface LiveProgress {
   total: number;
   perMin: number | null;
   minLeft: number | null;
+  /** Milliseconds since this scan or survey last started or resumed; null when it is not running. A length of time, never a clock time. */
+  runMs: number | null;
   candidates: number;
   strong: number;
   areas: LiveArea[];
@@ -129,6 +131,11 @@ function paceOf(t: LiveTarget, jobs: JobManager, parts: Part[], left: number): P
   return perMin > 0 ? { perMin, minLeft: Math.ceil(left / perMin) } : { perMin: null, minLeft: null };
 }
 
+function runningFor(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): number | null {
+  const ms = t.kind === 'job' ? jobs.runningFor(t.id) : surveys.runningFor(t.id);
+  return ms === null ? null : Math.round(ms);
+}
+
 function progressOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager, parts: Part[], count: { candidates: number; strong: number }): LiveProgress {
   const total = parts.reduce((n, p) => n + p.tiles, 0);
   const done = parts.reduce((n, p) => n + (p.job?.done.length ?? 0), 0);
@@ -136,6 +143,7 @@ function progressOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager, par
   return {
     state, done, total,
     ...paceOf(t, jobs, parts, total - done),
+    runMs: state === 'running' ? runningFor(t, jobs, surveys) : null,
     candidates: count.candidates,
     strong: count.strong,
     areas: parts.map((p) => ({ name: p.name, tiles: p.tiles, read: p.job?.done.length ?? 0, state: p.state })),
