@@ -194,7 +194,8 @@ export class SurveyManager {
     const now = new Date();
     const name = o.name?.trim() || p.name || 'Survey';
     let id = `${stamp(now)}-${slug(name) || 'survey'}`;
-    for (let k = 2; this.surveys.has(id) || existsSync(join(this.root, id)) || existsSync(join(this.archiveRoot, id)); k++) id = `${stamp(now)}-${slug(name) || 'survey'}-${k}`;
+    // A scan's id counts as taken too, so a survey never shares an id with a scan (the report routes look surveys up first).
+    for (let k = 2; this.surveys.has(id) || this.jobs.get(id) || existsSync(join(this.root, id)) || existsSync(join(this.archiveRoot, id)); k++) id = `${stamp(now)}-${slug(name) || 'survey'}-${k}`;
     const s: Survey = {
       id, name, created: now.toISOString(), minScore: o.minScore ?? p.minScore ?? DEFAULT_MIN_SCORE, state: 'running',
       areas: p.areas.map((a) => ({ name: a.name, ring: a.ring, box: a.box, tiles: a.tiles })),

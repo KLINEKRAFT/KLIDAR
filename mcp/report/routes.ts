@@ -434,7 +434,7 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
     if (!shapeOk) { c.send(c.res, 404, 'Not found'); return true; }
     const want = (sub === 'decide' || sub === 'showcase') && parts.length === 2 ? 'POST' : 'GET';
     if (c.method !== want) { c.send(c.res, 405, 'Method not allowed', { allow: want }); return true; }
-    // A survey id or a scan id; a survey's area scans keep their own ids, so the two never meet.
+    // A survey id or a scan id. The managers never give a survey and a scan the same id (each checks the other's), so the order here does not matter.
     const survey = surveys.get(id);
     const job = survey ? undefined : jobs.get(id);
     if (want === 'POST') {

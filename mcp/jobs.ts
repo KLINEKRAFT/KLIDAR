@@ -260,7 +260,9 @@ export class JobManager {
     const now = new Date();
     const name = opts.name?.trim() || 'Area scan';
     const home = opts.home ?? this.dir;
-    const taken = (id: string) => this.jobs.has(id) || existsSync(join(this.dir, id)) || existsSync(join(this.dir, ARCHIVE_DIR, id)) || existsSync(join(home, id));
+    // A survey folder counts as taken too, so a scan never shares an id with a survey (the report routes look surveys up first).
+    const taken = (id: string) => this.jobs.has(id) || existsSync(join(this.dir, id)) || existsSync(join(this.dir, ARCHIVE_DIR, id)) || existsSync(join(home, id))
+      || existsSync(join(this.dir, SURVEYS_DIR, id)) || existsSync(join(this.dir, ARCHIVE_DIR, SURVEYS_DIR, id));
     let id = `${stamp(now)}-${slug(name) || 'area'}`;
     for (let k = 2; taken(id); k++) id = `${stamp(now)}-${slug(name) || 'area'}-${k}`;
     const cols = Math.ceil(((area.east - area.west) * 111000 * Math.cos(((area.south + area.north) / 2) * Math.PI / 180)) / TILE_CORE_M);

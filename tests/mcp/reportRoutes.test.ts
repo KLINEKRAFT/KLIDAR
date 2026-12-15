@@ -609,6 +609,27 @@ describe('report routes: a survey', () => {
     expect(await page.text()).toContain('Test survey');
   });
 
+  it('an area scan named like its survey keeps its own report', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-report-same-name-'));
+    const jobs = new JobManager(d, nearCorner, { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const deps: ReportDeps = { views: vi.fn(async () => null), aerial: vi.fn(async () => null) };
+    const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, surveys, decisions: new DecisionStore(jobs), deps })] });
+    open.push(server);
+    const parsed = parseSurvey(JSON.stringify({ name: 'Bend', areas: [{ name: 'Bend', lat: 30.0, lng: -100.0, radius_m: 300 }] }));
+    if ('error' in parsed) throw new Error(parsed.error);
+    const s = surveys.start(parsed.data);
+    await surveys.idle(s.id);
+    const area = surveys.get(s.id)!.areas[0].jobId!;
+    expect(area).not.toBe(s.id);
+    const q = `?t=${server.token}`;
+    const scan = await (await fetch(`http://127.0.0.1:${server.port}/report/${area}/data${q}`)).json() as ReportData;
+    expect(scan.kind).toBe('scan');
+    expect(scan.id).toBe(area);
+    const whole = await (await fetch(`http://127.0.0.1:${server.port}/report/${s.id}/data${q}`)).json() as ReportData;
+    expect(whole.kind).toBe('survey');
+  });
+
   it('the survey map is drawn once and kept until more tiles are read', async () => {
     const { base, q, jobs, surveys, s } = await surveySetup();
     const read = vi.spyOn(jobs, 'overview');

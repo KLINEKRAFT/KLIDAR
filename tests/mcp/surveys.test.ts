@@ -220,4 +220,40 @@ describe('SurveyManager', () => {
     expect(surveys.counts(s.id).done).toBe(3);
     for (const a of surveys.get(s.id)!.areas) expect(jobs.folder(a.jobId!)).toBe(join(surveys.areasDir(s.id), a.jobId!));
   });
+  it('never gives a survey and a scan the same id, whichever starts first in the same minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-02T03:04:05Z'));
+    try {
+      const d = dir();
+      const jobs = new JobManager(d, runner(), { concurrency: 1, retries: 0 });
+      const surveys = new SurveyManager(d, jobs);
+      const one = (name: string) => {
+        const r = parseSurvey(JSON.stringify({ name, areas: [{ name, lat: 30.0, lng: -100.0, radius_m: 300 }] }));
+        if ('error' in r) throw new Error(r.error);
+        return r.data;
+      };
+      // A survey "Bend" whose one area is also "Bend": the area scan starts in the same minute.
+      const s = surveys.start(one('Bend'));
+      const area = surveys.get(s.id)!.areas[0].jobId!;
+      expect(area).toBeDefined();
+      expect(area).not.toBe(s.id);
+      expect(surveys.get(area)).toBeUndefined();
+      // A lone scan of the same name in the same minute.
+      const lone = jobs.start({ west: -100.05, south: 30.5, east: -100.0, north: 30.55 }, { name: 'Bend' });
+      if ('error' in lone) throw new Error(lone.error);
+      expect([s.id, area]).not.toContain(lone.data.id);
+      // A survey started after a lone scan "Field" took the plain id.
+      const first = jobs.start({ west: -100.05, south: 31.0, east: -100.0, north: 31.05 }, { name: 'Field' });
+      if ('error' in first) throw new Error(first.error);
+      const later = surveys.start(one('Field'));
+      expect(later.id).not.toBe(first.data.id);
+      expect(jobs.get(later.id)).toBeUndefined();
+      await surveys.idle(s.id);
+      await surveys.idle(later.id);
+      await jobs.idle(lone.data.id);
+      await jobs.idle(first.data.id);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
