@@ -976,7 +976,8 @@ export const POINT_VIEW_CSS = `
 
 /**
  * The 3D view of the lidar points around a pick, as on the phone, with the turning relief as its
- * fallback. Plain script that defines PV; PV.view({ rank, points, relief }) gives an element or null.
+ * fallback. Plain script that defines PV; PV.view({ rank, points, relief, turnMs }) gives an element or null.
+ * turnMs, when given, is the time for one full turn; without it the views turn at their usual pace.
  * One timer turns every view that is in the page; hidden pages do no work.
  */
 export const POINT_VIEW_JS = `
@@ -1004,7 +1005,7 @@ function relief3d(c){var R=c.relief,box=el('div','pv');box.appendChild(el('h4','
       g.fillStyle='rgb('+Math.round(v*(0.86+0.14*hi))+','+Math.round(v*(0.92+0.04*hi))+','+v+')';
       g.beginPath();g.moveTo(p0[0],p0[1]);g.lineTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.lineTo(p3[0],p3[1]);g.closePath();g.fill();}
     g.fillStyle='#93A1B3';g.font='12px ui-monospace,Menlo,monospace';g.fillText(Math.round((N-1)*R.cellM)+' m across · rises '+(zmax/100).toFixed(1)+' m in view',10,H-10);}
-  S.tick=function(){if(spin&&!drag){ang+=0.006;draw();}};
+  S.tick=function(dt){if(spin&&!drag){ang+=c.turnMs?Math.PI*2*dt/c.turnMs:0.006;draw();}};
   ex.addEventListener('input',function(){out.textContent=ex.value;draw();});
   tog.addEventListener('click',function(){spin=!spin;tog.textContent=spin?'Pause':'Turn';});
   cv.addEventListener('pointerdown',function(ev){drag={x:ev.clientX,a:ang};cv.setPointerCapture(ev.pointerId);});
@@ -1028,6 +1029,9 @@ function look(e,c){var z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot(z[0],z[1],
   return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]),-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]),-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]),1];}
 function mul(a,b){var o=[];for(var c=0;c<4;c++)for(var r=0;r<4;r++){var s=0;for(var k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
 
+// The facts under the points. The dataset name is left out when the data has none (coordinates off).
+function line(P){var t=P.n.toLocaleString()+' points · '+Math.round(P.halfM*2)+' m across';
+  if(P.dataset)t+=' · '+P.dataset+(P.year?' ('+P.year+')':'');else if(P.year)t+=' · '+P.year;return t;}
 function points3d(c){var P=c.points,box=el('div','pv');box.appendChild(el('h4','','Lidar points in 3D'));
   var cv=el('canvas','gl');cv.width=960;cv.height=720;cv.setAttribute('role','img');cv.setAttribute('aria-label','3D view of the lidar points around rank '+c.rank+'. Drag to turn and tilt, pinch to zoom.');
   var gl=null;try{gl=cv.getContext('webgl',{antialias:false})||cv.getContext('experimental-webgl');}catch(e){gl=null;}
@@ -1052,7 +1056,7 @@ function points3d(c){var P=c.points,box=el('div','pv');box.appendChild(el('h4','
   var lay=btn('Split layers'),tog=btn(still?'Turn':'Pause'),reset=btn('Reset');if(layers<2)lay.disabled=true;
   box.appendChild(ctl);
   var legend=el('div','legend');PAL.groups.forEach(function(q,k){if(!seen[k])return;var s=el('span'),sw=el('i');sw.style.background=q.hex;s.appendChild(sw);s.appendChild(document.createTextNode(q.label));legend.appendChild(s);});legend.style.display='none';box.appendChild(legend);
-  box.appendChild(el('p','hint mono',P.n.toLocaleString()+' points · '+Math.round(P.halfM*2)+' m across · '+P.dataset+(P.year?' ('+P.year+')':'')));
+  box.appendChild(el('p','hint mono',line(P)));
   box.appendChild(el('p','hint','Drag to turn and tilt. Pinch or use Zoom to move in. The post marks the spot.'));
 
   var half=P.halfM,rise=Math.max(2,P.riseM),yaw=0.6,pitch=0.5,explode=0,target=0,spin=!still,ptrs={},pinch=0,S={c:c,box:box};
@@ -1074,7 +1078,7 @@ function points3d(c){var P=c.points,box=el('div','pv');box.appendChild(el('h4','
     gl.useProgram(lp);gl.bindBuffer(gl.ARRAY_BUFFER,lbuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(L),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(lA);gl.vertexAttribPointer(lA,3,gl.FLOAT,false,0,0);gl.uniformMatrix4fv(lM,false,M);
     gl.uniform4f(lC,0.85,0.91,1,0.35);gl.drawArrays(gl.LINES,0,fr);gl.uniform4f(lC,0.85,0.91,1,1);gl.drawArrays(gl.LINES,fr,L.length/3-fr);}
   var dirty=true;function touch(){dirty=true;}
-  S.tick=function(){var held=false;for(var k in ptrs){held=true;break;}if(spin&&!held){yaw+=0.004;dirty=true;}
+  S.tick=function(dt){var held=false;for(var k in ptrs){held=true;break;}if(spin&&!held){yaw+=c.turnMs?Math.PI*2*dt/c.turnMs:0.004;dirty=true;}
     if(Math.abs(explode-target)>0.002){explode+=(target-explode)*0.15;dirty=true;}else if(explode!==target){explode=target;dirty=true;}
     if(dirty){dirty=false;draw();}};
   mode.addEventListener('change',function(){legend.style.display=mode.value==='1'?'flex':'none';touch();});ex.addEventListener('input',touch);zoom.addEventListener('input',touch);
@@ -1091,9 +1095,11 @@ function points3d(c){var P=c.points,box=el('div','pv');box.appendChild(el('h4','
   window.addEventListener('resize',touch);
   S.draw=draw;spins.push(S);return box;}
 
-function loop(){if(!document.hidden)for(var i=0;i<spins.length;i++){var s=spins[i];if(s.box.isConnected)s.tick();}requestAnimationFrame(loop);}
+// dt is the time since the last frame in ms, held to 100 so a page coming back from hiding does not jump.
+var last=0;
+function loop(t){var dt=last?Math.min(100,Math.max(0,t-last)):16;last=t;if(!document.hidden)for(var i=0;i<spins.length;i++){var s=spins[i];if(s.box.isConnected)s.tick(dt);}requestAnimationFrame(loop);}
 function start(){if(!looping&&typeof requestAnimationFrame==='function'){looping=true;requestAnimationFrame(loop);}}
 function view(c){var v=c.points?points3d(c):(c.relief?relief3d(c):null);if(v)start();return v;}
-return {view:view};
+return {view:view,line:line};
 })();
 `;
