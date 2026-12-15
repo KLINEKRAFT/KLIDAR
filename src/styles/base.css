@@ -464,3 +464,5 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
   body:has(.sheet) .recent, body:has(.sheet) .search-hint, body:has(.sheet) .status-root { right: calc(var(--safe-right) + 496px); }
   body:has(.sheet) .scan-panel, body:has(.sheet) .no-cov, body:has(.sheet) .draw-panel { right: calc(var(--safe-right) + 444px); }
 }
+.own-meta { overflow-wrap: anywhere; }
+.own-msg:empty { display: none; }

@@ -94,9 +94,10 @@ export function buildCopc(o: BuildOpts): { bytes: Uint8Array; src: ByteSource } 
 
   let p = HEADER;
   for (const vlr of vlrs) {
-    ascii(bytes, p, vlr.user);
-    v.setUint16(p + 16, vlr.id, true);
-    v.setUint16(p + 18, vlr.body.length, true);
+    // LAS VLR header: reserved u16, user id (16), record id u16, length u16, description (32).
+    ascii(bytes, p + 2, vlr.user);
+    v.setUint16(p + 18, vlr.id, true);
+    v.setUint16(p + 20, vlr.body.length, true);
     bytes.set(vlr.body, p + VLR_HEAD);
     p += VLR_HEAD + vlr.body.length;
   }

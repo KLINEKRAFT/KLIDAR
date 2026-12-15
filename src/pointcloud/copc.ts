@@ -73,7 +73,8 @@ export async function readCopc(src: ByteSource): Promise<CopcFile> {
   if (vlr.length < vlrBytes) throw new CopcError('unreadable', 'The file is cut short.');
   const v = new DataView(vlr.buffer, vlr.byteOffset, vlr.byteLength);
 
-  if (text(vlr, 0, 16) !== 'copc' || v.getUint16(16, true) !== 1) throw new CopcError('not-copc', 'The copc record is not first.');
+  // A LAS VLR header is a reserved u16, the user id (16 bytes), the record id u16, the length u16 and a description.
+  if (text(vlr, 2, 16) !== 'copc' || v.getUint16(18, true) !== 1) throw new CopcError('not-copc', 'The copc record is not first.');
   const b = VLR_HEAD;
   const center: V3 = [v.getFloat64(b, true), v.getFloat64(b + 8, true), v.getFloat64(b + 16, true)];
   const halfSize = v.getFloat64(b + 24, true);
@@ -84,9 +85,9 @@ export async function readCopc(src: ByteSource): Promise<CopcFile> {
   let wkt: string | null = null;
   let p = VLR_HEAD + COPC_BODY;
   for (let i = 1; i < vlrCount && p + VLR_HEAD <= vlr.length; i++) {
-    const len = v.getUint16(p + 18, true);
-    const id = v.getUint16(p + 16, true);
-    if (text(vlr, p, 16) === 'LASF_Projection' && (id === 2112 || id === 2111) && p + VLR_HEAD + len <= vlr.length) {
+    const len = v.getUint16(p + 20, true);
+    const id = v.getUint16(p + 18, true);
+    if (text(vlr, p + 2, 16) === 'LASF_Projection' && (id === 2112 || id === 2111) && p + VLR_HEAD + len <= vlr.length) {
       wkt = text(vlr, p + VLR_HEAD, len).trim() || null;
       break;
     }
