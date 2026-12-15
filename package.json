@@ -7,17 +7,21 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "lint": "eslint .",
     "mcp:build": "node mcp/build.mjs",
     "bench": "node bench/build.mjs && node bench/dist/cli.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.12",
     "@types/proj4": "^2.5.6",
     "@types/three": "^0.187.0",
     "esbuild": "^0.25.12",
+    "eslint": "^10.17.0",
     "jsdom": "^25.0.1",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
     "vite": "^6.4.6",
     "vitest": "^3.2.7",
     "zod": "^4.6.7"

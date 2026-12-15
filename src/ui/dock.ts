@@ -14,8 +14,6 @@ import { findNumber, notebookError } from '../notebook/types';
 let sharedFinds: FindsService | undefined;
 export const defaultFinds = () => (sharedFinds ??= createFindsService());
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-
 /** Candidate ids with a save in flight; survives card re-renders. */
 const saving = new Set<string>();
 

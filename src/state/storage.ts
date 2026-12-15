@@ -19,7 +19,7 @@ let fallback: Storage | null = null;
  * for this visit instead of an exception that stops the app from starting.
  */
 export function safeLocal(): Storage {
-  let real: Storage | null = null;
+  let real: Storage | null;
   try { real = globalThis.localStorage ?? null; } catch { real = null; }
   if (!real) return (fallback ??= memory());
   const r = real;

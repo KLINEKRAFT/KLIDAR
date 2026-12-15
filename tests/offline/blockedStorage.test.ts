@@ -8,7 +8,6 @@ import { fakeCaches, memStorage } from './fakeCaches';
 
 const B: [number, number, number, number] = [-95.995, 36.145, -95.99, 36.15];
 const png = () => new Response(new Uint8Array(100), { headers: { 'content-type': 'image/png' } });
-const btn = (root: ParentNode, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
 const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')!;
 const block = () => Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new DOMException('denied', 'SecurityError'); } });
