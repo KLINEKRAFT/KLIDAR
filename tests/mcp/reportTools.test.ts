@@ -13,6 +13,8 @@ import { pickWindow } from '../../mcp/lidarViews';
 import { raster } from '../../mcp/png';
 import type { ReportData } from '../../mcp/report/data';
 import { DecisionStore } from '../../mcp/decisions';
+import { SurveyManager } from '../../mcp/surveys';
+import { parseSurvey } from '../../mcp/surveyFile';
 import type { LiveServer } from '../../mcp/live/server';
 
 // Made-up ground: a small box with no known site in it.
@@ -110,6 +112,23 @@ describe('write_report and the new page', () => {
     expect(first.aerial).toMatch(/^data:image\/jpeg;base64,/);
     expect(data.overviewAerial).toMatch(/^data:image\/jpeg;base64,/);
     expect(data.reasons.map((r) => r.key)).toEqual(['pond', 'pad', 'road', 'natural', 'tree', 'pit', 'fence', 'artifact', 'other']);
+  });
+
+  it('write_report on an area scan writes into its folder inside the survey', async () => {
+    const { tools, d, jobs } = setup();
+    const surveys = new SurveyManager(d, jobs);
+    // Made-up ground: one area, the same test box.
+    const p = parseSurvey(JSON.stringify({ name: 'Demo survey', areas: [{ name: 'Spot', ...AREA }] }));
+    if ('error' in p) throw new Error(p.error);
+    const s = surveys.start(p.data);
+    await surveys.idle(s.id);
+    const area = surveys.get(s.id)!.areas[0].jobId!;
+    expect(jobs.candidates(area).length).toBeGreaterThan(0);
+    const r = await tools.write_report.handler({ job_id: area, top: 1 });
+    expect(r.isError).toBeFalsy();
+    expect(existsSync(join(jobs.folder(area), 'report.html'))).toBe(true);
+    expect(jobs.folder(area)).toBe(join(surveys.areasDir(s.id), area));
+    expect(existsSync(join(d, area))).toBe(false);
   });
 
   it('the overview in the page has no mark colour but overview.png still has', async () => {

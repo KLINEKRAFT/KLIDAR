@@ -361,6 +361,18 @@ describe('live server', () => {
     await miss.arrayBuffer();
   });
 
+  it('serves a done tile of an area scan kept inside its survey folder', async () => {
+    const { base, q, surveys, jobs } = await setup(quick);
+    const s = surveys.start(parse([circle('A', 35)]));
+    await surveys.idle(s.id);
+    const area = surveys.get(s.id)!.areas[0].jobId!;
+    expect(jobs.folder(area).startsWith(surveys.areasDir(s.id))).toBe(true);
+    const res = await fetch(`${base}/live/${s.id}/tile/0/0.png${q}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    await res.arrayBuffer();
+  });
+
   it('pause stops a running survey and resume restarts it', async () => {
     const h = held();
     const { base, q, surveys, jobs, server } = await setup(h.run);

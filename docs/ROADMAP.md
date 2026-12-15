@@ -315,6 +315,16 @@ Tracing the Cahokia mounds 0.9.3 still missed: a 2.3 m mound on the platform bes
 - **On the benchmark:** that mound is now listed, at 41. No labelled mound crosses 50. Background goes from 5.7 to 5.8 per km2 at 50+ and from 1.4 to 1.5 at 70+ (about four rises).
 - **Other Cahokia misses:** one is a broad low rise (1.8 m, 8% side slope) that scores 27 as a large rise; Monks Mound is over the 200 m limit.
 
+## Survey folders (built 2026-12-15, Mac connector)
+
+Design: `docs/superpowers/specs/2026-12-15-survey-folders-design.md`. Plan: `docs/superpowers/plans/2026-12-15-survey-folders.md`.
+
+- A survey's area scans live inside its folder at `surveys/<id>/areas/`, so the top of the reports folder holds only lone scans and a few fixed folders.
+- Archiving a survey is one folder move to `Archive/surveys/<id>/`.
+- Area scans that older builds left at the top level (or in `Archive/`) move into their surveys at every connector start, by rename only. A scan whose new place is taken is left where it is and named in the log.
+- Job ids, survey ids, tool names and tool inputs are unchanged.
+- **Not done:** a batch of related lone scans is not grouped; a `scans/` folder for lone scans is a later candidate. A connector build from before this change must not be run against a migrated folder.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
