@@ -296,6 +296,15 @@ Tracing the Moundville platform mounds the benchmark still missed: three sit 3 t
 - **The cost:** a round spoil heap beside a pond is no longer marked. The background areas hold 133 pond-marked rises, 39 of them round; clearing those added six to the list at 30+ and one at 50+.
 - **Not done:** one platform is marked "Pond dam" because a drainage channel runs beside it, and the largest (172 m, ragged outline) still takes the full pond penalty. Three Mound City mounds and one at Spiro are still missed.
 
+## Large mounds on shared ground (engine 0.9.3, 2026-12-15)
+
+The benchmark grew to 69 labelled mounds at seven sites (Cahokia, Etowah, Ocmulgee and Angel Mounds added) and 36.9 km2 of background. On it, 0.9.2 kept 52 mounds at 50 or more. Nine of its seventeen misses were large mounds standing on shared raised ground, traced as one rise 230 to 510 m across and dropped by the 200 m limit.
+
+- **Change:** the large pass now takes the core of a spread footprint and the separate parts of a joined rise, as the small pass has since 0.9.0.
+- **On the benchmark:** 59 of 69 labelled mounds score 50 or more (was 52) and 54 score 70 or more (was 46); background goes from 5.5 to 5.6 per km2 at 50+ and is unchanged at 70+.
+- **The cost:** three more background rises at 50+, all in one area. A natural knoll standing on a broader swell is now listed as a large rise where before the pair was dropped as too wide.
+- **Not done:** Monks Mound (about 290 m across) is over the size limit. Three more Cahokia mounds, three at Mound City, one each at Moundville, Spiro and Angel are still missed.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
