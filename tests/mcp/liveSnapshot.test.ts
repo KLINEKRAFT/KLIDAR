@@ -193,7 +193,7 @@ describe('live snapshot', () => {
 
   it('maps a job to its area index with areaOf', async () => {
     const h = held();
-    const { jobs, surveys } = setup(h.run, 2);
+    const { surveys } = setup(h.run, 2);
     const s = surveys.start(parse([circle('A', 35.3), circle('B', 35.4)]));
     const [a, b] = s.areas;
     expect(areaOf({ kind: 'survey', id: s.id }, a.jobId!, surveys)).toBe(0);

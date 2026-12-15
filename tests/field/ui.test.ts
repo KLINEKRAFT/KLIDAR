@@ -6,7 +6,6 @@ import { createStore, initialState, type AppState } from '../../src/state/store'
 import { fakeFinds, mkFind } from '../notebook/fakeFinds';
 
 beforeEach(() => localStorage.clear());
-const btn = (root: ParentNode, text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
 test('the first tap on My location turns location on with no notice, and the next tap turns it off', async () => {
   const store = createStore<AppState>(initialState());

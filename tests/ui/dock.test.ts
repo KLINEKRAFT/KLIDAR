@@ -1,5 +1,4 @@
 import { mountDock } from '../../src/ui/dock';
-import { mountToast } from '../../src/ui/toast';
 import { CANDS } from './fakeCandidates';
 import { layoutBoxes, type Box } from '../../src/ui/layout';
 import { createStore, initialState } from '../../src/state/store';

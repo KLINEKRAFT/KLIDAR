@@ -3,7 +3,8 @@ export function fakeClient(opts: { signedIn?: boolean; rows?: Record<string, unk
   const calls: { op: string; table?: string; args?: unknown }[] = [];
   const rows = opts.rows ?? {};
   const q = (table: string) => {
-    let op = 'select', payload: unknown, filters: unknown[] = [];
+    let op = 'select', payload: unknown;
+    const filters: unknown[] = [];
     const api: Record<string, unknown> = {
       select: () => { if (op === 'select') op = 'select'; return api; },
       insert: (p: unknown) => { op = 'insert'; payload = p; return api; },

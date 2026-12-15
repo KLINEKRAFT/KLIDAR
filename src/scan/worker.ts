@@ -64,7 +64,7 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
     const [x, y] = toUtm(msg.lng, msg.lat, g.zone);
     const outline = msg.outline.map(([lng, lat]) => toUtm(lng, lat, g.zone) as [number, number]);
     // A throw here would leave the candidate sheet waiting; answer with nothing instead.
-    let detail: ReturnType<typeof candidateDetail> = null;
+    let detail: ReturnType<typeof candidateDetail>;
     try { detail = candidateDetail(g, { x, y, outline, diameterM: msg.diameterM }); } catch { detail = null; }
     post({ type: 'detail', reqId: msg.reqId, detail }, detail ? detail.tiles.map((t) => t.pixels.buffer) : []);
     return;

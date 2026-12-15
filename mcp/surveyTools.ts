@@ -40,9 +40,9 @@ export async function readSurveyFile(path: string): Promise<string> {
   if (!isAbsolute(p)) throw new Error('Give the full path to the file, for example ~/Documents/areas.json.');
   if (!['.json', '.geojson'].includes(extname(p).toLowerCase())) throw new Error('The file must end in .json or .geojson.');
   let size: number;
-  try { size = statSync(p).size; } catch (e) { throw new Error(readFailure(p, e)); }
+  try { size = statSync(p).size; } catch (e) { throw new Error(readFailure(p, e), { cause: e }); }
   if (size > MAX_FILE_BYTES) throw new Error('The file is over 20 MB; split it into smaller files.');
-  try { return readFileSync(p, 'utf8'); } catch (e) { throw new Error(readFailure(p, e)); }
+  try { return readFileSync(p, 'utf8'); } catch (e) { throw new Error(readFailure(p, e), { cause: e }); }
 }
 
 /** How the areas stand. Once a survey is stopped, the areas in hand are finishing a tile and the rest were never started. */
