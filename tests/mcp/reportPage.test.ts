@@ -325,29 +325,31 @@ describe('reportPage: list details', () => {
 describe('reportPage: served loading', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0));
   /** The served page with a fetch that answers from routes, and a log of the addresses asked for. */
-  function served(routes: Record<string, unknown>) {
+  function served(routes: Record<string, unknown>, fastTimers = false) {
     const asked: string[] = [];
     const html = reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' });
     const dom = new JSDOM(html, {
       runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok',
       beforeParse(w) {
         w.HTMLCanvasElement.prototype.getContext = (() => null) as never;
+        if (fastTimers) { const later = w.setTimeout.bind(w); w.setTimeout = ((f: () => void) => later(f, 0)) as never; }
         w.fetch = (async (u: string) => {
           asked.push(u);
           const path = u.slice(0, u.indexOf('?'));
-          const body = routes[path];
+          const r = routes[path];
+          const body = typeof r === 'function' ? r() : r;
           return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => JSON.parse(JSON.stringify(body)) };
         }) as never;
       },
     });
     return { dom, doc: dom.window.document, asked };
   }
-  const settle = async () => { for (let i = 0; i < 5; i++) await tick(); };
+  const settle = async (n = 5) => { for (let i = 0; i < n; i++) await tick(); };
   const p = pick(0, { score: 72 }), q = pick(1);
   const routes = () => ({
     '/report/demo-1/data': data([p, q], { overview: '/report/demo-1/overview.png?t=tok' }),
     [`/report/demo-1/pick/${p.id}`]: detail(p, { panels: { hillshade: '/report/demo-1/pick/' + p.id + '/hillshade.png?t=tok', open: '/o?t=tok', contours: '/c?t=tok' } }),
-    '/report/demo-1/coords': { [p.id]: [35.12345, -98.54321], [q.id]: [35.2, -98.6] },
+    '/report/demo-1/coords': { [p.id]: [30.02, -100.03], [q.id]: [30.04, -100.01] },
   });
 
   it('loads the data with the token, then a pick when it is selected', async () => {
@@ -380,17 +382,52 @@ describe('reportPage: served loading', () => {
     await settle();
     choose(doc, p.id);
     await settle();
-    expect(pickText(doc)).not.toContain('35.12345');
+    expect(pickText(doc)).not.toContain('30.02');
     expect(asked.some((u) => u.includes('/coords'))).toBe(false);
     doc.querySelector<HTMLButtonElement>('#show-coords')!.click();
     await settle();
     expect(asked).toContain('/report/demo-1/coords?t=tok');
-    expect(pickText(doc)).toContain('35.12345, -98.54321');
+    expect(pickText(doc)).toContain('30.02000, -100.03000');
   });
 
   it('says so when the data cannot be loaded', async () => {
     const { doc } = served({});
     await settle();
     expect(doc.getElementById('status')?.textContent).toBe('The report could not be loaded. Ask Claude to open it again.');
+  });
+
+  it('asks for a pick again while its points and photo are on their way, and shows them when they come', async () => {
+    const r: Record<string, unknown> = routes();
+    const full = r[`/report/demo-1/pick/${p.id}`] as PickDetail;
+    let ready = false;
+    r[`/report/demo-1/pick/${p.id}`] = () => (ready ? { ...full, aerial: '/report/demo-1/pick/' + p.id + '/aerial.jpg?t=tok' } : { ...full, pending: ['points', 'aerial'] });
+    const { doc, asked } = served(r, true);
+    await settle();
+    choose(doc, p.id);
+    await settle(2);
+    expect(pickText(doc)).toContain('Still loading the lidar points and the aerial photo.');
+    ready = true;
+    await settle(10);
+    const n = asked.filter((u) => u.includes(`/pick/${p.id}`)).length;
+    expect(n).toBeGreaterThan(1);
+    expect(n).toBeLessThan(16);
+    expect(pickText(doc)).not.toContain('Still loading');
+    expect(doc.querySelector('#pick .aerial')?.getAttribute('src')).toBe(`/report/demo-1/pick/${p.id}/aerial.jpg?t=tok`);
+    expect(doc.getElementById('fadebar')?.hidden).toBe(false);
+  });
+
+  it('stops asking after a few tries and no longer says anything is loading', async () => {
+    const r: Record<string, unknown> = routes();
+    const full = r[`/report/demo-1/pick/${p.id}`] as PickDetail;
+    r[`/report/demo-1/pick/${p.id}`] = { ...full, pending: ['aerial'] };
+    const { doc, asked } = served(r, true);
+    await settle();
+    choose(doc, p.id);
+    await settle(200);
+    const n = asked.filter((u) => u.includes(`/pick/${p.id}`)).length;
+    expect(n).toBeGreaterThan(1);
+    expect(n).toBeLessThanOrEqual(20);
+    expect(pickText(doc)).not.toContain('Still loading');
+    expect(pickText(doc)).toContain('Round rise on a flat');
   });
 });

@@ -8,7 +8,7 @@ import { pickId } from '../../mcp/pickId';
 import { summarise } from '../../mcp/report/data';
 import type { HuntTile } from '../../src/hunt/tiles';
 
-const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.05 };
 const centre = (t: HuntTile): [number, number] => [(t.core[0] + t.core[2]) / 2, (t.core[1] + t.core[3]) / 2];
 const runner: TileRunner = async (tile): Promise<TileOutcome> => {
   const [lng, lat] = centre(tile);

@@ -14,7 +14,7 @@ import type { ReportDeps } from '../../mcp/report/tools';
 import type { PickDetail, ReportData } from '../../mcp/report/data';
 
 // Made-up ground: a small box with no known site in it.
-const AREA = { west: -98.3657, south: 35.1849, east: -98.3142, north: 35.2301 };
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.05 };
 const CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'";
 
 const runner: TileRunner = async (tile) => {
@@ -36,7 +36,7 @@ afterEach(async () => {
   open = [];
 });
 
-async function setup(over: Partial<ReportDeps> = {}) {
+async function setup(over: Partial<ReportDeps> = {}, opts: { retryMs?: number } = {}) {
   const d = mkdtempSync(join(tmpdir(), 'klidar-report-routes-'));
   const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
   const surveys = new SurveyManager(d, jobs);
@@ -46,7 +46,7 @@ async function setup(over: Partial<ReportDeps> = {}) {
   const aerial = vi.fn(async () => JPEG as Uint8Array | null);
   const deps: ReportDeps = { views: vi.fn(async () => null), panels, relief, points, aerial, ...over };
   const decisions = new DecisionStore(jobs);
-  const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, decisions, deps })] });
+  const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, decisions, deps, ...opts })] });
   open.push(server);
   const r = jobs.start(AREA, { name: 'Demo ground' });
   if ('error' in r) throw new Error(r.error);
@@ -254,5 +254,76 @@ describe('report routes', () => {
     expect(d.points).toEqual(POINTS);
     expect(panels).toHaveBeenCalledTimes(1);
     expect(points).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a pick as soon as its panels are in, while points and the aerial photo are still on their way', async () => {
+    const never = <T>() => new Promise<T>(() => {});
+    const { base, q, id, cands, panels } = await setup({ points: vi.fn(() => never<typeof POINTS | null>()), aerial: vi.fn(() => never<Uint8Array | null>()) });
+    const p = pickId(id, cands[0]);
+    const t0 = Date.now();
+    const res = await fetch(`${base}/pick/${p}${q}`);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    const d = await res.json() as PickDetail;
+    expect(d.panels?.hillshade).toBe(`/report/${id}/pick/${p}/hillshade.png${q}`);
+    expect(d.relief).toEqual({ n: 2, cellM: 10, z: [0, 10, 20, 0] });
+    expect(d.points).toBeUndefined();
+    expect(d.aerial).toBeUndefined();
+    expect(d.pending).toEqual(['points', 'aerial']);
+    // Asked again while they are still out: quick again, still pending, the lidar not read again.
+    const t1 = Date.now();
+    const again = await (await fetch(`${base}/pick/${p}${q}`)).json() as PickDetail;
+    expect(Date.now() - t1).toBeLessThan(1000);
+    expect(again.pending).toEqual(['points', 'aerial']);
+    expect(panels).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pick\'s points and photo come in later, and a request that came to nothing is not tried again within the window', async () => {
+    let answer: (v: typeof POINTS | null) => void = () => {};
+    const points = vi.fn(() => new Promise<typeof POINTS | null>((r) => { answer = r; }));
+    const aerial = vi.fn(async () => null);
+    const { base, q, id, cands } = await setup({ points, aerial, aerialBudgetMs: 50 });
+    const p = pickId(id, cands[0]), p2 = pickId(id, cands[1]);
+    const first = await (await fetch(`${base}/pick/${p}${q}`)).json() as PickDetail;
+    expect(first.pending).toEqual(['points']);
+    expect(first.aerial).toBeUndefined();
+    answer(POINTS);
+    await new Promise((r) => setTimeout(r, 20));
+    const later = await (await fetch(`${base}/pick/${p}${q}`)).json() as PickDetail;
+    expect(later.points).toEqual(POINTS);
+    expect(later.pending).toBeUndefined();
+    // The photo came to nothing: neither the detail nor its route asks again.
+    for (let i = 0; i < 3; i++) {
+      const d = await (await fetch(`${base}/pick/${p}${q}`)).json() as PickDetail;
+      expect(d.aerial).toBeUndefined();
+      expect(d.pending).toBeUndefined();
+      const a = await fetch(`${base}/pick/${p}/aerial.jpg${q}`);
+      expect(a.status).toBe(404);
+      await a.arrayBuffer();
+    }
+    expect(points).toHaveBeenCalledTimes(1);
+    expect(aerial.mock.calls.filter((c) => (c as unknown[])[1] === p)).toHaveLength(1);
+    // Points that came to nothing are remembered the same way.
+    const d2 = await (await fetch(`${base}/pick/${p2}${q}`)).json() as PickDetail;
+    expect(d2.pending).toEqual(['points']);
+    answer(null);
+    await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < 2; i++) {
+      const d = await (await fetch(`${base}/pick/${p2}${q}`)).json() as PickDetail;
+      expect(d.points).toBeUndefined();
+      expect(d.pending).toBeUndefined();
+    }
+    expect(points).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries a failed request again once the window has passed', async () => {
+    const aerial = vi.fn(async () => null as Uint8Array | null);
+    const { base, q } = await setup({ aerial }, { retryMs: 30 });
+    expect((await fetch(`${base}/aerial.jpg${q}`)).status).toBe(404);
+    expect((await fetch(`${base}/aerial.jpg${q}`)).status).toBe(404);
+    expect(aerial).toHaveBeenCalledTimes(1);
+    await new Promise((r) => setTimeout(r, 50));
+    aerial.mockResolvedValue(JPEG);
+    expect((await fetch(`${base}/aerial.jpg${q}`)).status).toBe(200);
+    expect(aerial).toHaveBeenCalledTimes(2);
   });
 });

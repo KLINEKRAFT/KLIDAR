@@ -47,8 +47,13 @@ const pngSize = (png: Uint8Array): { w: number; h: number } => {
   return { w: v.getUint32(16), h: v.getUint32(20) };
 };
 
-export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; deps: ReportDeps }): PageRoute {
+/** How long a points or aerial request that came to nothing is remembered before it is tried again. */
+export const RETRY_AFTER_MS = 5 * 60_000;
+
+export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; deps: ReportDeps; retryMs?: number; now?: () => number }): PageRoute {
   const { jobs, decisions, deps } = d;
+  const retryMs = d.retryMs ?? RETRY_AFTER_MS;
+  const now = d.now ?? Date.now;
   const lidarLimit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
   const aerial = aerialOf(deps);
 
@@ -85,24 +90,51 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
     });
   };
 
-  const points = (job: Job, x: JobCandidate, p: string): Promise<PointPatch | null> => {
-    const dir = cacheDir(job, p);
-    const kept = readJson<PointPatch>(join(dir, 'points.json'));
+  // Points and aerial photos come from slower services. A request that came to nothing is remembered for a
+  // while, so selecting the pick again does not wait again; the cache on disk holds what did arrive.
+  const failedAt = new Map<string, number>();
+  const failedRecently = (key: string) => {
+    const t = failedAt.get(key);
+    if (t === undefined) return false;
+    if (now() - t < retryMs) return true;
+    failedAt.delete(key);
+    return false;
+  };
+  const slow = <T>(key: string, cached: () => T | null, work: () => Promise<T | null>): Promise<T | null> => {
+    const kept = cached();
     if (kept) return Promise.resolve(kept);
+    if (failedRecently(key)) return Promise.resolve(null);
+    return once(key, async () => {
+      const got = await work().catch(() => null);
+      if (got) failedAt.delete(key);
+      else failedAt.set(key, now());
+      return got;
+    });
+  };
+  /** What is there now without waiting: the value, 'pending' while it is being asked for, or null. */
+  const peek = <T>(key: string, cached: () => T | null): { value: T } | 'pending' | null => {
+    const kept = cached();
+    if (kept) return { value: kept };
+    return flying.has(key) ? 'pending' : null;
+  };
+
+  const pointsKey = (job: Job, p: string) => `${job.id}/${p}/points`;
+  const keptPoints = (job: Job, p: string) => () => readJson<PointPatch>(join(cacheDir(job, p), 'points.json'));
+  const points = (job: Job, x: JobCandidate, p: string): Promise<PointPatch | null> => {
     if (!deps.points) return Promise.resolve(null);
-    return once(`${job.id}/${p}/points`, async () => {
+    return slow(pointsKey(job, p), keptPoints(job, p), async () => {
       const got = await orNull(deps.points!(x), deps.pointsBudgetMs ?? POINTS_BUDGET_MS);
-      if (got) keep(dir, 'points.json', JSON.stringify(got));
+      if (got) keep(cacheDir(job, p), 'points.json', JSON.stringify(got));
       return got;
     });
   };
 
+  const photoKey = (job: Job, name: string) => `${job.id}/aerial/${name}`;
+  const keptPhoto = (job: Job, name: string) => () => readCachedAerial(jobs.folder(job.id), name);
   /** An aerial photo kept as aerial/<name>.jpg, asked for once when it is not there yet. */
   const photo = (job: Job, name: string, url: string): Promise<Uint8Array | null> => {
     const folder = jobs.folder(job.id);
-    const kept = readCachedAerial(folder, name);
-    if (kept) return Promise.resolve(kept);
-    return once(`${job.id}/aerial/${name}`, async () => {
+    return slow(photoKey(job, name), keptPhoto(job, name), async () => {
       let work: Promise<Uint8Array | null>;
       try { work = aerial(folder, name, url); } catch { return null; }
       const got = await orNull(work, deps.aerialBudgetMs ?? AERIAL_BUDGET_MS);
@@ -161,16 +193,27 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
     const x = cands.find((k) => pickId(job.id, k) === p);
     if (!x || !p) return notFound();
     if (file === undefined) {
-      const [l, pts, jpg] = await Promise.all([lidar(job, x, p), points(job, x, p), photo(job, p, pickAerialUrl(x))]);
+      // Points and the photo are asked for alongside the lidar, but the answer waits only for the lidar:
+      // whatever of them is in by then goes in, the rest is marked pending and keeps loading into the cache.
+      void points(job, x, p);
+      void photo(job, p, pickAerialUrl(x));
+      const l = await lidar(job, x, p);
+      const pts = deps.points ? peek(pointsKey(job, p), keptPoints(job, p)) : null;
+      const jpg = l ? peek(photoKey(job, p), keptPhoto(job, p)) : null;
+      const pending: ('points' | 'aerial')[] = [];
+      if (pts === 'pending') pending.push('points');
+      if (jpg === 'pending') pending.push('aerial');
       const base = `/pick/${p}/`;
       const note = decisions.all(job.id)[p]?.note;
-      return json(res, 200, pickDetail(p, x, {
+      const detail = pickDetail(p, x, {
         ...(l ? { ringFrac: l.meta.ringFrac, panels: { hillshade: at(base + 'hillshade.png'), open: at(base + 'open.png'), contours: at(base + 'contours.png') } } : {}),
         ...(l?.relief ? { relief: l.relief } : {}),
-        ...(jpg ? { aerial: at(base + 'aerial.jpg') } : {}),
-        ...(pts ? { points: pts } : {}),
+        ...(jpg && jpg !== 'pending' ? { aerial: at(base + 'aerial.jpg') } : {}),
+        ...(pts && pts !== 'pending' ? { points: pts.value } : {}),
         ...(note ? { note } : {}),
-      }));
+      });
+      if (pending.length) detail.pending = pending;
+      return json(res, 200, detail);
     }
     if (file === 'aerial.jpg') {
       const jpg = await photo(job, p, pickAerialUrl(x));

@@ -177,6 +177,7 @@ select option{background:#0E131A;color:var(--text)}
 .part.off .track i{background:var(--dim)}
 .part.off .v,.part.off .k{color:var(--dim)}
 .note{color:var(--dim);font-size:13px;margin:0}
+.pick .pending{margin:14px 0 0}
 .ev{list-style:none;margin:0;padding:0}
 .ev li{padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
 .ev li:first-child{border-top:1px solid var(--line)}
@@ -197,6 +198,9 @@ const JS = `
 (function () {
   'use strict';
   var STRONG = ${STRONG_SCORE}, ROW = 48, SPARE = 8, VIEW = 600;
+  // Served: a pick's points and aerial photo may still be on their way when its detail first arrives. It is
+  // asked for again every POLL ms, at most POLLS times: longer than the server waits for either.
+  var POLL = 3000, POLLS = 16;
   var body = document.body;
   function $(id) { return document.getElementById(id); }
   function h(name, cls, text) {
@@ -547,6 +551,10 @@ const JS = `
     if (d.panels) sec.appendChild(panelsFor(p, d));
     var cols = h('div', 'pcols');
     cols.appendChild(partsFor(d));
+    if (d.pending && d.pending.length) {
+      var what = d.pending.map(function (k) { return k === 'points' ? 'lidar points' : 'aerial photo'; });
+      sec.appendChild(h('p', 'note pending', 'Still loading the ' + what.join(' and the ') + '.'));
+    }
     cols.appendChild(evidenceFor(p, d));
     sec.appendChild(cols);
     var v = viewFor(p, d);
@@ -558,12 +566,29 @@ const JS = `
     if (state.loading[id] || state.data.details[id]) return;
     state.loading[id] = true;
     delete state.failed[id];
+    fetchPick(id, 0);
+  }
+
+  function fetchPick(id, tries) {
     getJson('/pick/' + id, function (d) {
       delete state.loading[id];
+      var had = state.data.details[id];
+      // Points that arrive later replace the relief view drawn before them.
+      if (had && !had.points && d.points) delete views[id];
+      if (d.pending && d.pending.length) {
+        if (tries + 1 < POLLS) setTimeout(function () { fetchPick(id, tries + 1); }, POLL);
+        else delete d.pending;
+      }
       state.data.details[id] = d;
       $('fadebar').hidden = !hasAerial();
       if (state.sel === id) renderPick();
     }, function () {
+      if (state.data.details[id]) {
+        // A later try failed: keep what arrived and stop saying the rest is coming.
+        delete state.data.details[id].pending;
+        if (state.sel === id) renderPick();
+        return;
+      }
       delete state.loading[id];
       state.failed[id] = true;
       if (state.sel === id) renderPick();

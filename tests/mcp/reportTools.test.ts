@@ -14,7 +14,7 @@ import { raster } from '../../mcp/png';
 import type { ReportData } from '../../mcp/report/data';
 
 // Made-up ground: a small box with no known site in it.
-const AREA = { west: -98.3657, south: 35.1849, east: -98.3142, north: 35.2301 };
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.05 };
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 
 const runner: TileRunner = async (tile) => {
