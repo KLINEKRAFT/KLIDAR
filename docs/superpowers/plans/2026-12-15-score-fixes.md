@@ -45,9 +45,9 @@
 
 ### Task 3: Scale-fair "seen at scales"
 
-- [ ] **Step 1: Failing tests** (`tests/scan/scales.test.ts`): cosine domes 1 m high, 6, 10, 20, 30, 45 and 60 m across read 3 of 3; a plane and gently rolling ground (a core placed on them) read 0 of 3; `boxMean` matches `meanFilter` at any cell and radius.
-- [ ] **Step 2:** `src/scan/scales.ts`: one integral image of the smoothed grid; radii R, 2R and 4R (R half the rise's width, never under 5 m); a scale is seen when the mean over the core (cells at 50% of the rise's own height or more) of ground height minus the box mean is over `PERSIST_M` (0.25 m).
-- [ ] **Step 3:** `runPipeline` builds the integral image for the rank pass only, and drops the 5 m relief array that only the old count read. The 15 m and 36 m arrays stay for the penalties.
+- [x] **Step 1: Failing tests** (`tests/scan/scales.test.ts`): cosine domes 1 m high, 6, 10, 20, 30, 45 and 60 m across read 3 of 3; a plane and gently rolling ground (a core placed on them) read 0 of 3; `boxMean` matches `meanFilter` at any cell and radius.
+- [x] **Step 2:** `src/scan/scales.ts`: one integral image of the smoothed grid; radii R, 2R and 4R (R half the rise's width, never under 5 m); a scale is seen when the mean over the core (cells at 50% of the rise's own height or more) of ground height minus the box mean is over `PERSIST_M` (0.25 m).
+- [x] **Step 3:** `runPipeline` builds the integral image for the rank pass only, and drops the 5 m relief array that only the old count read. The 15 m and 36 m arrays stay for the penalties.
 
 ### Task 4: Slope-proof height
 
