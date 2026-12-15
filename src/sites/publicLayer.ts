@@ -1,15 +1,18 @@
 import { tabOnlyInView, type Placed } from '../map/markerReach';
 import type maplibregl from 'maplibre-gl';
 import type { AppState, Store } from '../state/store';
-import type { KnownSite } from '../data/knownSites';
+import { hasParkRow, type KnownSite } from '../data/knownSites';
 import type { SiteProfile } from './types';
 import type { Registry } from './registry';
 import { el } from '../ui/dom';
 
-/** Public reference sites to draw: those not already on Colin's known-sites list (matched by site id). */
+/**
+ * Public reference sites to draw: those not already on Colin's known-sites list. A park is left out when a
+ * known site carries its id, or its id with a mound suffix (US-001:craig): the mound pins then stand for it.
+ */
 export function publicSites(sites: SiteProfile[], known: KnownSite[]): SiteProfile[] {
   const mine = new Set(known.map((k) => k.ext_id).filter(Boolean));
-  return sites.filter((s) => s.marker && !mine.has(s.id));
+  return sites.filter((s) => s.marker && !mine.has(s.id) && !hasParkRow(known, s.id));
 }
 
 export function publicMarker(s: SiteProfile): HTMLElement {

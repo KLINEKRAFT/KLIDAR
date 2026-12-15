@@ -15,6 +15,17 @@ test('public markers skip sites already on the known-sites list, so nothing show
   expect(shown.some((s) => s.id === 'US-001')).toBe(false);
 });
 
+test('a park with a mound pin draws no town marker', () => {
+  const shown = publicSites(reg.sites, [known('US-001:example-a')]);
+  expect(shown).toHaveLength(18);
+  expect(shown.some((s) => s.id === 'US-001')).toBe(false);
+});
+
+test('the prefix match ignores case and leaves other parks alone', () => {
+  expect(publicSites(reg.sites, [known('us-002:a')]).some((s) => s.id === 'US-002')).toBe(false);
+  expect(publicSites(reg.sites, [known('K-7')])).toHaveLength(19);
+});
+
 test('public markers are labelled and generalized', () => {
   const m = publicMarker(reg.byId.get('US-001')!);
   expect(m.getAttribute('aria-label')).toBe('Spiro Mounds, generalized location. Open profile');
