@@ -54,7 +54,7 @@ test('a wrong password says so plainly', async () => {
 
 test('Settings points to the preloaded public sites', () => {
   const { root } = open({ sheet: 'settings', account: { email: 'c@x' } });
-  expect(root.textContent).toContain('19 public sites are built in');
+  expect(root.textContent).toContain('public Earthworks sites are built in');
 });
 
 test('signed in: shows the account, site count and sign out', async () => {

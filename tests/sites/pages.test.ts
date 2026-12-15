@@ -86,9 +86,9 @@ test('the 3D page uses a bare #/3d with no coordinates, and a reload of it lands
   store.set({ page: { name: 'map' } });
 });
 
-test('the directory lists all 19 sites and searches', () => {
+test('the directory lists all 20 sites and searches', () => {
   const { root } = open({ name: 'sites' });
-  expect(root.querySelectorAll('.site-card')).toHaveLength(19);
+  expect(root.querySelectorAll('.site-card')).toHaveLength(20);
   const q = root.querySelector<HTMLInputElement>('input[type="search"]')!;
   q.value = 'spiro';
   q.dispatchEvent(new Event('input'));
@@ -241,4 +241,60 @@ test('an address the app does not know is tidied back to the plain map address',
   mountRouter(createStore({ ...initialState() }));
   expect(location.hash).toBe('#/hunts');
   history.replaceState(null, '', location.pathname);
+});
+
+test('signed in with mound pins, the Mounds section comes first and lists them in name order', () => {
+  const { root } = openSignedIn([mound('US-001:b', 3.5, 1.5), mound('US-001:a', 1.5, 2.5)]);
+  expect(heads(root)[0]).toBe('Mounds');
+  expect([...root.querySelectorAll('.mound-name')].map((n) => n.textContent)).toEqual(['US-001:a', 'US-001:b']);
+  expect(root.querySelector('[data-section="map"]')).toBeNull();
+  expect(button(root, 'Show on map')).toBeUndefined();
+  expect(button(root, 'Mounds on the map').classList.contains('accent')).toBe(true);
+});
+
+test('a mound row opens that mound in 3D, coming back to the park', () => {
+  const { root, store } = openSignedIn([mound('US-001:b', 3.5, 1.5), mound('US-001:a', 1.5, 2.5)]);
+  root.querySelector<HTMLButtonElement>('button.mound-row')!.click();
+  expect(store.get().page).toEqual({ name: 'points', lat: 1.5, lng: 2.5, label: 'US-001:a', sizeM: 150, fromSite: 'spiro-mounds' });
+});
+
+test('signed out, the park page is as before', () => {
+  const { root } = openSignedIn([mound('US-001:a', 1.5, 2.5)], null);
+  expect(root.querySelector('[data-section="mounds"]')).toBeNull();
+  expect(button(root, 'Show on map')).toBeDefined();
+});
+
+test('no mound of this park, no Mounds section', () => {
+  const { root } = openSignedIn([mound('US-001', 1.5, 2.5), mound('US-002:a', 3.5, 1.5)]);
+  expect(root.querySelector('[data-section="mounds"]')).toBeNull();
+  expect(button(root, 'Show on map')).toBeDefined();
+});
+
+test('mound pins that load after the page opened appear in place, keeping the scroll', () => {
+  const { root, store } = openSignedIn([]);
+  expect(root.querySelector('[data-section="mounds"]')).toBeNull();
+  root.querySelector<HTMLElement>('.page')!.scrollTop = 40;
+  store.set({ knownSites: [mound('US-001:a', 1.5, 2.5)] });
+  expect(root.querySelector('[data-section="mounds"]')).not.toBeNull();
+  expect(root.querySelector<HTMLElement>('.page')!.scrollTop).toBe(40);
+});
+
+test('an unrelated update leaves an open profile alone', () => {
+  const { root, store } = openSignedIn([mound('US-001:a', 1.5, 2.5)]);
+  const page = root.querySelector('.page');
+  store.set({ sunAzimuth: 123 });
+  expect(root.querySelector('.page')).toBe(page);
+});
+
+test('a minimal profile renders, and its mound pins lead the page', async () => {
+  const { withMinimal } = await import('./minimalProfile');
+  const r = buildRegistry(withMinimal());
+  const { root } = open({ name: 'site', slug: 'example-mounds' }, r);
+  expect(root.querySelector('h1')!.textContent).toBe('Example Mounds');
+  expect(heads(root)).toEqual(['LiDAR research', 'Sources', 'On the map']);
+  const store = createStore({ ...initialState(), page: { name: 'site', slug: 'example-mounds' } as AppState['page'], account: { email: 'c@x' } as never, knownSites: [mound('US-900:a', 12.3, -98.8)] });
+  const root2 = document.createElement('div');
+  document.body.append(root2);
+  mountSitesPages(root2, store, () => r);
+  expect(heads(root2)[0]).toBe('Mounds');
 });

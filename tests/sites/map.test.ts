@@ -9,10 +9,21 @@ const reg = buildRegistry(RAW);
 const known = (ext_id: string): KnownSite => ({ id: 'k', ext_id, name: 'Mine', kind: 'other', lat: 35.31, lng: -94.56, precision_m: 15, is_test: true });
 
 test('public markers skip sites already on the known-sites list, so nothing shows twice', () => {
-  expect(publicSites(reg.sites, [])).toHaveLength(19);
+  expect(publicSites(reg.sites, [])).toHaveLength(20);
   const shown = publicSites(reg.sites, [known('US-001')]);
-  expect(shown).toHaveLength(18);
+  expect(shown).toHaveLength(19);
   expect(shown.some((s) => s.id === 'US-001')).toBe(false);
+});
+
+test('a park with a mound pin draws no town marker', () => {
+  const shown = publicSites(reg.sites, [known('US-001:example-a')]);
+  expect(shown).toHaveLength(19);
+  expect(shown.some((s) => s.id === 'US-001')).toBe(false);
+});
+
+test('the prefix match ignores case and leaves other parks alone', () => {
+  expect(publicSites(reg.sites, [known('us-002:a')]).some((s) => s.id === 'US-002')).toBe(false);
+  expect(publicSites(reg.sites, [known('K-7')])).toHaveLength(20);
 });
 
 test('public markers are labelled and generalized', () => {
