@@ -14,17 +14,21 @@ test('each context layer has a tile URL with the map bbox', () => {
 function fakeMap() {
   const sources: Record<string, { tiles: string[] }> = {};
   const layers: string[] = [];
-  return {
+  const out = {
     sources, layers,
+    addedPaint: {} as Record<string, unknown>,
+    paintCalls: [] as [string, string, unknown][],
     isStyleLoaded: () => true, once: () => {}, on: () => {},
     getSource: (id: string) => sources[id],
     addSource: (id: string, s: { tiles: string[] }) => { sources[id] = s; },
     removeSource: (id: string) => { delete sources[id]; },
-    addLayer: (l: { id: string }) => { layers.push(l.id); },
+    addLayer: (l: { id: string; paint?: unknown }) => { layers.push(l.id); out.addedPaint[l.id] = l.paint; },
     removeLayer: (id: string) => { layers.splice(layers.indexOf(id), 1); },
     getLayer: (id: string) => (layers.includes(id) ? { id } : undefined),
     getCenter: () => ({ lng: -95.98, lat: 36.14 }),
+    setPaintProperty: (layer: string, prop: string, v: unknown) => { out.paintCalls.push([layer, prop, v]); },
   };
+  return out;
 }
 
 test('toggling a context layer adds and removes it; a new topo year swaps its tiles', () => {
@@ -78,4 +82,17 @@ test('a toggle applies while tiles are still loading (style ready, sources busy)
   mountContextLayers(map as never, store, async () => null);
   store.set({ context: { ...store.get().context, soils: true } });
   expect(map.layers).toContain('ctx-soils');
+});
+
+test('the aerial layer is drawn at the chosen opacity and a new value only changes the paint', () => {
+  const store = createStore<AppState>({ ...initialState(), aerialOpacity: 85 });
+  const map = fakeMap();
+  mountContextLayers(map as never, store, async () => null);
+  store.set({ context: { ...store.get().context, aerial: true } });
+  expect(map.addedPaint['ctx-aerial']).toEqual({ 'raster-opacity': 0.85 });
+  const added = vi.spyOn(map, 'addSource');
+  store.set({ aerialOpacity: 30 });
+  expect(map.paintCalls).toContainEqual(['ctx-aerial', 'raster-opacity', 0.3]);
+  expect(added).not.toHaveBeenCalled();
+  expect(map.layers.filter((l) => l === 'ctx-aerial')).toHaveLength(1);
 });

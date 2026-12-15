@@ -60,12 +60,15 @@ export async function naipYear(lat: number, lng: number, fetcher: typeof fetch =
 // Bottom to top. Photo-like layers sit lowest; water lines stay readable on top.
 const ORDER: ContextLayer[] = ['aerial', 'topo', 'soils', 'water'];
 const OPACITY: Record<ContextLayer, number> = { aerial: 0.85, topo: 0.8, soils: 0.7, water: 0.9 };
+/** Aerial follows the slider; the other layers keep a fixed look. */
+const opacityOf = (k: ContextLayer, s: AppState) => (k === 'aerial' ? s.aerialOpacity / 100 : OPACITY[k]);
 const id = (k: ContextLayer) => `ctx-${k}`;
 const SWAP_DEBOUNCE_MS = 200;
 
 /** Context raster layers from public map services, switched from Layers and the rail chips. */
 export function mountContextLayers(map: maplibregl.Map, store: Store<AppState>, year: (lat: number, lng: number) => Promise<number | null> = naipYear): void {
   const shown: Partial<Record<ContextLayer, string>> = {};
+  const shownOpacity: Partial<Record<ContextLayer, number>> = {};
   let yearSeq = 0;
 
   const lookUpYear = async () => {
@@ -88,7 +91,11 @@ export function mountContextLayers(map: maplibregl.Map, store: Store<AppState>, 
   const apply = (s: AppState, settled = false) => {
     for (const k of ORDER) {
       const url = s.context[k] ? contextTileUrl(k, s.topoYear) : undefined;
-      if (url === shown[k]) continue;
+      if (url === shown[k]) {
+        const o = opacityOf(k, s);
+        if (url && shownOpacity[k] !== o) { shownOpacity[k] = o; if (map.getLayer(id(k))) map.setPaintProperty(id(k), 'raster-opacity', o); }
+        continue;
+      }
       if (url && shown[k] && !settled) {
         if (swapTimer) clearTimeout(swapTimer);
         swapTimer = setTimeout(() => { swapTimer = null; whenStyleReady(map, () => apply(store.get(), true)); }, SWAP_DEBOUNCE_MS);
@@ -97,9 +104,10 @@ export function mountContextLayers(map: maplibregl.Map, store: Store<AppState>, 
       if (map.getLayer(id(k))) map.removeLayer(id(k));
       if (map.getSource(id(k))) map.removeSource(id(k));
       shown[k] = url;
+      shownOpacity[k] = url ? opacityOf(k, s) : undefined;
       if (!url) continue;
       map.addSource(id(k), { type: 'raster', tiles: [url], tileSize: 256, maxzoom: 19 });
-      map.addLayer({ id: id(k), type: 'raster', source: id(k), paint: { 'raster-opacity': OPACITY[k] } }, beforeId(k));
+      map.addLayer({ id: id(k), type: 'raster', source: id(k), paint: { 'raster-opacity': opacityOf(k, s) } }, beforeId(k));
       if (k === 'aerial') void lookUpYear();
     }
   };

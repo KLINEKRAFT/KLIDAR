@@ -55,7 +55,7 @@ import { mountOfflineSheet } from './offline/offlineSheet';
 import { registerServiceWorker } from './offline/register';
 
 const prefs = loadPrefs();
-const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity });
+const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity, aerialOpacity: prefs.aerialOpacity });
 applyTheme(store.get().theme);
 
 const ui = document.getElementById('ui')!;
