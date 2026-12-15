@@ -19,14 +19,16 @@ export function mountShortcuts(store: Store<AppState>, doc: Document = document)
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
     const s = store.get();
     if (s.sheet !== 'none' || s.page.name !== 'map') return;
+    const inDock = e.target instanceof HTMLElement && e.target.closest('.dock') !== null;
     const send = (name: string, detail: unknown) => { e.preventDefault(); window.dispatchEvent(new CustomEvent(name, { detail })); };
     switch (e.key) {
       case '+': case '=': return send('klidar:zoom', 1);
       case '-': return send('klidar:zoom', -1);
-      case 'ArrowLeft': return send('klidar:pan', { dx: -PAN_STEP, dy: 0 });
-      case 'ArrowRight': return send('klidar:pan', { dx: PAN_STEP, dy: 0 });
-      case 'ArrowUp': return send('klidar:pan', { dx: 0, dy: -PAN_STEP });
-      case 'ArrowDown': return send('klidar:pan', { dx: 0, dy: PAN_STEP });
+      // Inside the dock the arrows belong to the dock, which scrolls.
+      case 'ArrowLeft': if (inDock) return; return send('klidar:pan', { dx: -PAN_STEP, dy: 0 });
+      case 'ArrowRight': if (inDock) return; return send('klidar:pan', { dx: PAN_STEP, dy: 0 });
+      case 'ArrowUp': if (inDock) return; return send('klidar:pan', { dx: 0, dy: -PAN_STEP });
+      case 'ArrowDown': if (inDock) return; return send('klidar:pan', { dx: 0, dy: PAN_STEP });
     }
     if (e.repeat) return;
     switch (e.key.toLowerCase()) {

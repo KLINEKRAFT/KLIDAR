@@ -105,3 +105,19 @@ test('the returned function removes the listener', () => {
   press('a');
   expect(store.get().context.aerial).toBe(false);
 });
+
+test('arrow keys pressed inside the dock are left to the dock', () => {
+  setup();
+  const dock = document.createElement('div');
+  dock.className = 'dock';
+  const inner = document.createElement('button');
+  dock.append(inner);
+  document.body.append(dock);
+  const p = record('klidar:pan');
+  const z = record('klidar:zoom');
+  press('ArrowLeft', {}, inner);
+  press('+', {}, inner);
+  p.stop(); z.stop();
+  expect(p.got).toEqual([]);
+  expect(z.got).toEqual([1]);
+});

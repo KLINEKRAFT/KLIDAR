@@ -14,7 +14,7 @@ export function mountMapControls(map: Controlled, win: Window = window): () => v
   };
   const pan = (e: Event) => {
     const d = (e as CustomEvent<{ dx?: unknown; dy?: unknown } | null>).detail;
-    if (!d || typeof d.dx !== 'number' || typeof d.dy !== 'number') return;
+    if (!d || typeof d.dx !== 'number' || typeof d.dy !== 'number' || !Number.isFinite(d.dx) || !Number.isFinite(d.dy)) return;
     map.panBy([d.dx, d.dy], { duration: 150 });
   };
   win.addEventListener('klidar:zoom', zoom);
