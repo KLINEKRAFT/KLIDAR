@@ -28,10 +28,9 @@ Never paste or commit the Supabase secret or service-role key.
    - no share links and no public URLs;
    - preview and per-deployment addresses stay behind Vercel deployment protection (Standard Protection). The production address is open, so every find, site, hunt and snapshot must stay behind the Supabase sign-in, and nothing private may be built into the app itself;
    - the snapshot bucket stays private, with signed URLs that last at most 1 hour;
-   - a privacy warning shows before every export;
    - nothing is sent anywhere automatically.
-2. **Wording.** Every candidate and find is a possibility, never a confirmed site, and the UI copy must say so.
-3. **Law.** The Oklahoma Burial Desecration Law (21 O.S. 1168), the Antiquities Law (53 O.S. 361) and ARPA apply. Reports go to the Oklahoma Archeological Survey at (405) 325-7211. The app never encourages digging or visiting a site.
+2. **Wording.** Copy is free: it may say "mound" or "candidate". Colin removed the in-app notices on 2026-12-15 (first-launch screen, field notice, export warning, law and "possibility" banners). The scan engine's own evidence text is unchanged.
+3. **Law.** The Oklahoma Burial Desecration Law (21 O.S. 1168), the Antiquities Law (53 O.S. 361) and ARPA still apply. The Laws and reporting sheet in Settings is a reference Colin opens himself; it never gates or interrupts. The app never encourages digging, visiting a site or sharing a location.
 4. **Data in git.** Known-site data is never committed. Only the public fixtures in `data/earthworks` are.
 5. **RLS.** Every table is owner-only. A child table's insert/update check also confirms that the parent row belongs to the caller.
 6. **Migrations.** Migrations go in `supabase/migrations/` and must be safe to re-run (`if not exists`, drop-then-create policies).

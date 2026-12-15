@@ -29,7 +29,7 @@ test('lists hunts with their progress; New hunt starts drawing on the map', asyn
   expect(store.get().huntDraw).toEqual({ points: [] });
 });
 
-test('a hunt opens its ranked review queue, worded as possibilities, with the law line', async () => {
+test('a hunt opens its ranked review queue with no law banner', async () => {
   const { root, store } = open();
   const svc = fakeHunts();
   mountHuntsPage(root, store, svc);
@@ -43,9 +43,7 @@ test('a hunt opens its ranked review queue, worded as possibilities, with the la
   expect(rows[0].textContent).toContain('81');
   expect(rows[0].querySelector('.unseen')).toBeTruthy();
   expect(rows[1].querySelector('.unseen')).toBeFalsy();
-  expect(root.textContent).toMatch(/not confirmed sites/i);
-  expect(root.textContent).toContain('(405) 325-7211');
-  expect(root.textContent).toMatch(/never dig/i);
+  expect(root.textContent).not.toMatch(/not confirmed sites|never dig|325-7211/i);
 });
 
 test('opening a queue row shows it on the map in the usual card, with the whole queue in the dock', async () => {

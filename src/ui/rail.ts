@@ -3,8 +3,7 @@ import { el, tapTarget } from './dom';
 import { icon } from './icons';
 import { frame } from './aug';
 import { CHIPS_TOP, RAIL_GAP, RAIL_TOP } from './layout';
-import { FIELD_NOTICE_KEY, startGps, stopGps } from '../field/gps';
-import { safeLocal } from '../state/storage';
+import { startGps, stopGps } from '../field/gps';
 import { showToast } from './toast';
 
 function viewLabel(s: AppState): string {
@@ -40,10 +39,9 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   const topo = toggle('topo', 'Historic topo');
   const chips = el('div', { className: 'chips', style: { top: `calc(var(--safe-top) + ${CHIPS_TOP}px)` } }, activeBtn, water.b, topo.b);
 
-  // My location: the field notice first, then a plain on/off toggle.
+  // My location: a plain on/off toggle.
   const locate = btn('My location', 'locate', () => {
     if (store.get().gps.on) { stopGps(store); return; }
-    if (!safeLocal().getItem(FIELD_NOTICE_KEY)) { store.set({ sheet: 'field' }); return; }
     void startGps(store);
   });
   locate.setAttribute('aria-pressed', 'false');

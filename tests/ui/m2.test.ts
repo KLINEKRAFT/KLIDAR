@@ -1,4 +1,4 @@
-import { mountFirstLaunch } from '../../src/ui/firstLaunch';
+import { readFileSync } from 'node:fs';
 import { mountSettings } from '../../src/ui/settings';
 import { mountLawsSheet } from '../../src/ui/lawsSheet';
 import { mountSearchBar } from '../../src/ui/searchBar';
@@ -15,25 +15,11 @@ const btn = (root: ParentNode, text: string) => [...root.querySelectorAll<HTMLBu
 const fakeSites = { configured: false } as never;
 
 describe('first launch', () => {
-  it('blocks the map with the legal ground rules until acknowledged, once', () => {
-    const s = mem();
-    const store = createStore<AppState>(initialState());
-    const root = document.createElement('div');
-    mountFirstLaunch(root, store, s);
-    const scr = root.querySelector('.first-launch')!;
-    expect(scr.getAttribute('role')).toBe('dialog');
-    const t = scr.textContent!;
-    expect(t).toContain('21 O.S. 1168');
-    expect(t).toContain('53 O.S. 361');
-    expect(t).toContain('ARPA');
-    expect(t).toContain('(405) 325-7211');
-    expect(t).toMatch(/possibilit/i);
-    expect(t).toMatch(/never dig/i);
-    btn(root, 'I understand').click();
-    expect(root.querySelector('.first-launch')).toBeNull();
-    const again = document.createElement('div');
-    mountFirstLaunch(again, store, s);
-    expect(again.querySelector('.first-launch')).toBeNull();
+  it('has no first-launch screen: the module is gone and main.ts does not mount one', async () => {
+    const gone = '../../src/ui/' + 'firstLaunch';
+    await expect(import(/* @vite-ignore */ gone)).rejects.toThrow();
+    const main = readFileSync('src/main.ts', 'utf8');
+    expect(main).not.toMatch(/FirstLaunch|firstRoot/);
   });
 });
 

@@ -1,6 +1,5 @@
 // A phone with storage blocked or full (private mode, quota) must not stop the app.
 import { mountOfflineSheet } from '../../src/offline/offlineSheet';
-import { mountFieldSheet } from '../../src/field/fieldSheet';
 import { mountRail } from '../../src/ui/rail';
 import { deleteArea, listAreas, saveArea, cacheName } from '../../src/offline/areas';
 import { safeLocal } from '../../src/state/storage';
@@ -32,15 +31,12 @@ test('with storage blocked, the offline sheet still mounts and opens', () => {
   expect(root.textContent).toContain('No saved areas yet.');
 });
 
-test('with storage blocked, My location still shows the notice and can be turned on', async () => {
+test('with storage blocked, My location can still be turned on', async () => {
   block();
   const store = createStore<AppState>(initialState());
   const root = document.createElement('div');
   mountRail(root, store);
-  mountFieldSheet(root, store);
   root.querySelector<HTMLButtonElement>('[aria-label="My location"]')!.click();
-  expect(store.get().sheet).toBe('field');
-  btn(root, 'Turn on location').click();
   await vi.waitFor(() => expect(store.get().gps.on).toBe(true));
   expect(store.get().sheet).toBe('none');
 });

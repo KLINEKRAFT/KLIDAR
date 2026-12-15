@@ -24,7 +24,7 @@ Written 2026-12-11 for the handoff to Claude Code. Read `CLAUDE.md` first: its h
 **Not built yet**, from the original 12-screen design (`docs/superpowers/specs/2026-12-11-klidar-design.md`):
 
 - candidate detail
-- first-launch legal screen
+- first-launch legal screen (built, then removed 2026-12-15)
 - the no-coverage screen
 - section-township-range search
 - sky view and the sun-angle slider
@@ -172,7 +172,7 @@ Built (v0.7.0):
 
 - **Offline areas** (Settings, Offline areas). Saves the base Hillshade tiles for the map view, up to 2,000 per layer, to a Cache Storage cache per area (`klidar-area-<id>`). The same base sits under Relief and Sky view; Slope, the computed relief and sky overlays, scans and 3D still need a connection. A service worker (`public/sw.js`) answers tile requests from saved areas, keeps the app shell and fonts (precached on install, old builds pruned) so the app opens without signal, and never touches `/api/` or Supabase. Clear cache leaves saved areas alone.
 - **Notebook copy.** The last loaded list of finds is kept in localStorage on the phone and shown when Supabase can't be reached. It is removed on sign-out.
-- **My location** (rail). The first tap shows a field notice: landowner permission, look don't dig or collect, the Oklahoma laws and OAS, and that the position stays on the phone. The position and compass live in memory only; they are never saved or sent. The watch pauses while the app is in the background.
+- **My location** (rail). The first tap used to show a field notice (removed 2026-12-15; it now turns on at once). The notice covered: landowner permission, look don't dig or collect, the Oklahoma laws and OAS, and that the position stays on the phone. The position and compass live in memory only; they are never saved or sent. The watch pauses while the app is in the background.
 - **Direction to a find.** The find sheet shows the straight-line distance, compass point and bearing, with an arrow that turns with the phone's compass. It says plainly that it is not a route.
 - **Phone photos.** Add photo on the find sheet opens the camera or library. The photo is scaled to 2,048 px and re-encoded as JPEG, which drops EXIF (including the camera's GPS tag), then stored in the private `find-snapshots` bucket like a snapshot, with view `photo`. No migration was needed.
 
@@ -311,3 +311,11 @@ Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: 
 The connector keeps the reports folder in order: an index page, archive, restore and delete tools, and a review file with no locations. Design in `docs/superpowers/specs/2026-12-14-reports-library-design.md`.
 
 - Not done: a survey's area scans still sit beside the other scan folders on disk (the index groups them); the review file is written on request, never sent.
+
+## In-app safeguards removed (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-remove-safeguards-design.md`.
+
+- **Removed:** the first-launch "I understand" screen, the field notice before My location, the privacy warning on the export sheet and the per-find "possibility" line in exported KML, and the law and "possibility" banners on the candidate, find, notebook, hunts, point cloud and profile screens.
+- **Kept:** the sign-in, owner-only RLS, the private `find-snapshots` bucket with signed URLs of at most 1 hour, no automatic sending, the Laws and reporting sheet in Settings (opened by hand), and the scan engine's own evidence text.
+- **Not changed:** the Claude Desktop connector (`mcp/`) keeps its own wording and law notes. No app lock was added.

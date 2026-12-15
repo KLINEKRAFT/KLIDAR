@@ -123,7 +123,7 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       el('div', { className: 'cap sec', text: 'Colour by' }), modeSeg.node, pickers,
       slider('Height exaggeration', 1, 8, exag, (v) => { exag = v; scene?.setExaggeration(v); }, (v) => `${v}×`),
       el('div', { className: 'pc-toggles' }, sliceBtn, explodeBtn), sliceCtl, legend, info,
-      el('p', { className: 'hint', text: 'Public 3DEP lidar points. A candidate is a possibility, not a confirmed site. Never dig, probe or collect at one, and do not go to one to look.' }));
+      el('p', { className: 'hint', text: 'Public 3DEP lidar points.' }));
     const panel = frame(el('div', { className: 'panel pc-panel' }, controls));
     const hide = tapTarget(el('button', { className: 'outline cap pc-hide', text: 'Hide controls' }));
     const bottom = el('div', { className: 'pc-bottom' }, hide, panel);

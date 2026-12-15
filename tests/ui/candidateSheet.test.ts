@@ -24,14 +24,14 @@ function setup(detail = vi.fn(async () => DETAIL as Detail | null), over: Partia
   return { store, root, svc, detail, dismissed, opened };
 }
 
-test('shows the id, score, measurements, the possibility wording and could-also-be line', () => {
+test('shows the id, score, measurements, no banner and could-also-be line', () => {
   const { root } = setup();
   expect(root.querySelector('h2')!.textContent).toContain('C-01');
   const t = root.textContent!;
   expect(t).toContain('82');
   expect(t).toContain('26 m across');
   expect(t).toContain('rise 1.6 m');
-  expect(t).toMatch(/possibility, not a confirmed site/i);
+  expect(t).not.toMatch(/not a confirmed site/i);
   expect(t).toContain('No common look-alike found.');
 });
 

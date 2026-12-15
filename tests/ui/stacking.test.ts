@@ -19,8 +19,7 @@ test('a toast sits above a sheet', () => {
   expect(z('.toast')).toBeGreaterThan(z('.sheet'));
 });
 
-test('first launch, the start screen and the lightbox still sit above sheets', () => {
-  expect(z('.first-launch')).toBeGreaterThan(z('.sheet'));
+test('the start screen and the lightbox still sit above sheets', () => {
   expect(z('.boot')).toBeGreaterThan(z('.toast'));
   expect(z('.lightbox')).toBeGreaterThan(z('.toast'));
 });
