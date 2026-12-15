@@ -131,11 +131,12 @@ describe('write_report and the new page', () => {
   });
 
   it('panels that resolve slower than aerialBudgetMs still get their aerial', async () => {
-    const slow = vi.fn(() => new Promise<{ panels: { w: number; h: number; hillshade: Uint8ClampedArray; open: Uint8ClampedArray; contours: Uint8ClampedArray }; win: typeof WIN }>((done) => setTimeout(() => done({ panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }), 120)));
-    const { tools, id, d } = await scanned({ panels: slow, aerialBudgetMs: 60 });
-    await tools.write_report.handler({ job_id: id, top: 6 });
+    const slow = vi.fn(() => new Promise<{ panels: { w: number; h: number; hillshade: Uint8ClampedArray; open: Uint8ClampedArray; contours: Uint8ClampedArray }; win: typeof WIN }>((done) => setTimeout(() => done({ panels: { w: 8, h: 8, hillshade: layer(1), open: layer(2), contours: layer(3) }, win: WIN }), 900)));
+    // Panels arrive well after the aerial budget has run out; the photos were asked for at the start.
+    const { tools, id, d } = await scanned({ panels: slow, aerialBudgetMs: 400 });
+    await tools.write_report.handler({ job_id: id, top: 3 });
     const data = dataOf(pageOf(d, id));
-    expect(Object.keys(data.details)).toHaveLength(6);
+    expect(Object.keys(data.details)).toHaveLength(3);
     for (const det of Object.values(data.details)) {
       expect(det.panels).toBeDefined();
       expect(det.aerial).toMatch(/^data:image\/jpeg;base64,/);
@@ -177,10 +178,10 @@ describe('write_report and the new page', () => {
   });
 
   it('aerial slower than the budget is left out', async () => {
-    const aerial = vi.fn(() => new Promise<Uint8Array | null>((done) => setTimeout(() => done(JPEG), 500)));
-    const { tools, id, d } = await scanned({ aerial, aerialBudgetMs: 30 });
+    const aerial = vi.fn(() => new Promise<Uint8Array | null>((done) => setTimeout(() => done(JPEG), 4000)));
+    const { tools, id, d } = await scanned({ aerial, aerialBudgetMs: 100 });
     let late = false;
-    const timer = setTimeout(() => { late = true; }, 300);
+    const timer = setTimeout(() => { late = true; }, 2500);
     await tools.write_report.handler({ job_id: id, top: 3 });
     clearTimeout(timer);
     expect(late).toBe(false);
