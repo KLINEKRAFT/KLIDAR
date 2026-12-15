@@ -2,7 +2,7 @@ import type { AppState, Store } from '../state/store';
 import { THEMES, type ThemeId } from '../theme/themes';
 import { applyTheme } from '../theme/apply';
 import { defaultService, refreshSites, type SitesService } from '../data/service';
-import { parseImport } from '../data/importSites';
+import { parseImport, planImport } from '../data/importSites';
 import { el, tapTarget } from './dom';
 import { mountSheet, segment } from './sheet';
 import { showToast } from './toast';
@@ -103,10 +103,23 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       const { sites, errors } = parseImport(await readText(f), f.name);
       file.value = '';
       if (!sites.length) { showToast(errors[0] ?? 'No sites found in that file'); return; }
-      const r = await svc.add(sites);
-      if (!('data' in r)) { showToast(r.error === 'signed-out' ? 'Sign in first' : 'Could not save. Try again.'); return; }
+      // Read the saved list fresh so a repeat import updates rows instead of adding them twice.
+      const have = await svc.list();
+      if (!('data' in have)) { showToast(have.error === 'signed-out' ? 'Sign in first' : 'Could not save. Try again.'); return; }
+      const { add, update } = planImport(have.data, sites);
+      const results = [
+        ...(add.length ? [await svc.add(add)] : []),
+        // A row with no engine result must not wipe the one already stored.
+        ...await Promise.all(update.map(({ id, patch: { engine_score, engine_version, ...rest } }) =>
+          svc.update(id, engine_version == null ? rest : { ...rest, engine_score, engine_version }))),
+      ];
       await refreshSites(store, svc);
-      showToast(`Imported ${plural(sites.length, 'site')}${errors.length ? ` · ${plural(errors.length, 'row')} skipped` : ''}`);
+      if (results.some((r) => !('data' in r))) { showToast('Could not save every row. Import the file again.'); return; }
+      const skipped = errors.length ? plural(errors.length, 'row') + ' skipped' : '';
+      const parts = add.length
+        ? [`Imported ${plural(add.length, 'site')}`, update.length ? `${update.length} updated` : '', skipped]
+        : [`Updated ${plural(update.length, 'site')}`, skipped];
+      showToast(parts.filter(Boolean).join(' · '));
     });
     const accuracy = tapTarget(el('button', { className: 'outline cap', text: 'Scan accuracy' }));
     accuracy.addEventListener('click', () => store.set({ sheet: 'accuracy' }));

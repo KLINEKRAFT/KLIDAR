@@ -1,4 +1,4 @@
-import { SITE_KINDS, EXACT_M, type NewSite, type SiteKind } from './knownSites';
+import { SITE_KINDS, EXACT_M, type KnownSite, type NewSite, type SiteKind } from './knownSites';
 
 /**
  * Column order of Colin's research sheet when it has no header row:
@@ -22,6 +22,8 @@ const ALIASES: Record<string, string> = {
   source_url2: 'source_url2', url2: 'source_url2', link2: 'source_url2', source2: 'source_url2',
   size_m: 'size_m', size: 'size_m',
   is_test: 'is_test', test: 'is_test',
+  engine_score: 'engine_score', score: 'engine_score',
+  engine_version: 'engine_version', engine: 'engine_version',
 };
 
 const decimals = (v: string) => (v.includes('.') ? v.trim().split('.')[1].replace(/[^0-9]/g, '').length : 0);
@@ -64,6 +66,8 @@ function rows(text: string, delim: string): string[][] {
 }
 
 const clean = (v?: string) => { const t = v?.trim(); return t ? t : null; };
+/** An engine score is a number from 0 to 100; anything else is no score. */
+const asScore = (v?: string) => { const t = v?.trim(); const n = t ? Number(t) : NaN; return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null; };
 /** A web address worth linking: http or https only, so a sheet can never carry a script link. */
 export const webUrl = (v?: string | null): string | null => { const t = v?.trim(); return t && /^https?:\/\//i.test(t) ? t : null; };
 
@@ -83,6 +87,7 @@ function fromRecord(r: Record<string, string>, line: string, errors: string[]): 
     first_recorded: clean(r.first_recorded), source: clean(r.source), source_url: webUrl(r.source_url),
     source_url2: webUrl(r.source_url2), notes: clean(r.notes),
     is_test: asBool(r.is_test, precision_m <= EXACT_M),
+    engine_score: asScore(r.engine_score), engine_version: clean(r.engine_version),
   };
 }
 
@@ -134,4 +139,25 @@ export function parseImport(text: string, filename: string): { sites: NewSite[];
     if (s) sites.push(s);
   });
   return { sites, errors };
+}
+
+const extKey = (v?: string | null) => (v ?? '').trim().toLowerCase();
+
+/**
+ * Sort incoming rows into new sites and updates to saved ones. A saved row matches on ext_id (trimmed,
+ * any case). Rows with no ext_id are always new. If a file repeats an ext_id, the later row wins.
+ */
+export function planImport(existing: KnownSite[], incoming: NewSite[]): { add: NewSite[]; update: { id: string; patch: NewSite }[] } {
+  const saved = new Map<string, string>();
+  for (const s of existing) { const k = extKey(s.ext_id); if (k && !saved.has(k)) saved.set(k, s.id); }
+  const last = new Map<string, number>();
+  incoming.forEach((r, i) => { const k = extKey(r.ext_id); if (k) last.set(k, i); });
+  const add: NewSite[] = [], update: { id: string; patch: NewSite }[] = [];
+  incoming.forEach((row, i) => {
+    const k = extKey(row.ext_id);
+    if (k && last.get(k) !== i) return;
+    const id = k ? saved.get(k) : undefined;
+    if (id) update.push({ id, patch: row }); else add.push(row);
+  });
+  return { add, update };
 }

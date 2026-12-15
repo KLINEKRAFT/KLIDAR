@@ -92,6 +92,48 @@ test('importing a file adds the parsed sites and reports skipped rows', async ()
   expect(store.get().knownSites.map((s) => s.name)).toEqual(['Spiro Mounds']); // list() refreshed
 });
 
+const importFile = (root: HTMLElement, text: string) => {
+  const file = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(file, 'files', { value: [new File([text], 'mounds.csv')], configurable: true });
+  file.dispatchEvent(new Event('change'));
+};
+const MOUND_ROW = 'ext_id,name,lat,lng,engine_score,engine_version\nUS-001:a,Mound A,1.50000,2.50000,67,0.8.1';
+const savedMound = { ...SPIRO, id: 'm9', ext_id: 'US-001:a', precision_m: 15, engine_score: 12, engine_version: '0.7.0' };
+
+test('importing a row whose ext_id is already saved updates it and adds nothing', async () => {
+  const seen = toasts();
+  const { root, svc } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x'), list: vi.fn(async () => ({ data: [savedMound] })) }));
+  importFile(root, MOUND_ROW);
+  await vi.waitFor(() => expect(svc.update).toHaveBeenCalledTimes(1));
+  expect(svc.update).toHaveBeenCalledWith('m9', expect.objectContaining({ name: 'Mound A', engine_score: 67, engine_version: '0.8.1' }));
+  expect(svc.add).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(seen).toContain('Updated 1 site'));
+});
+
+test('a mixed import says how many were added, updated and skipped', async () => {
+  const seen = toasts();
+  const { root, svc } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x'), list: vi.fn(async () => ({ data: [savedMound] })) }));
+  importFile(root, `${MOUND_ROW}\nUS-001:b,Mound B,1.51000,2.51000,,0.8.1\n,1,2,,`);
+  await vi.waitFor(() => expect(seen).toContain('Imported 1 site · 1 updated · 1 row skipped'));
+  expect(svc.add).toHaveBeenCalledTimes(1);
+});
+
+test('a re-import with no engine columns does not wipe a stored engine result', async () => {
+  const { root, svc } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x'), list: vi.fn(async () => ({ data: [savedMound] })) }));
+  importFile(root, 'ext_id,name,lat,lng\nUS-001:a,Mound A,1.50000,2.50000');
+  await vi.waitFor(() => expect(svc.update).toHaveBeenCalled());
+  const patch = (svc.update as ReturnType<typeof vi.fn>).mock.calls[0][1];
+  expect(patch).not.toHaveProperty('engine_score');
+  expect(patch).not.toHaveProperty('engine_version');
+});
+
+test('when a save fails the import says to run it again', async () => {
+  const seen = toasts();
+  const { root } = open({ sheet: 'settings', account: { email: 'c@x' } }, fakeSvc({ session: vi.fn(async () => 'c@x'), list: vi.fn(async () => ({ data: [savedMound] })), update: vi.fn(async () => ({ error: 'offline' })) }));
+  importFile(root, MOUND_ROW);
+  await vi.waitFor(() => expect(seen).toContain('Could not save every row. Import the file again.'));
+});
+
 test('Supabase not configured says so plainly', () => {
   const { root } = open({ sheet: 'settings' }, fakeSvc({ configured: false }));
   expect(root.textContent).toContain('Known sites are not set up in this build');

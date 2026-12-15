@@ -1,4 +1,5 @@
-import { parseImport, precisionM } from '../../src/data/importSites';
+import { parseImport, planImport, precisionM } from '../../src/data/importSites';
+import type { KnownSite, NewSite } from '../../src/data/knownSites';
 
 const COLIN = 'US-001\tSpiro Mounds\tSpiro\tOK\t35.2\t-94.6\tMississippian / ancestral Caddoan ceremonial center\tc. 850–1450 CE (mound center)\t1913–1914\tEarly archaeological visit by J. B. Thoburn; public center opened 1978.\thttps://www.jstor.org/stable/10.3998/mpub.11395516\thttps://www.okhistory.org/sites/spiromounds';
 
@@ -58,4 +59,40 @@ test('source links keep only http and https addresses', () => {
   expect(sites[0].source_url2).toBe('https://ok.example/x');
   expect(sites[1].source_url).toBe('HTTP://ok.example/y');
   expect(sites[1].source_url2).toBeNull();
+});
+
+test('the engine columns are read, with a score outside 0 to 100 or not a number left empty', () => {
+  const ok = parseImport('ext_id,name,lat,lng,size_m,engine_score,engine_version\nUS-001:a,Mound A,1.50000,2.50000,40,67,0.8.1', 'm.csv');
+  expect(ok.errors).toEqual([]);
+  expect(ok.sites[0]).toMatchObject({ ext_id: 'US-001:a', size_m: 40, engine_score: 67, engine_version: '0.8.1' });
+  for (const bad of ['', 'abc', '140', '-3']) {
+    const r = parseImport(`name,lat,lng,engine_score,engine_version\nA,1.50000,2.50000,${bad},0.8.1`, 'm.csv');
+    expect(r.sites[0].engine_score, bad).toBeNull();
+    expect(r.sites[0].engine_version, bad).toBe('0.8.1');
+  }
+  const alias = parseImport('name,lat,lng,score,engine\nA,1.50000,2.50000,12,0.9.0', 'm.csv').sites[0];
+  expect(alias).toMatchObject({ engine_score: 12, engine_version: '0.9.0' });
+  expect(parseImport('name,lat,lng\nA,1.50000,2.50000', 'm.csv').sites[0]).toMatchObject({ engine_score: null, engine_version: null });
+});
+
+const incoming = (p: Partial<NewSite>): NewSite => ({ name: 'N', kind: 'burial', lat: 1.5, lng: 2.5, precision_m: 15, is_test: true, ...p });
+const saved = (p: Partial<KnownSite>): KnownSite => ({ id: 'x', ...incoming({}), ...p }) as KnownSite;
+
+test('planImport updates a saved row with the same ext_id, ignoring case and spaces, and adds the rest', () => {
+  const rowA = incoming({ ext_id: 'us-001:A ' }), rowNew = incoming({ ext_id: 'US-001:b' });
+  const plan = planImport([saved({ id: 'x', ext_id: 'US-001:a' })], [rowA, rowNew]);
+  expect(plan.update).toEqual([{ id: 'x', patch: rowA }]);
+  expect(plan.add).toEqual([rowNew]);
+});
+
+test('planImport with the same ext_id twice in a file keeps the later row only', () => {
+  const first = incoming({ ext_id: 'US-001:a', name: 'first' }), second = incoming({ ext_id: 'US-001:a', name: 'second' });
+  expect(planImport([], [first, second])).toEqual({ add: [second], update: [] });
+  const again = planImport([saved({ id: 'x', ext_id: 'US-001:a' })], [first, second]);
+  expect(again).toEqual({ add: [], update: [{ id: 'x', patch: second }] });
+});
+
+test('planImport always adds rows that have no ext_id', () => {
+  const a = incoming({ name: 'A' }), b = incoming({ name: 'B' });
+  expect(planImport([saved({ ext_id: null })], [a, b])).toEqual({ add: [a, b], update: [] });
 });
