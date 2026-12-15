@@ -116,3 +116,27 @@ export function buildCopc(o: BuildOpts): { bytes: Uint8Array; src: ByteSource } 
 
   return { bytes, src: bytesSource(bytes) };
 }
+
+/** jsdom's Blob has no arrayBuffer(); browsers and workers do. Lets fileSource work on a jsdom File. */
+export function polyfillBlobBytes(): void {
+  if (typeof Blob.prototype.arrayBuffer === 'function') return;
+  Blob.prototype.arrayBuffer = function (this: Blob) {
+    return new Promise<ArrayBuffer>((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result as ArrayBuffer);
+      r.onerror = () => rej(r.error);
+      r.readAsArrayBuffer(this);
+    });
+  };
+}
+
+const UTM15 = 'PROJCS["WGS 84 / UTM zone 15N",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",-93],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["metre",1]]';
+
+/** A jsdom File holding a small synthetic COPC file near Tulsa (UTM 15N), or other bytes. */
+export function copcFile(name = 'site.copc.laz', wkt: string | null = UTM15): File {
+  const { bytes } = buildCopc({
+    nodes: [{ key: '0-0-0-0', points: [[230000, 4000000, 200, 2], [230500, 4000300, 210, 2]] }],
+    center: [230250, 4000150, 200], halfSize: 1000, wkt,
+  });
+  return new File([bytes as BlobPart], name);
+}

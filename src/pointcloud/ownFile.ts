@@ -1,6 +1,7 @@
 // The user's own point cloud: look at a picked file, and keep the File itself in this module. The File never
 // goes into the store (not serializable) or anywhere off the device.
-import { CopcError, readCopc, type ByteSource } from './copc';
+import { CopcError, fileSource, readCopc, type ByteSource } from './copc';
+import type { AppState, Store } from '../state/store';
 import { crsFromWkt } from './crs';
 
 export interface OwnCloud {
@@ -34,3 +35,25 @@ export async function inspectOwnFile(src: ByteSource, name: string): Promise<{ d
 let held: File | null = null;
 export const setOwnFile = (f: File | null): void => { held = f; };
 export const getOwnFile = (): File | null => held;
+
+/** What the person reads when a picked file is refused. */
+export const OWN_ERROR_TEXT: Record<OwnError, string> = {
+  'not-copc': 'This is not a COPC file. Plain LAS and LAZ files come in a later version.',
+  'unknown-crs': "KLIDAR cannot read this file's coordinate system.",
+  unreadable: 'Could not read this file.',
+};
+
+/** Use a picked file. A cancelled picker (null) changes nothing; a refused file leaves the old one in place. */
+export async function adoptOwnFile(store: Store<AppState>, file: File | null): Promise<OwnError | null> {
+  if (!file) return null;
+  const r = await inspectOwnFile(fileSource(file), file.name);
+  if ('error' in r) return r.error;
+  setOwnFile(file);
+  store.set({ ownCloud: r.data });
+  return null;
+}
+
+export function removeOwnFile(store: Store<AppState>): void {
+  setOwnFile(null);
+  store.set({ ownCloud: null });
+}

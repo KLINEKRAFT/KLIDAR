@@ -398,6 +398,10 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .pc-toggle[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 .pc-slice[hidden], .pc-legend[hidden] { display: none; }
 .pc-info { margin: 8px 0 4px; }
+.pc-source[hidden] { display: none; }
+.pc-choose { margin-top: 10px; width: 100%; height: 40px; }
+.pc-fly { margin-top: 12px; height: 40px; padding: 0 16px; background: var(--panel); }
+.pc-info:empty { display: none; }
 
 /* Hunts */
 .hunt-list { display: grid; gap: 8px; margin: 8px 0 16px; }
