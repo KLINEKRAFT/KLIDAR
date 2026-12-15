@@ -46,6 +46,17 @@ describe('JobManager', () => {
     expect(JSON.parse(readFileSync(join(d, r.data.id, 'candidates.json'), 'utf8'))).toHaveLength(9);
   });
 
+  it('counts candidates, all or at a minimum score, without ranking them', async () => {
+    const jobs = new JobManager(dir(), fakeRunner(), { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const scores = jobs.candidates(r.data.id).map((c) => c.score);
+    expect(jobs.countCandidates(r.data.id)).toBe(scores.length);
+    for (const min of [0, 50, 55, 58, 59]) expect(jobs.countCandidates(r.data.id, min), String(min)).toBe(scores.filter((s) => s >= min).length);
+    expect(jobs.countCandidates('missing')).toBe(0);
+  });
+
   it('keeps only candidates inside the area asked for', async () => {
     const outside: TileRunner = async (tile) => {
       const [lng, lat] = centre(tile);

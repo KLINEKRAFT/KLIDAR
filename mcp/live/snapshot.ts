@@ -129,23 +129,31 @@ function paceOf(t: LiveTarget, jobs: JobManager, parts: Part[], left: number): P
   return perMin > 0 ? { perMin, minLeft: Math.ceil(left / perMin) } : { perMin: null, minLeft: null };
 }
 
-function progressOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager, parts: Part[], scores: number[]): LiveProgress {
+function progressOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager, parts: Part[], count: { candidates: number; strong: number }): LiveProgress {
   const total = parts.reduce((n, p) => n + p.tiles, 0);
   const done = parts.reduce((n, p) => n + (p.job?.done.length ?? 0), 0);
   const state = t.kind === 'job' ? jobs.get(t.id)?.state ?? 'done' : surveys.get(t.id)?.state ?? 'done';
   return {
     state, done, total,
     ...paceOf(t, jobs, parts, total - done),
-    candidates: scores.length,
-    strong: scores.filter((s) => s >= STRONG_SCORE).length,
+    candidates: count.candidates,
+    strong: count.strong,
     areas: parts.map((p) => ({ name: p.name, tiles: p.tiles, read: p.job?.done.length ?? 0, state: p.state })),
   };
 }
 
-/** Totals, pace and the area list, without the tiles. For the small updates sent as a scan goes on. */
+const countScores = (scores: number[]) => ({ candidates: scores.length, strong: scores.filter((s) => s >= STRONG_SCORE).length });
+
+/** Totals, pace and the area list, without the tiles. For the small updates sent after every finished tile, so the
+ * candidates are only counted, never copied or ranked: a big survey holds tens of thousands. */
 export function buildProgress(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): LiveProgress {
   const parts = partsOf(t, jobs, surveys);
-  return progressOf(t, jobs, surveys, parts, candidatesOf(t, jobs, surveys).map((c) => c.score));
+  const count = { candidates: 0, strong: 0 };
+  for (const p of parts) if (p.job) {
+    count.candidates += jobs.countCandidates(p.job.id);
+    count.strong += jobs.countCandidates(p.job.id, STRONG_SCORE);
+  }
+  return progressOf(t, jobs, surveys, parts, count);
 }
 
 /** Everything the page draws, or null when the survey or scan is gone. */
@@ -179,5 +187,5 @@ export function buildSnapshot(t: LiveTarget, jobs: JobManager, surveys: SurveyMa
 
   const found = candidatesOf(t, jobs, surveys);
   const candidates = found.map((c) => liveCandidate(c.area, c, proj));
-  return { id: t.id, name, aspect: round(proj.aspect), tiles, candidates, progress: progressOf(t, jobs, surveys, parts, found.map((c) => c.score)) };
+  return { id: t.id, name, aspect: round(proj.aspect), tiles, candidates, progress: progressOf(t, jobs, surveys, parts, countScores(found.map((c) => c.score))) };
 }

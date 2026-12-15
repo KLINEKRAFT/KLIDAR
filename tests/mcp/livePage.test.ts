@@ -127,6 +127,46 @@ describe('livePage', () => {
     expect([...doc.querySelectorAll('#best .bs')].map((e) => e.textContent)).toEqual(['88', '63', '41']);
   });
 
+  it('names the area and any look-alike under each of the best, and leaves out an unknown look-alike', () => {
+    const { doc, source } = load();
+    const c = (score: number, alt: string) => ({ area: 0, tile: 2, x: 0.8, y: 0.2, score, diameter_m: 20, height_m: 1, alt });
+    source().emit('snapshot', snapshot({ candidates: [c(90, 'Unknown'), c(80, 'Possible effigy or linear earthwork'), c(70, '')] }));
+    expect([...doc.querySelectorAll('#best .ba')].map((e) => e.textContent)).toEqual([
+      'Area one', 'Area one \u00b7 or possible effigy or linear earthwork', 'Area one',
+    ]);
+    expect(doc.getElementById('best')!.textContent).not.toContain('Unknown');
+    expect(doc.getElementById('best')!.textContent).not.toContain('like ');
+  });
+
+  it('says it is pausing from the moment Pause is pressed until the state changes', async () => {
+    const { dom, doc, source } = load();
+    const fetch = vi.fn(() => Promise.resolve({ ok: true }));
+    Object.assign(dom.window, { confirm: () => true, fetch });
+    source().emit('snapshot', snapshot());
+    const note = doc.getElementById('note')!;
+    (doc.getElementById('ctl') as HTMLButtonElement).click();
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe('Pausing after the tiles in hand.');
+    await Promise.resolve(); await Promise.resolve();
+    expect(note.textContent).toBe('Pausing after the tiles in hand.');
+    // A lone scan finishes the tiles it has in hand before it reports itself paused.
+    source().emit('tile', { area: 0, idx: 1, state: 'done', candidates: [] });
+    source().emit('progress', progress({ done: 2 }));
+    expect(note.hidden).toBe(false);
+    source().emit('progress', progress({ state: 'cancelled' }));
+    expect(note.hidden).toBe(true);
+  });
+
+  it('replaces the pausing note with the error when the pause fails', async () => {
+    const { dom, doc, source } = load();
+    Object.assign(dom.window, { confirm: () => true, fetch: vi.fn(() => Promise.reject(new Error('down'))) });
+    source().emit('snapshot', snapshot());
+    (doc.getElementById('ctl') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(doc.getElementById('note')!.textContent).toBe('The connector did not answer.');
+    expect((doc.getElementById('ctl') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('draws a snapshot still, and animates only what a tile event changes', () => {
     const { doc, source } = load();
     const strong = { area: 0, tile: 2, x: 0.8, y: 0.2, score: 72, diameter_m: 20, height_m: 1, alt: '' };
@@ -201,6 +241,9 @@ describe('livePage', () => {
     first.emit('error');
     expect(first.closed).toBe(true);
     expect(doc.body.textContent).toContain('Connector stopped. Finds so far are kept.');
+    expect(doc.getElementById('stopped')!.textContent).toContain('Trying again every 10 s.');
+    // The port and token change when Claude Desktop restarts, so this page cannot find it again on its own.
+    expect(doc.getElementById('stopped')!.textContent).toContain('If Claude Desktop was restarted, ask Claude to open the live view again.');
     // Nothing can be paused while the connector is gone, and the scan tiles stop moving.
     expect(doc.getElementById('ctl')!.hidden).toBe(true);
     expect(doc.body.getAttribute('data-state')).toBe('offline');

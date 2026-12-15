@@ -42,7 +42,7 @@ export function livePage(o: { id: string; token: string; name: string }): string
 <body data-id="${esc(o.id)}" data-token="${esc(o.token)}" data-state="">
 <svg class="bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="l1">${LAYER_ONE}</g><g class="l2">${LAYER_TWO}</g></svg>
 <main>
-  <div id="stopped" role="status" hidden>Connector stopped. Finds so far are kept. <span class="dim">Trying again every 10 s.</span></div>
+  <div id="stopped" role="status" hidden>Connector stopped. Finds so far are kept. <span class="dim">Trying again every 10 s. If Claude Desktop was restarted, ask Claude to open the live view again.</span></div>
   <header>
     <span class="brand">KLIDAR</span><span class="sep"></span><span id="name">${esc(o.name)}</span>
     <div class="right"><span id="state" class="cap"></span><button id="ctl" type="button" hidden></button></div>
@@ -112,6 +112,7 @@ clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100
 #ctl:hover,#ctl:focus-visible{background:#fff;outline:none}
 #ctl:disabled{opacity:.45;cursor:default;background:var(--accent)}
 .note{margin:10px 0 0;color:var(--unread);font-size:13px;text-align:right}
+.note.calm{color:var(--dim)}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin:40px 0 26px}
 .pctline{font:300 128px/.86 var(--mono);letter-spacing:-.05em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pctline small{font-size:40px;letter-spacing:0;color:var(--dim);margin-left:10px;vertical-align:top;line-height:1.3}
@@ -265,7 +266,12 @@ const JS = `
     btn.textContent = s === 'running' ? 'Pause' : 'Resume';
     busy = false;
     btn.disabled = false;
+    // The pausing note stays until the state it was waiting for arrives.
+    if ($('note').classList.contains('calm')) note('');
   }
+
+  /** The look-alike, worded as the report words it; nothing for 'Unknown' (no look-alike flagged). */
+  function lookAlike(alt) { return alt && alt !== 'Unknown' ? 'or ' + String(alt).toLowerCase() : ''; }
 
   function best() {
     var all = [];
@@ -279,8 +285,8 @@ const JS = `
       li.appendChild(html('span', 'bs', String(Math.round(c.score))));
       var d = html('div');
       d.appendChild(html('div', 'bd', Math.round(c.diameter_m) + ' m across, ' + (Math.round(c.height_m * 10) / 10).toFixed(1) + ' m high'));
-      var where = areaNames[c.area] || '';
-      d.appendChild(html('div', 'ba', where + (where && c.alt ? ', ' : '') + (c.alt ? 'like ' + c.alt : '')));
+      var where = areaNames[c.area] || '', like = lookAlike(c.alt);
+      d.appendChild(html('div', 'ba', where + (where && like ? ' \\u00b7 ' : '') + like));
       li.appendChild(d);
       ol.appendChild(li);
     });
@@ -392,12 +398,14 @@ const JS = `
     });
   }
 
-  function note(text) { var n = $('note'); n.textContent = text; n.hidden = !text; }
+  /** A short line under the header: an error, or (calm) word that a pause is on its way. */
+  function note(text, calm) { var n = $('note'); n.textContent = text; n.hidden = !text; n.classList.toggle('calm', !!calm); }
 
   function post(what) {
     busy = true;
     btn.disabled = true;
-    note('');
+    // A pause lands after the tiles in hand finish, which can take a minute; say so until the state changes.
+    note(what === 'pause' ? 'Pausing after the tiles in hand.' : '', true);
     var failed = function (text) { note(text); busy = false; btn.disabled = false; };
     fetch(base + '/' + what + q, { method: 'POST' }).then(function (r) {
       if (r.ok) return;

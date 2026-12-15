@@ -26,7 +26,11 @@ interface Subscription {
 export class LiveHub {
   private subs = new Set<Subscription>();
 
-  /** The listeners are registered here, once, before any scan starts: the first start events fire inside JobManager.start() and resume(). */
+  /**
+   * The listeners are registered here, once. The hub is made on the first open_live_view, so scans may already be
+   * running and events before then are never seen. Nothing is lost by that: a page's first snapshot reads the current
+   * state, tiles in flight included, and an event from a job outside the jobs that snapshot covered sends a fresh one.
+   */
   constructor(private readonly jobs: JobManager, private readonly surveys: SurveyManager) {
     jobs.onTile((e) => this.onTile(e));
     jobs.onStop((id) => this.onStop(id));

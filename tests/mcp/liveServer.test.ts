@@ -8,11 +8,32 @@ import { SurveyManager } from '../../mcp/surveys';
 import { parseSurvey } from '../../mcp/surveyFile';
 import { LiveHub } from '../../mcp/live/hub';
 import { startLiveServer, type LiveServer } from '../../mcp/live/server';
-import { tilePng } from '../../mcp/live/tileImage';
-import type { HuntTile } from '../../src/hunt/tiles';
+import { unzlibSync } from 'fflate';
+import { tilePng, TILE_PX } from '../../mcp/live/tileImage';
+import { inCore, type HuntTile } from '../../src/hunt/tiles';
+import { windowForView } from '../../src/elevation/window';
+import { fromUtm } from '../../src/geo/utm';
+import type { TileOverview } from '../../mcp/jobs';
 
 const centre = (t: HuntTile): [number, number] => [(t.core[0] + t.core[2]) / 2, (t.core[1] + t.core[3]) / 2];
-const overview = { gray: new Uint8Array([0, 80, 160, 255]), w: 2, h: 2, factor: 2, win: { x0: 0, y0: 0, w: 2, h: 2, zone: 15 } };
+
+/** A tile's overview as the runner saves it: its scan window (core plus the overlap), with each cell's grey from paint(lng, lat). */
+const overviewOf = (t: HuntTile, factor: number, paint: (lng: number, lat: number) => number): TileOverview => {
+  const win = windowForView(t.bbox);
+  const w = Math.ceil(win.w / factor), h = Math.ceil(win.h / factor);
+  const gray = new Uint8Array(w * h);
+  // Through the window's corners: UTM is close to linear across a tile, and proj4 for every cell is slow.
+  const nw = fromUtm(win.x0, win.y0, win.zone), ne = fromUtm(win.x0 + w * factor, win.y0, win.zone);
+  const sw = fromUtm(win.x0, win.y0 - h * factor, win.zone), se = fromUtm(win.x0 + w * factor, win.y0 - h * factor, win.zone);
+  for (let row = 0; row < h; row++) for (let col = 0; col < w; col++) {
+    const u = (col + 0.5) / w, v = (row + 0.5) / h;
+    const lng = (1 - u) * (1 - v) * nw[0] + u * (1 - v) * ne[0] + (1 - u) * v * sw[0] + u * v * se[0];
+    const lat = (1 - u) * (1 - v) * nw[1] + u * (1 - v) * ne[1] + (1 - u) * v * sw[1] + u * v * se[1];
+    gray[row * w + col] = paint(lng, lat);
+  }
+  return { gray, w, h, factor, win };
+};
+const overview = (t: HuntTile) => overviewOf(t, 50, () => 120);
 
 /** Tile 0 has lidar and an overview; every other tile has none. */
 const quick: TileRunner = async (t): Promise<TileOutcome> => {
@@ -20,7 +41,7 @@ const quick: TileRunner = async (t): Promise<TileOutcome> => {
   return {
     candidates: [{ lat, lng, outline: [[lng, lat]], score: 70, height_m: 1.2, diameter_m: 18, evidence: [], alt: 'Unknown' }],
     sources: ['S'],
-    ...(t.idx === 0 ? { overview } : {}),
+    ...(t.idx === 0 ? { overview: overview(t) } : {}),
   };
 };
 
@@ -354,20 +375,81 @@ describe('live server', () => {
   });
 });
 
+/** Width, height and grey values of a PNG as encodePng writes it: 8-bit RGB, one IDAT, no row filters. */
+function decode(png: Uint8Array): { w: number; h: number; gray: (x: number, y: number) => number } {
+  const dv = new DataView(png.buffer, png.byteOffset);
+  const w = dv.getUint32(16), h = dv.getUint32(20);
+  let o = 8, idat = new Uint8Array(0);
+  while (o < png.length) {
+    const len = dv.getUint32(o), type = String.fromCharCode(...png.slice(o + 4, o + 8));
+    if (type === 'IDAT') idat = png.slice(o + 8, o + 8 + len);
+    o += 12 + len;
+  }
+  const raw = unzlibSync(idat);
+  return { w, h, gray: (x, y) => raw[y * (w * 3 + 1) + 1 + x * 3] };
+}
+
 describe('tilePng', () => {
-  it('turns a saved overview into a grey PNG, and null without one', async () => {
+  const run = async (runner: TileRunner) => {
     const d = mkdtempSync(join(tmpdir(), 'klidar-live-tile-'));
-    const jobs = new JobManager(d, quick, { concurrency: 1, retries: 0 });
+    const jobs = new JobManager(d, runner, { concurrency: 1, retries: 0 });
     const r = jobs.start(TWO, { name: 'Two' });
     if ('error' in r) throw new Error(r.error);
     await jobs.idle(r.data.id);
-    const png = tilePng(jobs, r.data.id, 0);
+    return { jobs, id: r.data.id };
+  };
+
+  it('turns a saved overview into a grey PNG, and null without one', async () => {
+    const { jobs, id } = await run(quick);
+    const png = tilePng(jobs, id, 0);
     expect(png).not.toBeNull();
     expect([...png!.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-    const dv = new DataView(png!.buffer, png!.byteOffset);
-    expect([dv.getUint32(16), dv.getUint32(20)]).toEqual([2, 2]);
-    expect(tilePng(jobs, r.data.id, 0)).toBe(png);
-    expect(tilePng(jobs, r.data.id, 1)).toBeNull();
+    const img = decode(png!);
+    // The 1,800 m core at 50 m a cell: 36 cells a side.
+    expect(Math.abs(img.w - 36)).toBeLessThanOrEqual(1);
+    expect(Math.abs(img.h - 36)).toBeLessThanOrEqual(1);
+    expect(img.gray(10, 10)).toBe(120);
+    expect(tilePng(jobs, id, 0)).toBe(png);
+    expect(tilePng(jobs, id, 1)).toBeNull();
     expect(tilePng(jobs, 'missing', 0)).toBeNull();
+  });
+
+  it('shrinks a full-size overview to a small image', async () => {
+    // 2 m a cell, as a small survey area gets: about 1,000 cells a side.
+    const big: TileRunner = async (t) => ({ candidates: [], sources: ['S'], ...(t.idx === 0 ? { overview: overviewOf(t, 2, (lng) => Math.round(((lng + 95) * 1e4) % 256)) } : {}) });
+    const { jobs, id } = await run(big);
+    expect(jobs.overview(id, 0)!.w).toBeGreaterThanOrEqual(1000);
+    const png = tilePng(jobs, id, 0)!;
+    const img = decode(png);
+    expect(Math.max(img.w, img.h)).toBeLessThanOrEqual(TILE_PX);
+    expect(Math.max(img.w, img.h)).toBeGreaterThanOrEqual(TILE_PX - 1);
+    expect(png.length).toBeLessThan(100_000);
+  });
+
+  it('crops the overview to the tile core, so the image lines up with the tile drawn on the page', async () => {
+    // Inside the core: mid grey, with a dark spot near the south-west corner. The overlap round it: white.
+    let spot: [number, number] = [0, 0];
+    const marked: TileRunner = async (t) => {
+      if (t.idx !== 0) return { candidates: [], sources: ['S'] };
+      const [w, s, e, n] = t.core;
+      spot = [w + 0.08 * (e - w), s + 0.08 * (n - s)];
+      const metres = (lng: number, lat: number) => Math.hypot((lng - spot[0]) * 111000 * Math.cos((lat * Math.PI) / 180), (lat - spot[1]) * 111000);
+      return { candidates: [], sources: ['S'], overview: overviewOf(t, 2, (lng, lat) => (!inCore(lng, lat, t.core) ? 255 : metres(lng, lat) < 45 ? 0 : 128)) };
+    };
+    const { jobs, id } = await run(marked);
+    const img = decode(tilePng(jobs, id, 0)!);
+    let max = 0, n = 0, sx = 0, sy = 0;
+    for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+      const g = img.gray(x, y);
+      max = Math.max(max, g);
+      if (g < 64) { n++; sx += x + 0.5; sy += y + 0.5; }
+    }
+    // None of the white overlap is left, even along the edges.
+    expect(max).toBeLessThan(160);
+    // The spot sits 8% in from the west and 8% up from the south of the core, as it does on the page
+    // (stretching the whole window into the core would put it near 12%).
+    expect(n).toBeGreaterThan(4);
+    expect(Math.abs(sx / n / img.w - 0.08)).toBeLessThan(0.01);
+    expect(Math.abs(sy / n / img.h - 0.92)).toBeLessThan(0.01);
   });
 });

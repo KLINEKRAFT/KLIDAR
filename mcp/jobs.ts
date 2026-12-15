@@ -230,6 +230,13 @@ export class JobManager {
     return list.map((c, i) => ({ ...c, rank: i + 1 }));
   }
 
+  /** How many candidates a job has, at or above minScore when given; nothing is copied or sorted. */
+  countCandidates(id: string, minScore = -Infinity): number {
+    let n = 0;
+    for (const c of this.cands.get(id) ?? []) if (c.score >= minScore) n++;
+    return n;
+  }
+
   cancel(id: string): Result<true> {
     const job = this.jobs.get(id);
     if (!job) return { error: `No job ${id}.` };
