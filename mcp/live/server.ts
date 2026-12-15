@@ -25,7 +25,7 @@ export interface LiveServerDeps {
   hub: LiveHub;
   page: (o: { id: string; token: string; name: string }) => string;
   token?: string;
-  /** The port to try first (the one the page last used); any free port if it is taken or not given. */
+  /** The port to try first (the one the page last used). If it cannot be had, any free port and a fresh token. */
   port?: number;
 }
 
@@ -54,8 +54,9 @@ function tokenMatches(given: string | null, token: Buffer): boolean {
 
 export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer> {
   const { jobs, surveys, hub, page } = deps;
-  const token = deps.token ?? randomBytes(32).toString('hex');
-  const tokenBuf = Buffer.from(token, 'utf8');
+  // Replaced below if the port asked for cannot be had; nothing is served until listen() succeeds.
+  let token = deps.token ?? randomBytes(32).toString('hex');
+  let tokenBuf = Buffer.from(token, 'utf8');
   let port = 0;
   /** Open event streams, so close() can end them. */
   const streams = new Set<() => void>();
@@ -157,10 +158,11 @@ export async function startLiveServer(deps: LiveServerDeps): Promise<LiveServer>
   const wanted = deps.port;
   if (wanted !== undefined && Number.isInteger(wanted) && wanted >= 1024 && wanted <= 65535) {
     try { await listen(wanted); }
-    catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code !== 'EADDRINUSE' && code !== 'EACCES') throw err;
-      // Something else has that port now; the page will need a fresh address, but the token is kept.
+    catch {
+      // Whatever went wrong, a free port will do. Something else may hold that port now and may have seen
+      // the token in an open page's retries, and the page cannot follow to a new port anyway: a new token too.
+      token = randomBytes(32).toString('hex');
+      tokenBuf = Buffer.from(token, 'utf8');
       await listen(0);
     }
   } else {

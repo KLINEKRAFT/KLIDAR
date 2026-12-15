@@ -489,7 +489,7 @@ describe('live server port', () => {
     expect([again.port, again.token]).toEqual([port, 'd'.repeat(64)]);
   });
 
-  it('falls back to a free port when the one asked for is taken, keeping the token, and checks Host on the new port', async () => {
+  it('falls back to a free port and a fresh token when the one asked for is taken, and checks Host on the new port', async () => {
     const { createServer } = await import('node:net');
     const squatter = createServer();
     await new Promise<void>((r) => squatter.listen(0, '127.0.0.1', () => r()));
@@ -500,19 +500,51 @@ describe('live server port', () => {
       open.push(s);
       expect(s.port).not.toBe(taken);
       expect(s.port).toBeGreaterThan(0);
-      expect(s.token).toBe('e'.repeat(64));
+      // Whoever holds the old port may have seen the old token in an open page's retry; it dies here.
+      expect(s.token).not.toBe('e'.repeat(64));
+      expect(s.token).toMatch(/^[0-9a-f]{64}$/);
       expect(s.address).toBe('127.0.0.1');
       const r = deps.jobs.start(TWO, { name: 'Two' });
       if ('error' in r) throw new Error(r.error);
       await deps.jobs.idle(r.data.id);
       const path = `/live/${r.data.id}?t=${s.token}`;
-      expect((await raw(s.port, path, { host: `127.0.0.1:${s.port}` })).status).toBe(200);
+      const host = { host: `127.0.0.1:${s.port}` };
+      expect((await raw(s.port, path, host)).status).toBe(200);
+      expect((await raw(s.port, `/live/${r.data.id}?t=${'e'.repeat(64)}`, host)).status).toBe(403);
       // The port it was asked for is not the one it checks against.
       expect((await raw(s.port, path, { host: `127.0.0.1:${taken}` })).status).toBe(403);
       expect(s.url({ kind: 'job', id: r.data.id })).toBe(`http://127.0.0.1:${s.port}/live/${r.data.id}?t=${s.token}`);
     } finally {
       await new Promise<void>((r) => squatter.close(() => r()));
     }
+  });
+
+  it('falls back to a free port and a fresh token on any listen error for the port asked for', async () => {
+    const net = await import('node:net');
+    const p = await freePort();
+    const listen = net.Server.prototype.listen;
+    const spy = vi.spyOn(net.Server.prototype, 'listen').mockImplementation(function (this: import('node:net').Server, ...args: unknown[]) {
+      if (args[0] === p) {
+        process.nextTick(() => this.emit('error', Object.assign(new Error('address not available'), { code: 'EADDRNOTAVAIL' })));
+        return this;
+      }
+      return (listen as (...a: unknown[]) => import('node:net').Server).apply(this, args);
+    } as typeof listen);
+    try {
+      const s = await startLiveServer({ ...make(), port: p, token: '6'.repeat(64) });
+      open.push(s);
+      expect(s.port).not.toBe(p);
+      expect(s.token).not.toBe('6'.repeat(64));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('keeps the token when it gets the port it asked for', async () => {
+    const p = await freePort();
+    const s = await startLiveServer({ ...make(), port: p, token: '7'.repeat(64) });
+    open.push(s);
+    expect([s.port, s.token]).toEqual([p, '7'.repeat(64)]);
   });
 
   it('ignores a port outside 1024..65535 and takes a free one', async () => {

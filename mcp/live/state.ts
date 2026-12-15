@@ -1,7 +1,7 @@
 // The live view's address, kept between connector starts so a page left open reconnects after Claude
 // Desktop restarts. The file holds the port and the token, so it is made readable by this Mac user only,
 // and a file that others could read is not trusted. It never goes in the reports folder, which may sync.
-import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, basename } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -44,12 +44,15 @@ function valid(v: unknown, now: number): LiveState | null {
  * The saved state if the file is there, readable by this user only and sound; otherwise a fresh token on
  * any free port. `loaded` says which. Never throws.
  */
-export function loadLiveState(path: string, now = Date.now()): { state: LiveState; loaded: boolean } {
+const posix = process.platform !== 'win32';
+const myUid = (): number | undefined => (posix && process.getuid ? process.getuid() : undefined);
+
+export function loadLiveState(path: string, now = Date.now(), uid = myUid()): { state: LiveState; loaded: boolean } {
   try {
     const st = lstatSync(path);
-    // A link or a file others can read is not ours to trust: anyone who read it could open the page.
+    // A link, a file someone else owns or a file others can read is not ours to trust.
     if (!st.isFile()) return { state: freshLiveState(now), loaded: false };
-    if (process.platform !== 'win32' && (st.mode & 0o077) !== 0) return { state: freshLiveState(now), loaded: false };
+    if (posix && ((st.mode & 0o077) !== 0 || (uid !== undefined && st.uid !== uid))) return { state: freshLiveState(now), loaded: false };
     const state = valid(JSON.parse(readFileSync(path, 'utf8')), now);
     if (state) return { state, loaded: true };
   } catch {
@@ -59,12 +62,22 @@ export function loadLiveState(path: string, now = Date.now()): { state: LiveStat
 }
 
 /** Write the state atomically (a temp file in the same folder, then a rename), 0600 in a 0700 folder. Never throws. */
-export function saveLiveState(path: string, state: LiveState): Result<true> {
+export function saveLiveState(path: string, state: LiveState, uid = myUid()): Result<true> {
   const dir = dirname(path);
   const temp = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`);
   let fd: number | null = null;
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (posix) {
+      // A folder others can write to could have the file swapped. Tighten our own; never save into anyone
+      // else's, or into a shared one such as /tmp (sticky).
+      const d = lstatSync(dir);
+      if (!d.isDirectory()) throw Object.assign(new Error('not a folder'), { code: 'ENOTDIR' });
+      if ((d.mode & 0o022) !== 0) {
+        if ((d.mode & 0o1000) !== 0 || (uid !== undefined && d.uid !== uid)) throw Object.assign(new Error('folder not private'), { code: 'EUNSAFE' });
+        chmodSync(dir, 0o700);
+      }
+    }
     fd = openSync(temp, 'wx', 0o600);
     writeSync(fd, JSON.stringify({ port: state.port, token: state.token, created: state.created }) + '\n');
     fsyncSync(fd);

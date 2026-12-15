@@ -88,7 +88,15 @@ About 15 seconds per 2 km tile, several at a time: 25 km2 takes about a minute, 
 
 "Open the live view" starts a small page server on this Mac the first time you ask. It listens on `127.0.0.1` only, so nothing else on your network can reach it, and every request has to carry a random token. The page is one self-contained file that loads nothing from the internet, and it is never sent latitude or longitude: positions are worked out on the connector and sent as plain page units. Pause stops the scan and keeps what it found, and Resume carries on, the same as `cancel_scan` and `resume_scan`.
 
-The address (the port and the token) is kept in `~/.klidar/live-view.json`, which only your Mac user can read, and is reused after a restart, so a page left open reconnects by itself. The token is replaced after 30 days, and the file is ignored and a new token made if it is damaged or other users could read it. The server starts with Claude Desktop only when the live view has been used before and a scan or survey picked up where it left off; otherwise it starts on the first "open the live view". If the old port is taken by then, the server moves to another one and an open page cannot find it: ask "open the live view" again. Anyone who can read that file as your Mac user could open the live view, so keep it to yourself. While a scan or survey is running, `index.html` also gets a "Live view" link, once the live view has been opened.
+The address (the port and the token) is kept in `~/.klidar/live-view.json`, which only your Mac user can read, and is reused after a restart, so a page left open reconnects by itself. The server starts with Claude Desktop only when the live view has been used before and a scan or survey picked up where it left off; otherwise it starts on the first "open the live view".
+
+A new token is made at the first start after 30 days, whenever the saved port is not available (the server then moves to another port, so an open page cannot find it: ask "open the live view" again), and when the file is damaged or other users could read it.
+
+What is left to know:
+
+- Anyone who can read `~/.klidar/live-view.json` as your Mac user could open the live view.
+- A page left open keeps asking the saved port every 10 s while the connector is down. A program on this Mac that takes that port in the meantime, and lets it go before the connector is back, could learn the token.
+- While the server runs, `index.html` in the reports folder holds the same link with the token in it, and that folder may sync to iCloud. The link works only from this Mac.
 
 ## Bulk surveys
 

@@ -19,6 +19,7 @@ import { createLiveController } from './live/controller.js';
 import { defaultStatePath } from './live/state.js';
 import { livePage } from './live/page.js';
 import { createLiveTools } from './live/tools.js';
+import { createShutdown } from './shutdown.js';
 
 declare const __KLIDAR_VERSION__: string;
 
@@ -53,6 +54,14 @@ console.error(`klidar: reports in ${dir}, ${size} scan workers${resumed.length ?
 // A page left open across a restart reconnects only if the server is already listening.
 void live.autoStart(resumed);
 const transport = new StdioServerTransport();
-// Closing the live view first ends its event streams; the exit then takes the listener down with the process.
-transport.onclose = () => { void live.close().catch(() => {}).then(() => pool.close()).then(() => process.exit(0)); };
+// Closing the live view first ends its event streams, then the scan workers stop and the process exits.
+// The SDK's transport does not notice stdin closing, so that and the usual signals ask too; it runs once.
+// Without this an orphaned connector would keep answering the saved live view port.
+const shutdown = createShutdown({ steps: [() => live.close(), () => pool.close()], exit: (code) => process.exit(code) });
+const stop = () => { void shutdown(); };
+transport.onclose = stop;
+process.stdin.on('end', stop);
+process.stdin.on('close', stop);
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);
 await server.connect(transport);

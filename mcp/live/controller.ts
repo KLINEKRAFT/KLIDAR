@@ -46,8 +46,13 @@ export function createLiveController(deps: LiveControllerDeps): LiveController {
     const { state, loaded } = loadLiveState(statePath, now());
     hub ??= new LiveHub(jobs, surveys);
     const s = await start({ jobs, surveys, hub, page, token: state.token, ...(state.port ? { port: state.port } : {}) });
-    // Keep the token's own date, so it is replaced 30 days after it was made, not after the last start.
-    if (!loaded || s.port !== state.port) saveLiveState(statePath, { port: s.port, token: state.token, created: state.created });
+    if (s.token !== state.token) {
+      // The saved port was not available, so the server made a new token: a new date with it.
+      saveLiveState(statePath, { port: s.port, token: s.token, created: new Date(now()).toISOString() });
+    } else if (!loaded || s.port !== state.port) {
+      // Keep the token's own date, so it is replaced 30 days after it was made, not after the last start.
+      saveLiveState(statePath, { port: s.port, token: s.token, created: state.created });
+    }
     return s;
   };
 

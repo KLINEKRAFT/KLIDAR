@@ -290,23 +290,36 @@ describe('live view reconnect across a restart', () => {
     out.mockRestore();
   });
 
-  it('moves to a free port when the saved one is taken, and saves the new port with the same token', async () => {
+  it('moves to a free port with a fresh token when the saved port is taken, saves both, and refuses the old token', async () => {
     const { createServer } = await import('node:net');
     const squatter = createServer();
     await new Promise<void>((res) => squatter.listen(0, '127.0.0.1', () => res()));
     const taken = (squatter.address() as { port: number }).port;
     try {
       const path = statePath();
-      const created = recent();
+      const created = new Date(Date.now() - 5 * 86400_000).toISOString();
       saveLiveState(path, { port: taken, token: '9f'.repeat(32), created });
-      const c = createLiveController({ ...managers(), page, statePath: path });
+      const m = managers();
+      const r = m.jobs.start(TWO, { name: 'Two' });
+      if ('error' in r) throw new Error(r.error);
+      await m.jobs.idle(r.data.id);
+      const c = createLiveController({ ...m, page, statePath: path });
       made.push(c);
       const s = await c.ensureServer();
       expect(s.port).not.toBe(taken);
-      expect(s.token).toBe('9f'.repeat(32));
-      expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ port: s.port, token: '9f'.repeat(32), created });
+      expect(s.token).not.toBe('9f'.repeat(32));
+      const saved = JSON.parse(readFileSync(path, 'utf8'));
+      expect(saved).toMatchObject({ port: s.port, token: s.token });
+      expect(Date.parse(saved.created)).toBeGreaterThan(Date.parse(created));
+      const ok = await fetch(s.url({ kind: 'job', id: r.data.id }));
+      expect(ok.status).toBe(200);
+      await ok.arrayBuffer();
+      const old = await fetch(`http://127.0.0.1:${s.port}/live/${r.data.id}?t=${'9f'.repeat(32)}`);
+      expect(old.status).toBe(403);
+      await old.arrayBuffer();
     } finally {
       await new Promise<void>((res) => squatter.close(() => res()));
     }
   });
+
 });

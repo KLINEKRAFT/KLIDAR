@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultStatePath, loadLiveState, saveLiveState, MAX_AGE_MS } from '../../mcp/live/state';
@@ -98,6 +98,67 @@ describe('live view state', () => {
       expect(r.loaded, mode.toString(8)).toBe(false);
       expect(r.state.token).not.toBe(TOKEN);
     }
+  });
+
+  it.skipIf(!posix)('does not follow a link at the state path, even to a sound file', () => {
+    const dir = tmp();
+    const real = join(dir, 'real.json');
+    plant(real, good());
+    expect(loadLiveState(real, NOW).loaded).toBe(true);
+    const path = join(dir, 'live-view.json');
+    symlinkSync(real, path);
+    const r = loadLiveState(path, NOW);
+    expect(r.loaded).toBe(false);
+    expect(r.state.token).not.toBe(TOKEN);
+  });
+
+  it.skipIf(!posix)('does not trust a file owned by another user', () => {
+    const path = join(tmp(), 'live-view.json');
+    plant(path, good());
+    const me = process.getuid!();
+    expect(loadLiveState(path, NOW, me).loaded).toBe(true);
+    expect(loadLiveState(path, NOW, me + 1).loaded).toBe(false);
+  });
+
+  it.skipIf(!posix)('tightens its own folder to 0700 when others can write to it', () => {
+    const dir = join(tmp(), '.klidar');
+    mkdirSync(dir);
+    chmodSync(dir, 0o777);
+    const path = join(dir, 'live-view.json');
+    expect(saveLiveState(path, good())).toEqual({ data: true });
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(loadLiveState(path, NOW).loaded).toBe(true);
+  });
+
+  it.skipIf(!posix)('does not save into a folder others can write to and it does not own, or a shared sticky one', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const dir = join(tmp(), '.klidar');
+    mkdirSync(dir);
+    chmodSync(dir, 0o777);
+    const r = saveLiveState(join(dir, 'live-view.json'), good(), process.getuid!() + 1);
+    expect('error' in r).toBe(true);
+    expect(existsSync(join(dir, 'live-view.json'))).toBe(false);
+    expect(statSync(dir).mode & 0o777).toBe(0o777);
+    const shared = join(tmp(), 'shared');
+    mkdirSync(shared);
+    chmodSync(shared, 0o1777);
+    expect('error' in saveLiveState(join(shared, 'live-view.json'), good())).toBe(true);
+    expect(statSync(shared).mode & 0o7777).toBe(0o1777);
+    expect(readdirSync(shared)).toEqual([]);
+    errors.mockRestore();
+  });
+
+  it('removes its temp file when the rename fails', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const dir = tmp();
+    const path = join(dir, 'live-view.json');
+    // A folder where the file should go: the write works, the rename cannot replace it.
+    mkdirSync(join(path, 'inside'), { recursive: true });
+    const r = saveLiveState(path, good());
+    expect('error' in r).toBe(true);
+    expect(readdirSync(dir)).toEqual(['live-view.json']);
+    for (const call of errors.mock.calls) expect(call.join(' ')).not.toContain(TOKEN);
+    errors.mockRestore();
   });
 
   it('never throws when the folder cannot be made, and says why', () => {
