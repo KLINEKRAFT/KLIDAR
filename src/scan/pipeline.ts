@@ -56,15 +56,15 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.9.1';
+export const ENGINE_VERSION = '0.9.2';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
 export const PERSIST_M = 0.25;
 export const MIN_SCORE = 30;
 export const MAX_CANDIDATES = 20;
-/** Most large rises (over 60 m) added to a scan's list. */
-export const MAX_LARGE = 5;
+/** Most large rises (over 60 m) added to a scan's list. Five cut off real platform mounds at Moundville, where one scan holds more than that. */
+export const MAX_LARGE = 12;
 /** Lowest peak height that becomes a candidate (target is 0.5 to 4 m). */
 export const MIN_RISE_M = 0.4;
 /** Lowest rise counted as a neighbour by the pimple mound crowd check. */

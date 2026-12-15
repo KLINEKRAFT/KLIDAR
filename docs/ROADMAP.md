@@ -286,6 +286,16 @@ A 1,000 km2 scan on 0.8.1 gave 74 possibilities at 90 or more, nearly all 5 to 1
 - **On the benchmark:** all 31 labelled mounds that scored 70 or more still do; background at 70+ falls from 3.3 to 1.7 per km2 and at 80+ from 1.0 to 0.3.
 - **The cost:** a real mound under 1 m scores up to 10 points lower. The labels are mounds picked by eye at public parks, which are taller and better kept than a ploughed-down mound, so the benchmark cannot show how many low mounds this pushes down.
 
+## Mounds beside ponds, and more large rises (engine 0.9.2, 2026-12-15)
+
+Tracing the Moundville platform mounds the benchmark still missed: three sit 3 to 6 m from a mapped pond (the site's borrow pits hold water and are on the USGS pond map) and lost 50 points as "Pond dam or spoil"; one more is a large rise that lost the same and then fell outside the five large rises a scan lists.
+
+- **Pond check:** counts in full for a rise with roundness of 45% or less and not at all from 65%.
+- **Large rises:** up to 12 per scan, was 5.
+- **On the benchmark:** 35 of 42 labelled mounds score 50 or more (was 31); background is unchanged apart from one more rise at 50+.
+- **The cost:** a round spoil heap beside a pond is no longer marked. The background areas hold 133 pond-marked rises, 39 of them round; clearing those added six to the list at 30+ and one at 50+.
+- **Not done:** one platform is marked "Pond dam" because a drainage channel runs beside it, and the largest (172 m, ragged outline) still takes the full pond penalty. Three Mound City mounds and one at Spiro are still missed.
+
 ## Bulk survey import (built 2026-12-14, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-14-bulk-survey-import-design.md`. Plan: `docs/superpowers/plans/2026-12-14-bulk-survey-import.md`.
