@@ -1,10 +1,12 @@
 // @vitest-environment node
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import { JobManager, type TileRunner } from '../../mcp/jobs';
 import { SurveyManager } from '../../mcp/surveys';
+import { parseSurvey } from '../../mcp/surveyFile';
+import { windowForView } from '../../src/elevation/window';
 import { LiveHub } from '../../mcp/live/hub';
 import { startLiveServer, type LiveServer } from '../../mcp/live/server';
 import { reportRoutes, MAX_BODY } from '../../mcp/report/routes';
@@ -46,7 +48,7 @@ async function setup(over: Partial<ReportDeps> = {}, opts: { retryMs?: number } 
   const aerial = vi.fn(async () => JPEG as Uint8Array | null);
   const deps: ReportDeps = { views: vi.fn(async () => null), panels, relief, points, aerial, ...over };
   const decisions = new DecisionStore(jobs);
-  const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, decisions, deps, ...opts })] });
+  const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, surveys, decisions, deps, ...opts })] });
   open.push(server);
   const r = jobs.start(AREA, { name: 'Demo ground' });
   if ('error' in r) throw new Error(r.error);
@@ -479,5 +481,255 @@ describe('report routes: decisions', () => {
     expect(post.status).toBe(405);
     expect(post.headers.get('allow')).toBe('GET');
     await post.arrayBuffer();
+  });
+});
+
+describe('report routes: the showcase', () => {
+  const build = (base: string, q: string, port: number, origin = `http://127.0.0.1:${port}`) =>
+    fetch(`${base}/showcase${q}`, { method: 'POST', headers: { origin } });
+
+  it('the showcase route writes the kept picks and opens them', async () => {
+    const open = vi.fn(async () => {});
+    const { base, q, id, cands, server, decisions, jobs } = await setup({ open });
+    decisions.set(id, pickId(id, cands[0]), { decision: 'keep' });
+    decisions.set(id, pickId(id, cands[2]), { decision: 'keep' });
+    const res = await build(base, q, server.port);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(await res.json()).toEqual({ ok: true, chapters: 2, reviewed: true });
+    const file = join(jobs.folder(id), 'showcase.html');
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file, 'utf8').match(/<section class="chapter /g)).toHaveLength(2);
+    // Built with coordinates off: the file holds none.
+    for (const c of cands) expect(readFileSync(file, 'utf8')).not.toContain(c.lat.toFixed(3));
+    expect(open).toHaveBeenCalledWith(file);
+    // Nothing kept: the top five, not reviewed.
+    decisions.set(id, pickId(id, cands[0]), null);
+    decisions.set(id, pickId(id, cands[2]), null);
+    expect(await (await build(base, q, server.port)).json()).toEqual({ ok: true, chapters: Math.min(5, cands.length), reviewed: false });
+  });
+
+  it('two presses at the same time share one build and open the file once', async () => {
+    const open = vi.fn(async () => {});
+    // A slow build, so the second press arrives while the first is still building.
+    const panels = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 150));
+      return { panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN };
+    });
+    const { base, q, id, cands, server, decisions, jobs } = await setup({ open, panels });
+    decisions.set(id, pickId(id, cands[0]), { decision: 'keep' });
+    const [a, b] = await Promise.all([build(base, q, server.port), build(base, q, server.port)]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    expect(await a.json()).toEqual({ ok: true, chapters: 1, reviewed: true });
+    expect(await b.json()).toEqual({ ok: true, chapters: 1, reviewed: true });
+    expect(panels).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(join(jobs.folder(id), 'showcase.html'));
+    // A later press builds and opens again.
+    expect((await build(base, q, server.port)).status).toBe(200);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('the showcase route refuses another Origin', async () => {
+    const open = vi.fn(async () => {});
+    const { base, q, id, server, jobs } = await setup({ open });
+    for (const origin of ['http://localhost:' + server.port, 'http://127.0.0.1:1', 'null']) {
+      const res = await build(base, q, server.port, origin);
+      expect(res.status, origin).toBe(403);
+      await res.arrayBuffer();
+    }
+    const none = await new Promise<number>((resolve, reject) => {
+      const r = request({ host: '127.0.0.1', port: server.port, path: `/report/${id}/showcase${q}`, method: 'POST' }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      r.on('error', reject);
+      r.end();
+    });
+    expect(none).toBe(403);
+    const wrong = await fetch(`${base}/showcase?t=wrong`, { method: 'POST', headers: { origin: `http://127.0.0.1:${server.port}` } });
+    expect(wrong.status).toBe(403);
+    await wrong.arrayBuffer();
+    expect(existsSync(join(jobs.folder(id), 'showcase.html'))).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('the showcase route takes only POST with an empty body, and an unknown scan gets 404', async () => {
+    const { base, q, id, server, jobs } = await setup({ open: vi.fn(async () => {}) });
+    const get = await fetch(`${base}/showcase${q}`);
+    expect(get.status).toBe(405);
+    expect(get.headers.get('allow')).toBe('POST');
+    await get.arrayBuffer();
+    const body = await fetch(`${base}/showcase${q}`, { method: 'POST', headers: { origin: `http://127.0.0.1:${server.port}` }, body: '{"picks":{"min_score":0}}' });
+    expect(body.status).toBe(400);
+    await body.arrayBuffer();
+    const gone = await build(`http://127.0.0.1:${server.port}/report/2026-01-01-0000-nothing`, q, server.port);
+    expect(gone.status).toBe(404);
+    await gone.arrayBuffer();
+    expect(existsSync(join(jobs.folder(id), 'showcase.html'))).toBe(false);
+  });
+});
+
+describe('report routes: a survey', () => {
+  // Made-up ground: two 300 m circles and one lone box, nowhere in particular.
+  const nearCorner: TileRunner = async (t) => {
+    const lat = t.core[3] - 300 / 111000, lng = t.core[0] + 300 / (111000 * Math.cos((t.core[3] * Math.PI) / 180));
+    return {
+      candidates: [
+        { lat, lng, outline: [[lng, lat]], score: 70, height_m: 1.2, diameter_m: 18, evidence: ['Round rise'], alt: 'Unknown' },
+        { lat: lat - 0.0005, lng, outline: [[lng, lat]], score: 50, height_m: 0.8, diameter_m: 12, evidence: ['Low rise'], alt: 'Unknown' },
+      ],
+      sources: ['TEST_Lidar_2018'],
+      overview: (() => {
+        const win = windowForView(t.bbox);
+        const w = Math.ceil(win.w / 25), h = Math.ceil(win.h / 25);
+        return { gray: new Uint8Array(w * h).fill(150), w, h, factor: 25, win };
+      })(),
+    };
+  };
+
+  async function surveySetup() {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-report-survey-'));
+    const jobs = new JobManager(d, nearCorner, { concurrency: 2, retries: 0 });
+    const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
+    const deps: ReportDeps = {
+      views: vi.fn(async () => null),
+      panels: vi.fn(async () => ({ panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN })),
+      aerial: vi.fn(async () => JPEG as Uint8Array | null),
+    };
+    const decisions = new DecisionStore(jobs);
+    const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, surveys, decisions, deps })] });
+    open.push(server);
+    const parsed = parseSurvey(JSON.stringify({ name: 'Test survey', areas: [{ name: 'Spot 1', lat: 30.0, lng: -100.0, radius_m: 300 }, { name: 'Spot 2', lat: 30.1, lng: -100.0, radius_m: 300 }] }));
+    if ('error' in parsed) throw new Error(parsed.error);
+    const s = surveys.start(parsed.data);
+    await surveys.idle(s.id);
+    const lone = jobs.start({ west: -100.05, south: 31.0, east: -100.0, north: 31.05 }, { name: 'Lone ground' });
+    if ('error' in lone) throw new Error(lone.error);
+    await jobs.idle(lone.data.id);
+    const all = surveys.candidates(s.id);
+    const q = `?t=${server.token}`;
+    const root = `http://127.0.0.1:${server.port}/report`;
+    return { d, jobs, surveys, decisions, server, s: surveys.get(s.id)!, all, lone: lone.data.id, q, root, base: `${root}/${s.id}` };
+  }
+
+  it('the survey data has every area\'s picks and no latitude or longitude', async () => {
+    const { base, q, all, s } = await surveySetup();
+    expect(all.length).toBe(4);
+    const res = await fetch(`${base}/data${q}`);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain('"lat"');
+    expect(body).not.toContain('"lng"');
+    const data = JSON.parse(body) as ReportData;
+    expect(data.kind).toBe('survey');
+    expect(data.id).toBe(s.id);
+    expect(data.picks.map((p) => p.rank)).toEqual([1, 2, 3, 4]);
+    expect(new Set(data.picks.map((p) => p.area))).toEqual(new Set([0, 1]));
+    expect((data.facts as { areas: unknown[] }).areas).toHaveLength(2);
+    expect(data.overview).toBe(`/report/${s.id}/overview.png${q}`);
+    expect(data.overviewAerial).toBeUndefined();
+    const page = await fetch(`${base}${q}`);
+    const html = await page.text();
+    expect(html).toContain('Test survey');
+    // Labelled for a survey from the start, not only once the data has come.
+    expect(html).toContain('<span id="big-cap" class="cap">TILES SCANNED</span>');
+  });
+
+  it('an area scan named like its survey keeps its own report', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-report-same-name-'));
+    const jobs = new JobManager(d, nearCorner, { concurrency: 1, retries: 0 });
+    const surveys = new SurveyManager(d, jobs);
+    const deps: ReportDeps = { views: vi.fn(async () => null), aerial: vi.fn(async () => null) };
+    const server = await startLiveServer({ jobs, surveys, hub: new LiveHub(jobs, surveys), page: () => '', routes: [reportRoutes({ jobs, surveys, decisions: new DecisionStore(jobs), deps })] });
+    open.push(server);
+    const parsed = parseSurvey(JSON.stringify({ name: 'Bend', areas: [{ name: 'Bend', lat: 30.0, lng: -100.0, radius_m: 300 }] }));
+    if ('error' in parsed) throw new Error(parsed.error);
+    const s = surveys.start(parsed.data);
+    await surveys.idle(s.id);
+    const area = surveys.get(s.id)!.areas[0].jobId!;
+    expect(area).not.toBe(s.id);
+    const q = `?t=${server.token}`;
+    const scan = await (await fetch(`http://127.0.0.1:${server.port}/report/${area}/data${q}`)).json() as ReportData;
+    expect(scan.kind).toBe('scan');
+    expect(scan.id).toBe(area);
+    const whole = await (await fetch(`http://127.0.0.1:${server.port}/report/${s.id}/data${q}`)).json() as ReportData;
+    expect(whole.kind).toBe('survey');
+  });
+
+  it('the survey map is drawn once and kept until more tiles are read', async () => {
+    const { base, q, jobs, surveys, s } = await surveySetup();
+    const read = vi.spyOn(jobs, 'overview');
+    const a = await fetch(`${base}/overview.png${q}`);
+    expect(a.status).toBe(200);
+    expect(a.headers.get('content-type')).toBe('image/png');
+    const first = new Uint8Array(await a.arrayBuffer());
+    const calls = read.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    for (let i = 0; i < 3; i++) {
+      const b = await fetch(`${base}/overview.png${q}`);
+      expect(new Uint8Array(await b.arrayBuffer())).toEqual(first);
+    }
+    expect((await fetch(`${base}/data${q}`)).status).toBe(200);
+    expect(read.mock.calls.length).toBe(calls);
+    expect(existsSync(join(surveys.folder(s.id), 'cache', 'overview.png'))).toBe(true);
+    const photo = await fetch(`${base}/aerial.jpg${q}`);
+    expect(photo.status).toBe(404);
+    await photo.arrayBuffer();
+  });
+
+  it('a decision on a survey pick is saved in its own scan\'s folder', async () => {
+    const { base, q, server, all, jobs, decisions, surveys, s } = await surveySetup();
+    const c = all.find((x) => x.area === 'Spot 2')!;
+    const p = pickId(c.jobId, c);
+    const res = await decide(base, q, server.port, { pick: p, decision: 'keep' });
+    expect(res.status).toBe(200);
+    const answer = await res.json() as { ok: boolean; counts: { reviewed: number; keep: number } };
+    expect(answer.counts).toMatchObject({ reviewed: 1, keep: 1 });
+    expect(decisions.all(c.jobId)[p]?.decision).toBe('keep');
+    expect(existsSync(join(jobs.folder(c.jobId), 'decisions.json'))).toBe(true);
+    const other = all.find((x) => x.area === 'Spot 1')!;
+    expect(decisions.all(other.jobId)).toEqual({});
+    expect(existsSync(join(surveys.folder(s.id), 'decisions.json'))).toBe(false);
+    // The pick's detail and pictures come through the survey's own address.
+    const detail = await fetch(`${base}/pick/${p}${q}`);
+    expect(detail.status).toBe(200);
+    const dj = await detail.json() as PickDetail;
+    expect(dj.panels?.hillshade).toBe(`/report/${s.id}/pick/${p}/hillshade.png${q}`);
+    const png = await fetch(`${base}/pick/${p}/hillshade.png${q}`);
+    expect(png.status).toBe(200);
+    await png.arrayBuffer();
+  });
+
+  it('the same decision shows when that scan\'s own report is opened', async () => {
+    const { base, q, root, server, all } = await surveySetup();
+    const c = all[1];
+    const p = pickId(c.jobId, c);
+    expect((await decide(base, q, server.port, { pick: p, decision: 'reject', reason: 'pond' })).status).toBe(200);
+    const own = await (await fetch(`${root}/${c.jobId}/data${q}`)).json() as ReportData;
+    const mine = own.picks.find((x) => x.id === p)!;
+    expect(mine.decision).toBe('reject');
+    expect(mine.reason).toBe('pond');
+    const again = await (await fetch(`${base}/data${q}`)).json() as ReportData;
+    expect(again.picks.find((x) => x.id === p)?.decision).toBe('reject');
+    expect(again.counts).toMatchObject({ reviewed: 1, reject: 1 });
+  });
+
+  it('a survey\'s pick that is not in it gives 404', async () => {
+    const { base, q, server, jobs, lone, decisions } = await surveySetup();
+    const stranger = pickId(lone, jobs.candidates(lone)[0]);
+    for (const tail of [`/pick/${stranger}`, `/pick/${stranger}/hillshade.png`, `/pick/${stranger}/aerial.jpg`, '/pick/0123456789ab']) {
+      const res = await fetch(`${base}${tail}${q}`);
+      expect(res.status, tail).toBe(404);
+      await res.arrayBuffer();
+    }
+    const res = await decide(base, q, server.port, { pick: stranger, decision: 'keep' });
+    expect(res.status).toBe(404);
+    await res.arrayBuffer();
+    expect(decisions.all(lone)).toEqual({});
+  });
+
+  it('the coordinates route gives every area\'s picks', async () => {
+    const { base, q, all } = await surveySetup();
+    const m = await (await fetch(`${base}/coords${q}`)).json() as Record<string, [number, number]>;
+    expect(Object.keys(m).sort()).toEqual(all.map((c) => pickId(c.jobId, c)).sort());
   });
 });

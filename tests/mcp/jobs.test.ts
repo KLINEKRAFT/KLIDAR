@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { JobManager, type TileRunner, type TileOutcome, type TileEvent } from '../../mcp/jobs';
 import type { HuntTile } from '../../src/hunt/tiles';
 
-const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+// Made-up ground: a small box with no known site in it.
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.045 };
 const centre = (t: HuntTile): [number, number] => [(t.core[0] + t.core[2]) / 2, (t.core[1] + t.core[3]) / 2];
 
 /** One candidate in the middle of every tile, scored by tile index. */
@@ -29,7 +30,7 @@ describe('JobManager', () => {
   it('scans every tile of an area, ranks candidates by score and saves them', async () => {
     const d = dir();
     const jobs = new JobManager(d, fakeRunner(), { concurrency: 3, retries: 0 });
-    const r = jobs.start(AREA, { name: 'Ocala test' });
+    const r = jobs.start(AREA, { name: 'Demo test' });
     if ('error' in r) throw new Error(r.error);
     expect(r.data.tiles).toBe(9);
     await jobs.idle(r.data.id);
@@ -205,7 +206,7 @@ describe('JobManager with an outline', () => {
 
 describe('tile events', () => {
   // A box well under one tile across: exactly one tile.
-  const SMALL = { west: -81.74, south: 29.2, east: -81.735, north: 29.205 };
+  const SMALL = { west: -100.03, south: 30.02, east: -100.025, north: 30.025 };
   const gate = () => { let open!: () => void; const p = new Promise<void>((r) => { open = r; }); return { p, open }; };
 
   it('emits start then finish for each tile', async () => {

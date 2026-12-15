@@ -4,7 +4,7 @@ import { lawsFor, stateFor } from '../../mcp/laws';
 describe('laws for an area', () => {
   it('finds Oklahoma and Florida by a rough box, and nothing elsewhere', () => {
     expect(stateFor([-96.0, 36.0, -95.9, 36.1])).toBe('OK');
-    expect(stateFor([-81.76, 29.18, -81.71, 29.23])).toBe('FL');
+    expect(stateFor([-81.8, 29.2, -81.7, 29.3])).toBe('FL');
     expect(stateFor([-90.2, 38.6, -90.1, 38.7])).toBeNull();
   });
 

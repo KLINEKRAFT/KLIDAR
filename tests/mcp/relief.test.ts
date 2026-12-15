@@ -35,19 +35,19 @@ describe('the lidar file lookup is shared between nearby spots', () => {
   it('asks the index once for two windows in the same 5 km cell, and again for one far away', async () => {
     const find = vi.fn(async (_b: number[]) => tiles);
     const look = sharedLookup(find);
-    expect(await look([-94.571, 35.311, -94.569, 35.313])).toBe(tiles);
-    await look([-94.561, 35.321, -94.559, 35.323]);
+    expect(await look([-100.021, 30.011, -100.019, 30.013])).toBe(tiles);
+    await look([-100.011, 30.021, -100.009, 30.023]);
     expect(find).toHaveBeenCalledTimes(1);
     // The question asked covers the whole cell, so the answer holds for every window inside it.
-    expect(find.mock.calls[0][0]).toEqual([-94.6, 35.3, -94.55, 35.35]);
-    await look([-94.371, 35.311, -94.369, 35.313]);
+    expect(find.mock.calls[0][0]).toEqual([-100.05, 30.0, -100.0, 30.05]);
+    await look([-99.821, 30.011, -99.819, 30.013]);
     expect(find).toHaveBeenCalledTimes(2);
   });
 
   it('a failed lookup is asked again next time', async () => {
     const find = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(tiles);
     const look = sharedLookup(find);
-    await expect(look([-94.571, 35.311, -94.569, 35.313])).rejects.toThrow('down');
-    expect(await look([-94.571, 35.311, -94.569, 35.313])).toBe(tiles);
+    await expect(look([-100.021, 30.011, -100.019, 30.013])).rejects.toThrow('down');
+    expect(await look([-100.021, 30.011, -100.019, 30.013])).toBe(tiles);
   });
 });

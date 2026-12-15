@@ -67,8 +67,9 @@ The tools:
 | `list_jobs` | The scans saved on this Mac. |
 | `list_candidates` | Possibilities best first, with score, position, size, look-alike, evidence and the decision you made in the report ("decision: kept", "decision: not sure", "decision: rejected (pond dam or spoil)"). `decision` lists only the picks kept (`keep`), not sure (`unsure`), rejected (`reject`), or not decided yet (`none`). |
 | `candidate_views` | Pictures of up to 6 possibilities: hillshade, openness and 0.25 m contours. |
-| `write_report` | Shows the report, the overview map and the top candidate sheets in the chat, and saves `report.md`, the interactive `report.html`, `overview.png` and the sheets in the job folder. `coordinates: false` leaves every latitude and longitude out of `report.html`. The file shows the decisions as they stood when it was written. |
-| `open_report` | Opens the interactive report in your browser through the connector's page server, where Keep, Not sure and Reject are saved. It does not need `write_report` first. If the page server cannot start, it opens the saved `report.html` instead. |
+| `write_report` | Shows the report, the overview map and the top candidate sheets in the chat, and saves `report.md`, the interactive `report.html`, `overview.png` and the sheets in the job folder. `coordinates: false` leaves every latitude and longitude, and the lidar project name, out of `report.html`; the scan, survey and area names stay. The file shows the decisions as they stood when it was written. With `survey_id` in place of `job_id` it writes `survey.html` in the survey folder (see Bulk surveys). |
+| `open_report` | Opens the interactive report in your browser through the connector's page server, where Keep, Not sure and Reject are saved. It does not need `write_report` first. If the page server cannot start, it opens the saved `report.html` (`survey.html` for a survey) instead. Takes `job_id` or `survey_id`. |
+| `write_showcase` | Writes `showcase.html` in the scan's folder (the survey's folder with `survey_id`) and opens it: a picture page of the best possibilities. By default the chapters are the picks you kept; with nothing kept, the top five by score, marked as not reviewed. `picks` takes a rule instead (`min_score`, `limit`, `ranks`), `doubts` sets a pick's main doubt by rank, and `title` sets the page title. Coordinates are left out unless `include_coordinates: true`. |
 | `resume_scan` | Carries on with a stopped scan and retries tiles that could not be read. |
 | `rescan_area` | Scans the same ground as an earlier scan again on the current engine. The earlier scan is kept. |
 | `cancel_scan` | Stops a scan and keeps what it found. |
@@ -131,6 +132,16 @@ Each area has exactly one shape: a centre (`lat`, `lng`, optional `radius_m` fro
 
 Two areas are scanned at a time. Each area becomes an ordinary scan job, kept inside the survey's folder at `surveys/<id>/areas/`, so `candidate_views`, `write_report` and `open_report` work on it with the job id that `survey_candidates` gives. The survey itself is kept in `surveys/<id>/` inside the reports folder and carries on after Claude Desktop is reopened. Areas with no 1 m lidar are only found out once scanned, and are listed by `survey_status`.
 
+### The survey report
+
+`write_report`, `open_report` and `write_showcase` take a `survey_id` in place of a `job_id` (give one or the other, never both) and then work across every area of the survey.
+
+- **What it shows.** The top is the run summary: the tiles scanned as the large number, then the possibilities, how many score 60 or more and how many you have reviewed, and under the hairline one line per area with its tiles, the minutes it took (or its state while it is not finished) and a hairline bar scaled to the largest area. Below it are the same map, list and review as one scan's report, across every area: the map is the survey's real tile layout, as the live view draws it once finished, with unread and no-lidar tiles left blank, and the list is the ranked list `survey_candidates` gives, each row with its area's name. There is no aerial photo of the survey map; the LIDAR to AERIAL slider appears with the selected possibility and fades only its close-up.
+- **The saved file.** `write_report` with a `survey_id` writes `survey.html` in the survey folder, beside `survey.md`, with the top possibilities across the survey in full (`top`, 10 by default), and shows the survey map in the chat. Like `report.html` it is a read-only snapshot that loads nothing from the internet.
+- **The served page.** `open_report` with a `survey_id` (or Review survey in the index) opens the survey through the page server. Its addresses are `/report/<survey id>/...`, the same routes as a scan's: the page, its data, the survey map as `overview.png`, a possibility's detail and pictures under `pick/<id>/`, the coordinates, `decide` and `showcase`. The survey map is drawn once and kept in the survey's `cache/` folder until an area reads more tiles. A possibility's pictures, points and aerial photo are kept in the folder of the area scan it belongs to, as they are for that scan's own report.
+- **Decisions.** Each area is its own scan, so Keep, Not sure and Reject on the survey page are saved in `decisions.json` in that area scan's folder. The same decision shows in that scan's own report, in `list_candidates` and in `survey_candidates`, and the other way round.
+- **The showcase.** `write_showcase` with a `survey_id`, or BUILD SHOWCASE on the served survey page, writes `showcase.html` in the survey folder from the picks kept in every area, best first. Ranks in `picks` and `doubts` are the survey's overall ranks, the hero and plate 0 are the survey map, and without coordinates the title is "Survey of" and the date and no area name is in the file.
+
 ## The interactive report
 
 The report is one page that opens two ways.
@@ -144,13 +155,23 @@ What the page shows:
 
 - At the top: the scan's name, date, tiles and engine, the number of possibilities, how many score 60 or more, the top score, and how many were too large to judge; on the served page, how many you have reviewed, kept and marked not sure.
 - The hillshade of the scanned ground with a ring on every possibility, beside the ranked list (rank, size and height, look-alike, score and a hairline score bar). Selecting a ring or a row selects the same possibility in both. Sort by score, size or height; filter by lowest score and look-alike.
-- Under the map a slider from LIDAR to AERIAL fades a USGS aerial photo over the hillshade, and over the selected possibility's hillshade. With no aerial photo the slider is not shown. In the file, all the photos are asked for at once when the report starts; any not in within 20 seconds is left out and the report is written all the same. Photos already kept in the scan's `aerial/` folder are always used, so writing the report again fills in ones that were late.
+- Under the map a slider from LIDAR to AERIAL fades a USDA aerial photo over the hillshade, and over the selected possibility's hillshade. With no aerial photo the slider is not shown. In the file, all the photos are asked for at once when the report starts; any not in within 20 seconds is left out and the report is written all the same. Photos already kept in the scan's `aerial/` folder are always used, so writing the report again fills in ones that were late.
 - The selected possibility, below: hillshade, openness and 0.25 m contours with its size drawn as a ring, the score parts as bars (scales, dome, roundness, height, then what was taken off), the evidence lines, its coordinates with Copy and a Hide coordinates switch, and the lidar points in 3D as on the phone: drag to turn and tilt, pinch or use Zoom to move in, colour by height, class or brightness, stretch the height, and split the classes into layers. If the points cannot be read in time, a simpler turning relief of the ground is shown instead.
 - In the file, the top possibilities (the `top` of `write_report`, 10 unless you ask for up to 30) are there in full. The rest show their row and ring and the line "Open through Claude to see this pick."
-- With `coordinates: false` the file holds no latitude or longitude at all, not only hidden ones.
+- With `coordinates: false` the file holds no latitude or longitude at all, not only hidden ones, and no lidar project name (the 3D view's line shows only the year). The scan, survey and area names stay: for a page to show others, use `write_showcase`.
 - The laws and the reporting number are in `report.md` and the chat report, not on this page.
 
 Pictures sent to the chat are kept small so the chat can carry them: the overview is a reduced copy, and the sheets stop when the limit is reached. The full-size files are always in the folder. The chat pictures and `overview.png` keep their numbered marks; the page draws its own rings.
+
+## The showcase
+
+`write_showcase`, or BUILD SHOWCASE at the right of the served report's top line, writes `showcase.html` in the scan's folder and opens it. Like the saved report it is one self-contained page that loads nothing from the internet and is never uploaded.
+
+- **Which picks.** The picks you kept, best first, up to twelve. With nothing kept, the top five by score, and the page says they are not reviewed. Claude can pass a rule instead, such as everything scoring 85 or more, a limit, or named ranks, so a result asked for in the chat is built by this tool and not by hand. A rule that matches nothing writes nothing and says so, and so does a scan with no possibilities.
+- **Each chapter.** The hillshade with an aerial photo swipe, the openness and contours, the 3D view of the points (it turns slowly by itself, and stops when reduced motion is on), the score, the size, up to three evidence lines and the main doubt: your note for that pick, else the doubt Claude passed for it, else the engine's look-alike, else the weakest score part.
+- **Print version.** A light folio for paper: a title page, the overview with numbered marks, a ledger of every pick and one plate per chapter.
+- **Coordinates are off by default.** The file then holds no latitude or longitude, no area box, no scan name (the title is "Scan of" and the date unless you set one) and no lidar project name, which often carries a place name; evidence lines pass through the same scrub as the review file. `include_coordinates: true` puts them in. The button always builds without coordinates.
+- **What that does not do.** A showcase without coordinates is still not anonymous: someone who knows the ground could match the aerial photo or the hillshade. The tool's answer says so every time.
 
 ## What the scan looks for
 
@@ -170,7 +191,7 @@ Pictures sent to the chat are kept small so the chat can carry them: the overvie
 
 ## Keeping the reports folder in order
 
-`index.html` at the top of the reports folder lists every survey and scan with its date, state, counts and a link to its saved report (Report), and while the page server runs a Review link to the served report where decisions are made. The connector rewrites it when a scan stops and when it starts; "Open the KLIDAR index" opens it. It shows no coordinates and loads nothing from the internet.
+`index.html` at the top of the reports folder lists every survey and scan with its date, state, counts and a link to its saved report (Report), and while the page server runs a Review link to the served report where decisions are made. A survey's line also links to its saved `survey.html` (Survey report) once written, and to its served report across every area (Review survey). The connector rewrites it when a scan stops and when it starts; "Open the KLIDAR index" opens it. It shows no coordinates and loads nothing from the internet.
 
 The folder is laid out like this (names made up):
 

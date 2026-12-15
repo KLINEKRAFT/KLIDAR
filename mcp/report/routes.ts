@@ -1,7 +1,10 @@
-// The report's routes on the page server: the page in served mode, its data, and each pick's detail and
-// pictures on demand. Everything a pick needs from the lidar is read once and kept in the scan's folder
-// under cache/<pick>/, and requests for the same pick at the same time share one read. Nothing here sends
-// latitude or longitude except the coords route, which the page asks for only when Show coordinates is pressed.
+// The report's routes on the page server: the page in served mode, its data, each pick's detail and
+// pictures on demand, and the POSTs that save a decision and build the showcase. Every route takes a scan id
+// or a survey id. A survey's picks are found in the scan they belong to (jobOf), and their pictures and
+// decisions are kept in that scan's folder, so a scan's own report and its survey's show the same. Everything a pick needs
+// from the lidar is read once and kept in the scan's folder under cache/<pick>/, and requests for the same
+// pick at the same time share one read. Nothing here sends latitude or longitude except the coords route,
+// which the page asks for only when Show coordinates is pressed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
@@ -13,11 +16,13 @@ import type { DecisionStore } from '../decisions.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { pickId } from '../pickId.js';
 import { CSP, type PageRoute, type RouteCtx } from '../live/server.js';
+import type { Survey, SurveyManager } from '../surveys.js';
 import { POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull } from '../tools.js';
-import { factsFor, summarise, REJECT_REASONS, type DecisionKind, type ReliefPatch, type ReportData } from './data.js';
+import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type ReliefPatch, type ReportData } from './data.js';
 import { reportPage } from './page.js';
 import { aerialOf, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
-import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
+import { composeSurveyMap, surveyFacts, surveySummaries } from './surveyData.js';
+import { AERIAL_BUDGET_MS, SHOWCASE_EMPTY, SURVEY_SHOWCASE_EMPTY, pngSize, writeShowcase, writeSurveyShowcase, type ReportDeps, type ShowcaseOutcome } from './tools.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const PICK = /^[0-9a-f]{12}$/;
@@ -75,17 +80,11 @@ const keep = (dir: string, name: string, body: string | Uint8Array) => {
   try { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), body); } catch { /* served without keeping */ }
 };
 
-/** Width and height from a PNG's header. */
-const pngSize = (png: Uint8Array): { w: number; h: number } => {
-  const v = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  return { w: v.getUint32(16), h: v.getUint32(20) };
-};
-
 /** How long a points or aerial request that came to nothing is remembered before it is tried again. */
 export const RETRY_AFTER_MS = 5 * 60_000;
 
-export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; deps: ReportDeps; retryMs?: number; now?: () => number }): PageRoute {
-  const { jobs, decisions, deps } = d;
+export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; decisions: DecisionStore; deps: ReportDeps; retryMs?: number; now?: () => number }): PageRoute {
+  const { jobs, surveys, decisions, deps } = d;
   const retryMs = d.retryMs ?? RETRY_AFTER_MS;
   const now = d.now ?? Date.now;
   const lidarLimit = deps.sheetTimeoutMs ?? SHEET_TIMEOUT_MS;
@@ -194,10 +193,89 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
     return png;
   };
 
-  const handle = async (c: RouteCtx, job: Job, sub: string | undefined, p: string | undefined, file: string | undefined): Promise<void> => {
+  // A survey's map and its pick index change only when an area reads more tiles, so both are kept until then.
+  const surveyStamp = (s: Survey) => s.areas.map((a) => {
+    const j = a.jobId ? jobs.get(a.jobId) : undefined;
+    return j ? `${j.id}:${j.state}:${j.done.length}:${j.failed.length}` : '-';
+  }).join('|');
+  const maps = new Map<string, { stamp: string; png: Uint8Array }>();
+  /** The survey map, drawn once and kept in memory and as cache/overview.png in the survey's folder until more tiles are read. */
+  const surveyMap = (s: Survey): Uint8Array => {
+    const stamp = surveyStamp(s);
+    const had = maps.get(s.id);
+    if (had && had.stamp === stamp) return had.png;
+    const dir = join(surveys.folder(s.id), 'cache');
+    const key = readBytes(join(dir, 'overview.key'));
+    let png = key && Buffer.from(key).toString('utf8') === stamp ? readBytes(join(dir, 'overview.png')) : null;
+    if (!png) {
+      png = encodePng(composeSurveyMap(s, jobs, surveys).image);
+      keep(dir, 'overview.png', png);
+      keep(dir, 'overview.key', stamp);
+    }
+    maps.set(s.id, { stamp, png });
+    return png;
+  };
+  const indexes = new Map<string, { stamp: string; jobOf: Map<string, string> }>();
+  /** Which scan each of the survey's picks belongs to, by pick id. */
+  const jobOfSurvey = (s: Survey, fresh?: Map<string, string>): Map<string, string> => {
+    const stamp = surveyStamp(s);
+    const had = indexes.get(s.id);
+    if (!fresh && had && had.stamp === stamp) return had.jobOf;
+    const jobOf = fresh ?? surveySummaries(s, jobs, surveys, decisions).jobOf;
+    indexes.set(s.id, { stamp, jobOf });
+    return jobOf;
+  };
+  /** Decisions over every pick still in the survey, each counted in its own scan. */
+  const surveyCounts = (s: Survey): DecisionCounts => {
+    const byJob = new Map<string, string[]>();
+    for (const [id, jobId] of jobOfSurvey(s)) {
+      const l = byJob.get(jobId);
+      if (l) l.push(id); else byJob.set(jobId, [id]);
+    }
+    const out: DecisionCounts = { reviewed: 0, keep: 0, unsure: 0, reject: 0 };
+    for (const [jobId, ids] of byJob) {
+      const c = decisions.counts(jobId, ids);
+      out.reviewed += c.reviewed; out.keep += c.keep; out.unsure += c.unsure; out.reject += c.reject;
+    }
+    return out;
+  };
+
+  /** A survey's own routes: its page, data, map and coordinates. A pick's routes go to its scan (handle). */
+  const handleSurvey = async (c: RouteCtx, s: Survey, sub: string | undefined): Promise<void> => {
     const { res, send, json, token } = c;
     const q = `?t=${token}`;
-    const at = (tail: string) => `/report/${job.id}${tail}${q}`;
+    if (sub === undefined) return send(res, 200, reportPage({ mode: 'served', id: s.id, token, name: s.name, kind: 'survey' }), HTML);
+    if (sub === 'data') {
+      const { w, h } = pngSize(surveyMap(s));
+      const { picks, jobOf } = surveySummaries(s, jobs, surveys, decisions);
+      jobOfSurvey(s, jobOf);
+      const data: ReportData = {
+        kind: 'survey', id: s.id, facts: surveyFacts(s, jobs, surveys, decisions), overview: `/report/${s.id}/overview.png${q}`, aspect: h / w,
+        picks, details: {}, reasons: REJECT_REASONS, coordinates: false, written: new Date().toISOString(), counts: surveyCounts(s),
+      };
+      return json(res, 200, data);
+    }
+    if (sub === 'overview.png') return send(res, 200, surveyMap(s), PNG);
+    if (sub === 'coords') {
+      const all: Record<string, [number, number]> = {};
+      for (const x of surveys.candidates(s.id)) all[pickId(x.jobId, x)] = [x.lat, x.lng];
+      return json(res, 200, all);
+    }
+    // No aerial photo of the survey map: the slider fades the selected pick's close-up only.
+    return send(res, 404, 'Not found');
+  };
+
+  /** The scan a survey's pick belongs to, or undefined when the pick is not in the survey. */
+  const scanOf = (s: Survey, p: string): Job | undefined => {
+    const jobId = jobOfSurvey(s).get(p);
+    return jobId ? jobs.get(jobId) : undefined;
+  };
+
+  /** self is the id in the page's own addresses: the scan's, or the survey's when the page is a survey's. */
+  const handle = async (c: RouteCtx, job: Job, self: string, sub: string | undefined, p: string | undefined, file: string | undefined): Promise<void> => {
+    const { res, send, json, token } = c;
+    const q = `?t=${token}`;
+    const at = (tail: string) => `/report/${self}${tail}${q}`;
     const notFound = () => send(res, 404, 'Not found');
     const cands = jobs.candidates(job.id);
 
@@ -263,31 +341,93 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
     return png ? send(res, 200, png, PNG) : notFound();
   };
 
+  /** A decide request's body, checked; null when it has already been answered with an error. */
+  type Ask = { pick: string; decision: DecisionKind | null; reason?: string; note?: string };
+  const readDecision = async (c: RouteCtx): Promise<Ask | null> => {
+    const { res, send } = c;
+    const body = await readBody(c.req);
+    if (body === 'too-large') {
+      res.once('finish', () => c.req.destroy());
+      send(res, 413, 'Too large', { connection: 'close' });
+      return null;
+    }
+    const bad = (code: number, t: string) => { send(res, code, t); return null; };
+    if (body === 'failed') return bad(400, 'Bad request');
+    let v: unknown;
+    try { v = JSON.parse(body); } catch { return bad(400, 'Bad JSON'); }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return bad(400, 'Bad request');
+    const o = v as Record<string, unknown>;
+    if (typeof o.pick !== 'string' || !('decision' in o) || !KINDS.includes(o.decision as DecisionKind | null)) return bad(400, 'Bad request');
+    if ((o.reason !== undefined && typeof o.reason !== 'string') || (o.note !== undefined && typeof o.note !== 'string')) return bad(400, 'Bad request');
+    // A malformed id is treated as one that is not in this scan.
+    if (!PICK.test(o.pick)) return bad(404, 'Not found');
+    return {
+      pick: o.pick, decision: o.decision as DecisionKind | null,
+      ...(o.reason !== undefined ? { reason: o.reason as string } : {}), ...(o.note !== undefined ? { note: o.note as string } : {}),
+    };
+  };
+  /** Saves the decision in the pick's own scan; false when the pick is not in it. */
+  const save = (c: RouteCtx, job: Job, a: Ask): { ok: true } | { failed: true } | null => {
+    const live = jobs.candidates(job.id).map((x) => pickId(job.id, x));
+    if (!live.includes(a.pick)) return null;
+    const r = decisions.set(job.id, a.pick, a.decision === null ? null : {
+      decision: a.decision, ...(a.reason !== undefined ? { reason: a.reason } : {}), ...(a.note !== undefined ? { note: a.note } : {}),
+    });
+    if ('error' in r) { c.json(c.res, 500, { error: r.error }); return { failed: true }; }
+    return { ok: true };
+  };
+
   /** POST /report/<id>/decide: saves or clears one pick's decision and answers with the fresh counts. Last write wins. */
   const decide = async (c: RouteCtx, job: Job): Promise<void> => {
+    const a = await readDecision(c);
+    if (!a) return;
+    const r = save(c, job, a);
+    if (!r) return c.send(c.res, 404, 'Not found');
+    if ('failed' in r) return;
+    return c.json(c.res, 200, { ok: true, counts: decisions.counts(job.id, jobs.candidates(job.id).map((x) => pickId(job.id, x))) });
+  };
+  /** The same for a survey: the decision goes to the scan the pick belongs to; the counts are the survey's. */
+  const decideSurvey = async (c: RouteCtx, s: Survey): Promise<void> => {
+    const a = await readDecision(c);
+    if (!a) return;
+    const job = scanOf(s, a.pick);
+    const r = job ? save(c, job, a) : null;
+    if (!r) return c.send(c.res, 404, 'Not found');
+    if ('failed' in r) return;
+    return c.json(c.res, 200, { ok: true, counts: surveyCounts(s) });
+  };
+
+  /**
+   * POST /report/<id>/showcase, with an empty body: writes showcase.html from the kept picks (the top five when
+   * nothing is kept), coordinates left out, and opens it. Presses at the same time share one build, and the file is
+   * opened once for it.
+   */
+  const showcase = async (c: RouteCtx, t: { job: Job } | { survey: Survey }): Promise<void> => {
     const { res, send, json } = c;
     const body = await readBody(c.req);
     if (body === 'too-large') {
       res.once('finish', () => c.req.destroy());
       return send(res, 413, 'Too large', { connection: 'close' });
     }
-    if (body === 'failed') return send(res, 400, 'Bad request');
-    let v: unknown;
-    try { v = JSON.parse(body); } catch { return send(res, 400, 'Bad JSON'); }
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return send(res, 400, 'Bad request');
-    const o = v as Record<string, unknown>;
-    if (typeof o.pick !== 'string' || !('decision' in o) || !KINDS.includes(o.decision as DecisionKind | null)) return send(res, 400, 'Bad request');
-    if ((o.reason !== undefined && typeof o.reason !== 'string') || (o.note !== undefined && typeof o.note !== 'string')) return send(res, 400, 'Bad request');
-    // A malformed id is treated as one that is not in this scan.
-    if (!PICK.test(o.pick)) return send(res, 404, 'Not found');
-    const live = jobs.candidates(job.id).map((x) => pickId(job.id, x));
-    if (!live.includes(o.pick)) return send(res, 404, 'Not found');
-    const decision = o.decision as DecisionKind | null;
-    const r = decisions.set(job.id, o.pick, decision === null ? null : {
-      decision, ...(o.reason !== undefined ? { reason: o.reason as string } : {}), ...(o.note !== undefined ? { note: o.note as string } : {}),
-    });
-    if ('error' in r) return json(res, 500, { error: r.error });
-    return json(res, 200, { ok: true, counts: decisions.counts(job.id, live) });
+    if (body === 'failed' || body.trim() !== '') return send(res, 400, 'Bad request');
+    // Build, then open, inside the shared work: a second press at the same time waits for both and opens nothing more.
+    const thenOpen = async (build: Promise<ShowcaseOutcome>): Promise<ShowcaseOutcome> => {
+      const r = await build;
+      if (deps.open && 'file' in r) {
+        try { await deps.open(r.file); } catch { /* written all the same; it is in the scan's or survey's folder */ }
+      }
+      return r;
+    };
+    const out = 'job' in t
+      ? await once(`${t.job.id}/showcase`, () => thenOpen(writeShowcase(t.job, jobs.candidates(t.job.id), jobs.folder(t.job.id), deps, {
+        decisions: decisions.all(t.job.id), rule: 'kept', coordinates: false,
+      })))
+      : await once(`${t.survey.id}/showcase`, () => thenOpen(writeSurveyShowcase(t.survey, jobs, surveys, decisions, deps, {
+        rule: 'kept', coordinates: false, map: surveyMap(t.survey),
+      })));
+    if ('error' in out) return json(res, 500, { error: 'The showcase could not be saved.' });
+    if ('nothing' in out) return json(res, 409, { error: 'job' in t ? SHOWCASE_EMPTY : SURVEY_SHOWCASE_EMPTY });
+    return json(res, 200, { ok: true, chapters: out.chapters, reviewed: out.reviewed });
   };
 
   return async (c) => {
@@ -296,24 +436,34 @@ export function reportRoutes(d: { jobs: JobManager; decisions: DecisionStore; de
     const [id, sub, p, file] = [parts[0], parts[1], parts[2], parts[3]];
     const shapeOk = ID.test(id) && (
       parts.length === 1
-      || (parts.length === 2 && ['data', 'overview.png', 'aerial.jpg', 'coords', 'decide'].includes(sub))
+      || (parts.length === 2 && ['data', 'overview.png', 'aerial.jpg', 'coords', 'decide', 'showcase'].includes(sub))
       || (sub === 'pick' && PICK.test(p) && (parts.length === 3 || (parts.length === 4 && (file === 'aerial.jpg' || Object.hasOwn(PANEL_FILE, file)))))
     );
     if (!shapeOk) { c.send(c.res, 404, 'Not found'); return true; }
-    const want = sub === 'decide' && parts.length === 2 ? 'POST' : 'GET';
+    const want = (sub === 'decide' || sub === 'showcase') && parts.length === 2 ? 'POST' : 'GET';
     if (c.method !== want) { c.send(c.res, 405, 'Method not allowed', { allow: want }); return true; }
+    // A survey id or a scan id. The managers never give a survey and a scan the same id (each checks the other's), so the order here does not matter.
+    const survey = surveys.get(id);
+    const job = survey ? undefined : jobs.get(id);
     if (want === 'POST') {
       // Only the page's own POSTs: another site's page in the same browser has a different Origin, or none.
       if (!c.sameOrigin) { c.send(c.res, 403, 'Forbidden', { connection: 'close' }); return true; }
-      const job = jobs.get(id);
-      if (!job) { c.send(c.res, 404, 'Not found', { connection: 'close' }); return true; }
-      await decide(c, job);
+      if (!survey && !job) { c.send(c.res, 404, 'Not found', { connection: 'close' }); return true; }
+      if (sub === 'showcase') await showcase(c, survey ? { survey } : { job: job! });
+      else if (survey) await decideSurvey(c, survey);
+      else await decide(c, job!);
       return true;
     }
     c.req.resume();
-    const job = jobs.get(id);
+    if (survey) {
+      if (sub !== 'pick') { await handleSurvey(c, survey, sub); return true; }
+      const scan = scanOf(survey, p);
+      if (!scan) { c.send(c.res, 404, 'Not found'); return true; }
+      await handle(c, scan, survey.id, 'pick', p, file);
+      return true;
+    }
     if (!job) { c.send(c.res, 404, 'Not found'); return true; }
-    await handle(c, job, sub === 'pick' ? 'pick' : sub, sub === 'pick' ? p : undefined, sub === 'pick' ? file : undefined);
+    await handle(c, job, job.id, sub === 'pick' ? 'pick' : sub, sub === 'pick' ? p : undefined, sub === 'pick' ? file : undefined);
     return true;
   };
 }

@@ -159,6 +159,19 @@ describe('reportPage', () => {
     expect(html).not.toMatch(/https?:\/\//);
   });
 
+  it('the big figure is labelled for what it holds before any data arrives: tiles scanned on a survey', () => {
+    const cap = (html: string) => /<span id="big-cap" class="cap">([^<]*)<\/span>/.exec(html)?.[1];
+    expect(cap(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo survey', kind: 'survey' }))).toBe('TILES SCANNED');
+    expect(cap(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' }))).toBe('POSSIBILITIES');
+    expect(cap(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground', kind: 'scan' }))).toBe('POSSIBILITIES');
+    expect(cap(reportPage({ mode: 'file', data: data([pick(0)]) }))).toBe('POSSIBILITIES');
+    expect(cap(reportPage({ mode: 'file', data: data([pick(0)], { kind: 'survey' }) }))).toBe('TILES SCANNED');
+    // The small figures too: a survey's three, not a scan's, before the data comes.
+    const caps = (html: string) => [...html.slice(html.indexOf('id="figs"'), html.indexOf('</section>')).matchAll(/<span class="cap">([^<]*)<\/span>/g)].map((m) => m[1]);
+    expect(caps(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo survey', kind: 'survey' }))).toEqual(['POSSIBILITIES', `SCORE ${STRONG_SCORE}+`, 'REVIEWED']);
+    expect(caps(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' }))).toEqual([`SCORE ${STRONG_SCORE}+`, 'TOP SCORE', 'TOO LARGE TO JUDGE']);
+  });
+
   it('served mode escapes its id, token and name and shows a loading line', () => {
     const html = reportPage({ mode: 'served', id: 'demo-1', token: 't"ok<', name: '</script><b>' });
     expect(html).not.toContain('</script><b>');
@@ -356,8 +369,11 @@ describe('reportPage: served loading', () => {
 
   it('loads the data with the token, then a pick when it is selected', async () => {
     const { doc, asked } = served(routes());
+    // No broken picture while the data is on its way: the map's image is hidden until it has an address.
+    expect(doc.getElementById('ov')?.hidden).toBe(true);
     await settle();
     expect(asked).toEqual(['/report/demo-1/data?t=tok']);
+    expect(doc.getElementById('ov')?.hidden).toBe(false);
     expect(doc.getElementById('status')?.hidden).toBe(true);
     expect(doc.getElementById('f-poss')?.textContent).toBe('2');
     expect(doc.querySelectorAll('#rows .row')).toHaveLength(2);
@@ -743,5 +759,147 @@ describe('reportPage: review saves that fail', () => {
     await settle();
     expect(rowOf(doc, picks[0].id).classList.contains('kept')).toBe(true);
     expect(doc.getElementById('pick')?.textContent).toContain('That decision could not be saved. Try again.');
+  });
+});
+
+describe('reportPage: Build showcase', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const settle = async (n = 5) => { for (let i = 0; i < n; i++) await tick(); };
+  /** The served page whose showcase POST waits until the test answers it. */
+  function served() {
+    const posts: { url: string; init?: { method?: string; body?: unknown; headers?: unknown } }[] = [];
+    const answers: ((ok: boolean, body?: unknown, status?: number) => void)[] = [];
+    const html = reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' });
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok',
+      beforeParse(w) {
+        w.HTMLCanvasElement.prototype.getContext = (() => null) as never;
+        w.fetch = (async (u: string, init?: { method?: string; body?: unknown }) => {
+          const path = u.slice(0, u.indexOf('?'));
+          if (path === '/report/demo-1/data') return { ok: true, status: 200, json: async () => data([pick(0), pick(1)]) };
+          posts.push({ url: u, init });
+          return new Promise((resolve) => {
+            answers.push((ok, body, status) => resolve({ ok, status: status ?? (ok ? 200 : 500), json: async () => body }));
+          });
+        }) as never;
+      },
+    });
+    return { doc: dom.window.document, posts, answers };
+  }
+
+  it('the button posts and shows the count', async () => {
+    const { doc, posts, answers } = served();
+    await settle();
+    const b = doc.getElementById('build') as HTMLButtonElement;
+    expect(b.textContent).toBe('BUILD SHOWCASE');
+    // An outline button in the top line, not the accent fill.
+    expect(b.closest('header.bar')).not.toBeNull();
+    expect(b.className).not.toMatch(/keep/);
+    b.click();
+    expect(posts).toHaveLength(1);
+    expect(posts[0].url).toBe('/report/demo-1/showcase?t=tok');
+    expect(posts[0].init?.method).toBe('POST');
+    expect(posts[0].init?.body).toBeUndefined();
+    expect(b.disabled).toBe(true);
+    // A second press while it builds asks for nothing more.
+    b.click();
+    expect(posts).toHaveLength(1);
+    answers[0](true, { ok: true, chapters: 3, reviewed: true });
+    await settle();
+    expect(b.disabled).toBe(false);
+    const said = doc.getElementById('built')!;
+    expect(said.textContent).toMatch(/3 chapters/);
+    expect(said.textContent).not.toMatch(/not reviewed/i);
+    // Nothing kept: the top five, said so.
+    b.click();
+    answers[1](true, { ok: true, chapters: 5, reviewed: false });
+    await settle();
+    expect(said.textContent).toMatch(/5 chapters/);
+    expect(said.textContent).toMatch(/not reviewed/i);
+    // A failure says so in words.
+    b.click();
+    answers[2](false, {}, 500);
+    await settle();
+    expect(said.textContent).toMatch(/could not be built/);
+    expect(b.disabled).toBe(false);
+  });
+
+  it('an empty scan answers in words', async () => {
+    const { doc, answers } = served();
+    await settle();
+    (doc.getElementById('build') as HTMLButtonElement).click();
+    answers[0](false, { error: 'This scan has no possibilities, so there is nothing to show.' }, 409);
+    await settle();
+    expect(doc.getElementById('built')!.textContent).toBe('This scan has no possibilities, so there is nothing to show.');
+  });
+
+  it('the file has no Build showcase button', () => {
+    const html = reportPage({ mode: 'file', data: data([pick(0)]) });
+    // The script still carries the label; the markup has no button.
+    expect(html).not.toContain('id="build"');
+    expect(html).not.toContain('id="built"');
+  });
+});
+
+describe('reportPage: survey', () => {
+  const survey = (picks: PickSummary[], over: Partial<ReportData> = {}): ReportData => data(picks, {
+    kind: 'survey', id: 'survey-1',
+    facts: {
+      name: 'Test survey', date: '2026-12-01', tiles: 20, read: 18, failed: 2, engine: 'shape', minScore: 30, km2: '1.0 km2',
+      possibilities: picks.length, strong: picks.filter((p) => p.score >= 60).length, top: 90, tooLarge: 0, reviewed: 1,
+      areas: [
+        { name: 'Spot 1', tiles: 12, read: 12, seconds: 180, state: 'done' },
+        { name: 'Spot 2', tiles: 6, read: 6, seconds: 60, state: 'done' },
+        { name: 'Spot 3', tiles: 2, read: 0, state: 'failed' },
+      ],
+    },
+    ...over,
+  });
+
+  it('a survey page shows the tile total and one bar per area', () => {
+    const picks = [pick(0, { area: 0, score: 72 }), pick(1, { area: 1, score: 50, decision: 'keep' })];
+    const { doc } = load(survey(picks));
+    const text = doc.body.textContent ?? '';
+    expect(doc.getElementById('f-poss')?.textContent).toBe('18');
+    for (const cap of ['TILES SCANNED', 'POSSIBILITIES', `SCORE ${STRONG_SCORE}+`, 'REVIEWED']) expect(text).toContain(cap);
+    expect(text).not.toContain('TOO LARGE TO JUDGE');
+    expect(doc.getElementById('s-poss')?.textContent).toBe('2');
+    expect(doc.getElementById('s-strong')?.textContent).toBe('1');
+    expect(doc.getElementById('s-rev')?.textContent).toBe('1');
+    const areas = [...doc.querySelectorAll<HTMLElement>('#areas .area')];
+    expect(doc.getElementById('areas')?.hidden).toBe(false);
+    expect(areas).toHaveLength(3);
+    expect(areas[0].textContent).toContain('Spot 1');
+    expect(areas[0].textContent).toContain('12 tiles · 3 min');
+    expect(areas[1].textContent).toContain('6 tiles · 1 min');
+    // The bars are scaled to the largest area.
+    const bars = areas.map((a) => a.querySelector<HTMLElement>('.abar i')!.style.width);
+    expect(bars).toEqual(['100%', '50%', `${Math.round((2 / 12) * 10000) / 100}%`]);
+    // The list rows carry the area name.
+    expect(doc.querySelector(`#rows .row[data-id="${picks[0].id}"]`)!.textContent).toContain('Spot 1');
+    expect(doc.querySelector(`#rows .row[data-id="${picks[1].id}"]`)!.textContent).toContain('Spot 2');
+  });
+
+  it('a scan page has no area rows', () => {
+    const { doc } = load(data([pick(0)]));
+    expect(doc.getElementById('areas')?.hidden).toBe(true);
+    expect(doc.getElementById('f-poss')?.textContent).toBe('1');
+  });
+
+  it('on a survey the slider shows only with the selected pick and fades only its close-up', () => {
+    const a = pick(0, { area: 0 }), b = pick(1, { area: 1 });
+    const { dom, doc } = load(survey([a, b], { details: { [a.id]: detail(a, { aerial: JPEG }), [b.id]: detail(b) } }));
+    expect(doc.getElementById('fadebar')?.hidden).toBe(true);
+    expect((doc.getElementById('ov-aerial') as HTMLElement).hidden).toBe(true);
+    choose(doc, a.id);
+    const bar = doc.getElementById('fadebar')!;
+    expect(bar.hidden).toBe(false);
+    expect(bar.closest('#pick')).not.toBeNull();
+    const fade = doc.getElementById('fade') as HTMLInputElement;
+    fade.value = '30';
+    fade.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    expect(doc.querySelector<HTMLElement>('#pick .aerial')!.style.opacity).toBe('0.3');
+    choose(doc, b.id);
+    expect(doc.getElementById('fadebar')?.hidden).toBe(true);
   });
 });

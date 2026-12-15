@@ -11,7 +11,7 @@ import type { LiveTarget } from './live/snapshot.js';
 
 /** The address of a scan or survey's live view, or null while the live view server is not running. */
 export type LiveUrl = (t: LiveTarget) => string | null;
-/** The address of a scan's served report, or null while the page server is not running. */
+/** The address of a scan's or survey's served report, or null while the page server is not running. */
 export type ReportUrl = (id: string) => string | null;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -87,7 +87,11 @@ function surveyBlock(ctx: Ctx, surveys: SurveyManager, s: Survey): string {
     return `<tr><td class="d"></td><td>${esc(a.name)}</td><td>${a.error ? 'could not start' : 'not started'}</td><td class="n">0/${a.tiles}</td><td class="n"></td><td class="n"></td><td class="n"></td><td></td></tr>`;
   });
   const list = link(ctx, surveys.folder(s.id), 'survey.md', 'Combined list');
-  return `<div class="survey"><div class="head"><h3>${esc(s.name)}</h3>${liveLink(ctx, { kind: 'survey', id: s.id }, s.state === 'running')}<span class="mono hint">${day(s.created)} · ${s.state === 'cancelled' ? 'stopped' : s.state} · ${c.areas} area${c.areas === 1 ? '' : 's'} · ${c.candidates} possibilit${c.candidates === 1 ? 'y' : 'ies'}</span>${list}</div>${table(rows)}</div>`;
+  // The survey's own report across every area: the saved survey.html, and the served one while the server is up.
+  const file = link(ctx, surveys.folder(s.id), 'survey.html', 'Survey report');
+  const url = ctx.reportUrl?.(s.id);
+  const review = url ? `<a href="${esc(url)}">Review survey</a>` : '';
+  return `<div class="survey"><div class="head"><h3>${esc(s.name)}</h3>${liveLink(ctx, { kind: 'survey', id: s.id }, s.state === 'running')}<span class="mono hint">${day(s.created)} · ${s.state === 'cancelled' ? 'stopped' : s.state} · ${c.areas} area${c.areas === 1 ? '' : 's'} · ${c.candidates} possibilit${c.candidates === 1 ? 'y' : 'ies'}</span>${file}${review}${list}</div>${table(rows)}</div>`;
 }
 
 export function buildIndexHtml(jobs: JobManager, surveys: SurveyManager, liveUrl?: LiveUrl, reportUrl?: ReportUrl): string {

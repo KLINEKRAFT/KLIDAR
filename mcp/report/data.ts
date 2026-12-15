@@ -7,6 +7,7 @@ import type { Job, JobCandidate } from '../jobs.js';
 import { STRONG_SCORE } from '../live/snapshot.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { pickId } from '../pickId.js';
+import type { SurveyFacts } from './surveyData.js';
 
 /** A small square of ground heights around a candidate, for the turning 3D view. */
 export interface ReliefPatch {
@@ -35,14 +36,15 @@ export const REJECT_REASONS: { key: string; label: string }[] = [
 
 export interface PickSummary { id: string; rank: number; score: number; d: number; h: number; alt: string; fx: number; fy: number; area?: number; decision?: DecisionKind; reason?: string }
 
-export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; relief?: ReliefPatch; points?: PointPatch; note?: string; coords?: [number, number]; pending?: ('points' | 'aerial')[] }
+export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; relief?: ReliefPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; note?: string; coords?: [number, number]; pending?: ('points' | 'aerial')[] }
 
 export interface ReportFacts { name: string; date: string; tiles: number; read: number; failed: number; engine: string; minScore: number; km2: string; possibilities: number; strong: number; top: number; tooLarge: number }
 
 /** Decisions over the picks still in the scan. */
 export interface DecisionCounts { reviewed: number; keep: number; unsure: number; reject: number }
 
-export interface ReportData { kind: 'scan' | 'survey'; id: string; facts: ReportFacts; overview: string; overviewAerial?: string; aspect: number; picks: PickSummary[]; details: Record<string, PickDetail>; reasons: { key: string; label: string }[]; coordinates: boolean; written: string; counts?: DecisionCounts }
+/** A scan's facts, or a survey's with its review count and one line per area. */
+export interface ReportData { kind: 'scan' | 'survey'; id: string; facts: ReportFacts | SurveyFacts; overview: string; overviewAerial?: string; aspect: number; picks: PickSummary[]; details: Record<string, PickDetail>; reasons: { key: string; label: string }[]; coordinates: boolean; written: string; counts?: DecisionCounts }
 
 export function summarise(job: Job, cands: JobCandidate[], decisions?: Record<string, { decision: DecisionKind; reason?: string }>): PickSummary[] {
   const a = job.area;

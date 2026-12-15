@@ -13,7 +13,8 @@ import { DecisionStore } from '../../mcp/decisions';
 import { pickId } from '../../mcp/pickId';
 
 // Nine tiles, so candidates at tile centres fall inside the box.
-const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+// Made-up ground: a small box with no known site in it.
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.045 };
 const cand = (lat: number, lng: number) => ({
   lat, lng, outline: [[lng, lat]] as [number, number][], score: 71, height_m: 1.2, diameter_m: 22, alt: 'Roadside fill or spoil',
   evidence: ['Rises 1.2 m', 'Mapped road 12 m away (County Road 5)', 'State well record 30 m away: Oil well, active, ACME #1'],
@@ -304,6 +305,18 @@ describe('index live view link', () => {
     const areaJob = surveys.get(survey)!.areas[0].jobId!;
     expect(html).toContain(`href="${reportUrl(areaJob)}">Review</a>`);
     expect(html).not.toMatch(COORD);
+  });
+
+  it("a survey's row links to its served report and to survey.html when it exists", async () => {
+    const { jobs, surveys, survey } = await setup();
+    const reportUrl = (id: string) => `http://127.0.0.1:5000/report/${id}?t=abc`;
+    const before = buildIndexHtml(jobs, surveys, undefined, reportUrl);
+    expect(before).toContain(`href="${reportUrl(survey)}">Review survey</a>`);
+    expect(before).not.toContain('survey.html');
+    writeFileSync(join(surveys.folder(survey), 'survey.html'), '<html></html>');
+    const html = buildIndexHtml(jobs, surveys, undefined, reportUrl);
+    expect(html).toContain(`href="surveys/${survey}/survey.html">Survey report</a>`);
+    expect(buildIndexHtml(jobs, surveys, undefined, () => null)).not.toContain('Review survey');
   });
 
   it('keeps the link whenever the library tools rewrite the index', async () => {

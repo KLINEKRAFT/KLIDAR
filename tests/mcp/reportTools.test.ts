@@ -32,6 +32,8 @@ const runner: TileRunner = async (tile) => {
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 const WIN = { zone: 14, x0: 500000, y0: 3900000, cell: 1, w: 8, h: 8, ringFrac: 0.2 };
 const layer = (v: number) => new Uint8ClampedArray(64).fill(v);
+// A made-up 3DEP project name.
+const MADE_UP_POINTS = { n: 2, halfM: 75, riseM: 4, dataset: 'XX_Sampleville_2020', year: 2020, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
 const fakePanels = () => vi.fn(async () => ({ panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN }));
 
 const setup = (over: Partial<ReportDeps> & { ensureServer?: () => Promise<LiveServer> } = {}) => {
@@ -45,8 +47,9 @@ const setup = (over: Partial<ReportDeps> & { ensureServer?: () => Promise<LiveSe
   const aerial = vi.fn(async () => JPEG as Uint8Array | null);
   const deps: ReportDeps = { views, relief, open, points, panels, aerial, ...over };
   const decisions = new DecisionStore(jobs);
-  const tools = { ...createTools(jobs, { ...deps, decisions }), ...createReportTools({ jobs, decisions, ...deps }) };
-  return { d, jobs, views, relief, open, points, panels, aerial, decisions, tools };
+  const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
+  const tools = { ...createTools(jobs, { ...deps, decisions }), ...createReportTools({ jobs, surveys, decisions, ...deps }) };
+  return { d, jobs, surveys, views, relief, open, points, panels, aerial, decisions, tools };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
@@ -223,6 +226,31 @@ describe('write_report and the new page', () => {
       expect(html).not.toContain(c.lng.toFixed(3));
     }
     for (const det of Object.values(data.details)) expect(det.coords).toBeUndefined();
+  });
+
+  it('coordinates false leaves out the dataset name of each pick\'s points too', async () => {
+    const { tools, id, d, jobs } = await scanned({ points: vi.fn(async () => ({ ...MADE_UP_POINTS })) });
+    await tools.write_report.handler({ job_id: id, top: 3, coordinates: false });
+    const html = pageOf(d, id);
+    expect(html).not.toContain('"coords"');
+    expect(html).not.toContain('"dataset"');
+    expect(html).not.toContain('XX_Sampleville_2020');
+    for (const c of jobs.candidates(id)) {
+      expect(html).not.toContain(c.lat.toFixed(3));
+      expect(html).not.toContain(c.lng.toFixed(3));
+    }
+    const dets = Object.values(dataOf(html).details);
+    expect(dets.length).toBe(3);
+    for (const det of dets) {
+      expect(det.points).toBeDefined();
+      expect(det.points!.year).toBe(2020);
+    }
+  });
+
+  it('coordinates on keeps the dataset name', async () => {
+    const { tools, id, d } = await scanned({ points: vi.fn(async () => ({ ...MADE_UP_POINTS })) });
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    expect(Object.values(dataOf(pageOf(d, id)).details)[0].points!.dataset).toBe('XX_Sampleville_2020');
   });
 
   it('coordinates are in the page by default, for the detailed picks', async () => {
@@ -450,5 +478,241 @@ describe('write_report and open_report', () => {
       const r = await tools[name].handler({ job_id: 'nope' });
       expect(r.isError).toBe(true);
     }
+  });
+});
+
+describe('write_showcase', () => {
+  const ANON = 'Coordinates are left out, but someone who knows the ground could still match the aerial photo or the hillshade.';
+  const showOf = (d: string, id: string) => readFileSync(join(d, id, 'showcase.html'), 'utf8');
+  const chapters = (html: string) => (html.match(/<section class="chapter /g) ?? []).length;
+
+  it('write_showcase writes showcase.html from the kept picks', async () => {
+    const { tools, id, d, jobs, decisions, open } = await scanned();
+    const cands = jobs.candidates(id);
+    expect(cands.length).toBeGreaterThan(3);
+    for (const c of [cands[0], cands[2], cands[3]]) decisions.set(id, pickId(id, c), { decision: 'keep' });
+    decisions.set(id, pickId(id, cands[1]), { decision: 'reject', reason: 'pond' });
+    const r = await tools.write_showcase.handler({ job_id: id });
+    expect(r.isError).toBeFalsy();
+    const file = join(d, id, 'showcase.html');
+    expect(existsSync(file)).toBe(true);
+    const html = showOf(d, id);
+    expect(html).toMatch(/^<!doctype html>/i);
+    expect(html).not.toMatch(/https?:\/\//);
+    expect(chapters(html)).toBe(3);
+    expect(html).not.toContain('NOT REVIEWED YET');
+    const t = textOf(r);
+    expect(t).toContain(file);
+    expect(t).toMatch(/3 chapters/);
+    expect(t).toMatch(/kept/);
+    expect(open).toHaveBeenCalledWith(file);
+  });
+
+  it('with nothing kept it says the top five were used and are not reviewed', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    expect(jobs.candidates(id).length).toBeGreaterThanOrEqual(5);
+    const r = await tools.write_showcase.handler({ job_id: id, open: false });
+    const t = textOf(r);
+    expect(t).toMatch(/top five/);
+    expect(t).toMatch(/not reviewed/);
+    expect(t).toMatch(/5 chapters/);
+    const html = showOf(d, id);
+    expect(chapters(html)).toBe(5);
+    expect(html).toContain('NOT REVIEWED YET');
+  });
+
+  it('the answer ends with the anonymity line when coordinates are off and not when they are on', async () => {
+    const { tools, id } = await scanned();
+    const off = textOf(await tools.write_showcase.handler({ job_id: id, open: false }));
+    expect(off.trimEnd().endsWith(ANON)).toBe(true);
+    const on = textOf(await tools.write_showcase.handler({ job_id: id, open: false, include_coordinates: true }));
+    expect(on).not.toContain(ANON);
+  });
+
+  it('include_coordinates puts coordinates in the file', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    const first = [...jobs.candidates(id)].sort((a, b) => b.score - a.score)[0];
+    await tools.write_showcase.handler({ job_id: id, open: false });
+    const off = showOf(d, id);
+    for (const c of jobs.candidates(id)) {
+      expect(off).not.toContain(c.lat.toFixed(3));
+      expect(off).not.toContain(Math.abs(c.lng).toFixed(3));
+    }
+    expect(off).not.toContain('TEST_Lidar_2018');
+    expect(off).not.toContain('Demo ground');
+    await tools.write_showcase.handler({ job_id: id, open: false, include_coordinates: true });
+    const on = showOf(d, id);
+    expect(on).toContain(`${first.lat.toFixed(5)}, ${first.lng.toFixed(5)}`);
+    expect(on).toContain('Demo ground');
+  });
+
+  it('a rule picks by score, limit and rank, and the doubts given by rank go to their picks', async () => {
+    const { tools, id, d, jobs } = await scanned();
+    const byScore = [...jobs.candidates(id)].sort((a, b) => b.score - a.score);
+    const r = await tools.write_showcase.handler({ job_id: id, open: false, picks: { ranks: [byScore[1].rank, byScore[2].rank] }, doubts: { [String(byScore[2].rank)]: 'Could be a spoil heap from the old tank' }, title: 'Test ground' });
+    expect(textOf(r)).toMatch(/2 chapters/);
+    const html = showOf(d, id);
+    expect(chapters(html)).toBe(2);
+    expect(html).toContain('Could be a spoil heap from the old tank');
+    expect(html).toContain('Test ground');
+    const lim = await tools.write_showcase.handler({ job_id: id, open: false, picks: { min_score: 0, limit: 1 } });
+    expect(textOf(lim)).toMatch(/1 chapter\b/);
+    expect(chapters(showOf(d, id))).toBe(1);
+  });
+
+  it('a rule that matches nothing answers in words and writes nothing', async () => {
+    const { tools, id, d, open } = await scanned();
+    const r = await tools.write_showcase.handler({ job_id: id, picks: { min_score: 100 } });
+    expect(textOf(r)).toMatch(/No possibility in this scan matches/);
+    expect(existsSync(join(d, id, 'showcase.html'))).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('an empty scan answers in words and writes nothing', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-report-'));
+    const jobs = new JobManager(d, async () => ({ candidates: [], sources: ['TEST_Lidar_2018'] }), { concurrency: 3, retries: 0 });
+    const open = vi.fn(async () => {});
+    const tools = createReportTools({ jobs, surveys: new SurveyManager(d, jobs), decisions: new DecisionStore(jobs), views: vi.fn(async () => null), open });
+    const s = jobs.start(AREA, { name: 'Empty ground' });
+    if ('error' in s) throw new Error(s.error);
+    await jobs.idle(s.data.id);
+    const r = await tools.write_showcase.handler({ job_id: s.data.id });
+    expect(r.isError).toBeFalsy();
+    expect(textOf(r)).toBe('This scan has no possibilities, so there is nothing to show.');
+    expect(existsSync(join(d, s.data.id, 'showcase.html'))).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('the answer never carries a served address, and unknown jobs are tool errors', async () => {
+    const { tools, id } = await scanned();
+    const t = textOf(await tools.write_showcase.handler({ job_id: id, open: false }));
+    expect(t).not.toMatch(/https?:\/\//);
+    expect((await tools.write_showcase.handler({ job_id: 'nope' })).isError).toBe(true);
+  });
+});
+
+describe('the report and showcase of a survey', () => {
+  // Made-up ground: two 300 m circles, nowhere in particular. Each tile's picks sit near its north-west corner,
+  // inside the circle; the first area's score higher than the second's.
+  const nearCorner: TileRunner = async (t) => {
+    const lat = t.core[3] - 300 / 111000, lng = t.core[0] + 300 / (111000 * Math.cos((t.core[3] * Math.PI) / 180));
+    const top = t.core[1] < 30.05 ? 80 : 70;
+    return {
+      candidates: [
+        { lat, lng, outline: [[lng, lat]], score: top, height_m: 1.2, diameter_m: 18, evidence: ['Round rise'], alt: 'Unknown' },
+        { lat: lat - 0.0005, lng, outline: [[lng, lat]], score: top - 20, height_m: 0.8, diameter_m: 12, evidence: ['Low rise'], alt: 'Unknown' },
+      ],
+      sources: ['TEST_Lidar_2018'],
+    };
+  };
+
+  async function surveyed(over: Partial<ReportDeps> = {}) {
+    const d = mkdtempSync(join(tmpdir(), 'klidar-report-survey-'));
+    const jobs = new JobManager(d, nearCorner, { concurrency: 2, retries: 0 });
+    const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
+    const open = vi.fn(async () => {});
+    const panels = fakePanels();
+    const aerial = vi.fn(async () => JPEG as Uint8Array | null);
+    const decisions = new DecisionStore(jobs);
+    const tools = createReportTools({ jobs, surveys, decisions, views: vi.fn(async () => null), panels, aerial, open, ...over });
+    const parsed = parseSurvey(JSON.stringify({ name: 'Test survey', areas: [{ name: 'Spot 1', lat: 30.0, lng: -100.0, radius_m: 300 }, { name: 'Spot 2', lat: 30.1, lng: -100.0, radius_m: 300 }] }));
+    if ('error' in parsed) throw new Error(parsed.error);
+    const s = surveys.start(parsed.data);
+    await surveys.idle(s.id);
+    const lone = jobs.start(AREA, { name: 'Lone ground' });
+    if ('error' in lone) throw new Error(lone.error);
+    await jobs.idle(lone.data.id);
+    return { d, jobs, surveys, decisions, tools, open, aerial, s: surveys.get(s.id)!, lone: lone.data.id, all: surveys.candidates(s.id) };
+  }
+
+  it('write_report with a survey_id writes survey.html', async () => {
+    const { tools, surveys, s, all, jobs, aerial } = await surveyed();
+    expect(all.length).toBe(4);
+    const r = await tools.write_report.handler({ survey_id: s.id, top: 2 });
+    expect(r.isError).toBeFalsy();
+    const file = join(surveys.folder(s.id), 'survey.html');
+    expect(existsSync(file)).toBe(true);
+    const html = readFileSync(file, 'utf8');
+    expect(html).toContain(`content="${POLICY}"`);
+    expect(html).not.toMatch(/https?:\/\//);
+    const data = dataOf(html);
+    expect(data.kind).toBe('survey');
+    expect(data.picks.map((p) => p.rank)).toEqual([1, 2, 3, 4]);
+    expect(data.picks.map((p) => p.area)).toEqual([0, 1, 0, 1]);
+    expect(Object.keys(data.details)).toEqual(all.slice(0, 2).map((c) => pickId(c.jobId, c)));
+    expect(data.overviewAerial).toBeUndefined();
+    expect((data.facts as { areas: { name: string }[] }).areas.map((a) => a.name)).toEqual(['Spot 1', 'Spot 2']);
+    // Each pick's photo is kept in the folder of the scan it belongs to.
+    for (const c of all.slice(0, 2)) expect(aerial).toHaveBeenCalledWith(jobs.folder(c.jobId), pickId(c.jobId, c), expect.any(String));
+    expect(textOf(r)).toContain(file);
+    expect(r.content.some((c) => c.type === 'image')).toBe(true);
+    expect(existsSync(join(jobs.folder(all[0].jobId), 'report.html'))).toBe(false);
+  });
+
+  it('write_report with a survey_id and coordinates false has no coordinate and no dataset name', async () => {
+    const { tools, surveys, s, all } = await surveyed({ points: vi.fn(async () => ({ ...MADE_UP_POINTS })) });
+    const r = await tools.write_report.handler({ survey_id: s.id, top: 2, coordinates: false });
+    expect(r.isError).toBeFalsy();
+    const html = readFileSync(join(surveys.folder(s.id), 'survey.html'), 'utf8');
+    expect(html).not.toContain('"coords"');
+    expect(html).not.toContain('"dataset"');
+    expect(html).not.toContain('XX_Sampleville_2020');
+    for (const c of all) {
+      expect(html).not.toContain(c.lat.toFixed(3));
+      expect(html).not.toContain(c.lng.toFixed(3));
+    }
+    const data = dataOf(html);
+    expect(data.coordinates).toBe(false);
+    const dets = Object.values(data.details);
+    expect(dets.length).toBe(2);
+    for (const det of dets) {
+      expect(det.points).toBeDefined();
+      expect(det.points!.year).toBe(2020);
+    }
+  });
+
+  it('write_showcase with a survey_id uses kept picks from every area', async () => {
+    const { tools, surveys, s, all, decisions, open } = await surveyed();
+    const a = all.find((c) => c.area === 'Spot 1')!, b = all.find((c) => c.area === 'Spot 2')!;
+    decisions.set(a.jobId, pickId(a.jobId, a), { decision: 'keep' });
+    decisions.set(b.jobId, pickId(b.jobId, b), { decision: 'keep' });
+    const r = await tools.write_showcase.handler({ survey_id: s.id, doubts: { [String(b.overall)]: 'Could be a spoil heap' } });
+    expect(r.isError).toBeFalsy();
+    const file = join(surveys.folder(s.id), 'showcase.html');
+    expect(existsSync(file)).toBe(true);
+    const html = readFileSync(file, 'utf8');
+    expect((html.match(/<section class="chapter /g) ?? []).length).toBe(2);
+    expect(html).toContain('Could be a spoil heap');
+    expect(html).toContain(`Survey of ${s.created.slice(0, 10)}`);
+    expect(html).not.toContain('Test survey');
+    expect(html).not.toContain('Spot 1');
+    expect(textOf(r)).toMatch(/2 chapters/);
+    expect(textOf(r)).toContain('every area');
+    expect(open).toHaveBeenCalledWith(file);
+  });
+
+  it('giving both ids or neither is refused in words', async () => {
+    const { tools, s, lone } = await surveyed();
+    for (const name of ['write_report', 'open_report', 'write_showcase'] as const) {
+      const both = await tools[name].handler({ job_id: lone, survey_id: s.id });
+      expect(both.isError, name).toBe(true);
+      expect(textOf(both)).toBe('Give either a job_id or a survey_id, not both.');
+      const neither = await tools[name].handler({});
+      expect(neither.isError, name).toBe(true);
+      expect(textOf(neither)).toBe('Give a job_id for one scan or a survey_id for a survey.');
+      const unknown = await tools[name].handler({ survey_id: 'no-such-survey' });
+      expect(unknown.isError, name).toBe(true);
+    }
+  });
+
+  it('open_report with a survey_id opens the served survey and never says its address', async () => {
+    const { jobs, surveys, decisions, open, s } = await surveyed();
+    const reportUrl = vi.fn((id: string) => `http://127.0.0.1:9/report/${id}?t=secret`);
+    const tools = createReportTools({ jobs, surveys, decisions, views: vi.fn(async () => null), open, ensureServer: async () => ({ reportUrl }) as unknown as LiveServer });
+    const r = await tools.open_report.handler({ survey_id: s.id });
+    expect(r.isError).toBeFalsy();
+    expect(open).toHaveBeenCalledWith(`http://127.0.0.1:9/report/${s.id}?t=secret`);
+    expect(textOf(r)).not.toContain('secret');
+    expect(textOf(r)).not.toMatch(/https?:\/\//);
   });
 });

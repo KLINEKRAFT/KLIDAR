@@ -39,13 +39,13 @@ const reportDeps: ReportDeps = { views: lidarViews, relief: lidarRelief, points:
 // The same page server serves the report: its routes come after the server's Host and token checks.
 const live = createLiveController({
   jobs, surveys, page: livePage, statePath: defaultStatePath(), onStart: () => reindex(),
-  routes: [reportRoutes({ jobs, decisions, deps: reportDeps })],
+  routes: [reportRoutes({ jobs, surveys, decisions, deps: reportDeps })],
 });
 const liveUrl = (t: LiveTarget) => live.url(t);
 const reportUrl = (id: string) => live.server()?.reportUrl(id) ?? null;
 const tools = {
   ...createTools(jobs, reportDeps),
-  ...createReportTools({ jobs, ...reportDeps, decisions, ensureServer: live.ensureServer }),
+  ...createReportTools({ jobs, surveys, ...reportDeps, decisions, ensureServer: live.ensureServer }),
   ...createSurveyTools(surveys, jobs, { decisions }),
   ...createLibraryTools(jobs, surveys, { open: openFile, liveUrl, reportUrl, decisions }),
   ...createLiveTools({ jobs, surveys, ensureServer: live.ensureServer, open: openFile }),

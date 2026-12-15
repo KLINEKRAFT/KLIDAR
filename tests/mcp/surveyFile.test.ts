@@ -2,16 +2,17 @@
 import { parseSurvey, MAX_AREAS, DEFAULT_RADIUS_M } from '../../mcp/surveyFile';
 
 const ok = (text: string) => { const r = parseSurvey(text); if ('error' in r) throw new Error(r.error); return r.data; };
-const box = { west: -94.6, south: 35.3, east: -94.58, north: 35.32 };
+// Made-up ground.
+const box = { west: -100.06, south: 30.0, east: -100.04, north: 30.02 };
 
 describe('parseSurvey', () => {
   it('reads the object layout with a name, a lowest score and the three kinds of area', () => {
-    const d = ok(JSON.stringify({ name: 'Le Flore', min_score: 60, areas: [
-      { name: 'Bend', lat: 35.31, lng: -94.57, radius_m: 800 },
+    const d = ok(JSON.stringify({ name: 'Test survey', min_score: 60, areas: [
+      { name: 'Bend', lat: 30.01, lng: -100.03, radius_m: 800 },
       { name: 'Field', ...box },
-      { name: 'Terrace', outline: [[-94.6, 35.3], [-94.58, 35.3], [-94.59, 35.32]] },
+      { name: 'Terrace', outline: [[-100.06, 30.0], [-100.04, 30.0], [-100.05, 30.02]] },
     ] }));
-    expect(d.name).toBe('Le Flore');
+    expect(d.name).toBe('Test survey');
     expect(d.minScore).toBe(60);
     expect(d.areas.map((a) => a.name)).toEqual(['Bend', 'Field', 'Terrace']);
     expect(d.rejected).toEqual([]);
@@ -20,11 +21,11 @@ describe('parseSurvey', () => {
   });
 
   it('turns a point and radius into a 24-point ring about twice the radius across', () => {
-    const [a] = ok(JSON.stringify([{ lat: 35.31, lng: -94.57, radius_m: 1000 }])).areas;
+    const [a] = ok(JSON.stringify([{ lat: 30.01, lng: -100.03, radius_m: 1000 }])).areas;
     expect(a.ring).toHaveLength(24);
     expect((a.box.north - a.box.south) * 111000).toBeGreaterThan(1900);
     expect((a.box.north - a.box.south) * 111000).toBeLessThan(2100);
-    const [b] = ok(JSON.stringify([{ lat: 35.31, lng: -94.57 }])).areas;
+    const [b] = ok(JSON.stringify([{ lat: 30.01, lng: -100.03 }])).areas;
     expect((b.box.north - b.box.south) * 111000).toBeCloseTo(2 * DEFAULT_RADIUS_M, -2);
   });
 
@@ -35,9 +36,9 @@ describe('parseSurvey', () => {
 
   it('reads GeoJSON polygons and points', () => {
     const d = ok(JSON.stringify({ type: 'FeatureCollection', features: [
-      { type: 'Feature', properties: { name: 'Poly' }, geometry: { type: 'Polygon', coordinates: [[[-94.6, 35.3], [-94.58, 35.3], [-94.59, 35.32], [-94.6, 35.3]]] } },
-      { type: 'Feature', properties: { name: 'Pt', radius_m: 300 }, geometry: { type: 'Point', coordinates: [-94.57, 35.31] } },
-      { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[-94.6, 35.3], [-94.5, 35.3]] } },
+      { type: 'Feature', properties: { name: 'Poly' }, geometry: { type: 'Polygon', coordinates: [[[-100.06, 30.0], [-100.04, 30.0], [-100.05, 30.02], [-100.06, 30.0]]] } },
+      { type: 'Feature', properties: { name: 'Pt', radius_m: 300 }, geometry: { type: 'Point', coordinates: [-100.03, 30.01] } },
+      { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[-100.06, 30.0], [-99.96, 30.0]] } },
     ] }));
     expect(d.areas.map((a) => a.name)).toEqual(['Poly', 'Pt']);
     // A closed outline (first point repeated) is fine.
@@ -51,11 +52,11 @@ describe('parseSurvey', () => {
       { name: 'Nothing' },
       { name: 'Both', ...box, lat: 35, lng: -94 },
       { name: 'Text', lat: 'x', lng: -94 },
-      { name: 'Swapped', lat: -94.57, lng: 35.31 },
+      { name: 'Swapped', lat: -100.03, lng: 30.01 },
       { name: 'Huge', west: -96, south: 34, east: -94, north: 36 },
-      { name: 'Line', outline: [[-94.6, 35.3], [-94.58, 35.3]] },
+      { name: 'Line', outline: [[-100.06, 30.0], [-100.04, 30.0]] },
       { name: 'Tiny', lat: 35, lng: -94, radius_m: 5 },
-      { name: 'Backwards', west: -94.5, south: 35.3, east: -94.6, north: 35.32 },
+      { name: 'Backwards', west: -99.96, south: 30.0, east: -100.06, north: 30.02 },
     ]));
     expect(d.areas.map((a) => a.name)).toEqual(['Good']);
     expect(d.rejected.map((r) => [r.index, r.name])).toEqual([[2, 'Nothing'], [3, 'Both'], [4, 'Text'], [5, 'Swapped'], [6, 'Huge'], [7, 'Line'], [8, 'Tiny'], [9, 'Backwards']]);

@@ -10,20 +10,34 @@ import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../../src/p
 import type { PickDetail, ReportData } from './data.js';
 import { esc, safeJson } from './html.js';
 
-export type ReportPageInput = { mode: 'file'; data: ReportData } | { mode: 'served'; id: string; token: string; name: string };
+export type ReportPageInput = { mode: 'file'; data: ReportData } | { mode: 'served'; id: string; token: string; name: string; kind?: ReportData['kind'] };
 
 const PALETTE = { low: hexToRgb(DEFAULT_PALETTE.low), high: hexToRgb(DEFAULT_PALETTE.high), groups: LAYER_ORDER.map((g) => ({ label: GROUP_LABEL[g], hex: DEFAULT_PALETTE[g], rgb: hexToRgb(DEFAULT_PALETTE[g]) })) };
 
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 const OPENING = 'Every item here is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.';
 
-/** With coordinates off they are taken out of the data, not hidden by styling. */
+// The small figures before the data comes; the page script fills them in (a survey's are drawn again by renderSurveyTop).
+const SCAN_FIGS = `      <div class="fig cand"><b id="f-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
+      <div class="fig"><b id="f-top">-</b><span class="cap">TOP SCORE</span></div>
+      <div class="fig"><b id="f-large">-</b><span class="cap">TOO LARGE TO JUDGE</span></div>`;
+const SURVEY_FIGS = `      <div class="fig"><b id="s-poss">-</b><span class="cap">POSSIBILITIES</span></div>
+      <div class="fig cand"><b id="s-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
+      <div class="fig"><b id="s-rev">-</b><span class="cap">REVIEWED</span></div>`;
+
+/**
+ * With coordinates off they are taken out of the data, not hidden by styling. So is the points' dataset name,
+ * which often names a county or a place; the page then shows only the year, as showcase.html does.
+ */
 function withoutCoords(d: ReportData): ReportData {
   if (d.coordinates) return d;
   const details: Record<string, PickDetail> = {};
   for (const [k, v] of Object.entries(d.details)) {
-    const { coords: _gone, ...rest } = v;
-    details[k] = rest;
+    const { coords: _gone, points, ...rest } = v;
+    if (points) {
+      const { dataset: _name, ...p } = points;
+      details[k] = { ...rest, points: p };
+    } else details[k] = rest;
   }
   return { ...d, details };
 }
@@ -31,6 +45,10 @@ function withoutCoords(d: ReportData): ReportData {
 export function reportPage(o: ReportPageInput): string {
   const file = o.mode === 'file';
   const name = file ? o.data.facts.name : o.name;
+  // On a survey the big figure is the tiles scanned and the small ones differ too; label them so from the start,
+  // not only once the data has come.
+  const survey = (file ? o.data.kind : o.kind) === 'survey';
+  const bigCap = survey ? 'TILES SCANNED' : 'POSSIBILITIES';
   const attrs = file ? 'data-mode="file"' : `data-mode="served" data-id="${esc(o.id)}" data-token="${esc(o.token)}"`;
   return `<!doctype html>
 <html lang="en">
@@ -45,22 +63,21 @@ ${file ? `<meta http-equiv="Content-Security-Policy" content="${POLICY}">\n` : '
 <main>
   <header class="bar">
     <span class="brand">KLIDAR</span><span class="sep"></span><span id="name">${esc(name)}</span>
-    <span id="meta" class="meta"></span>
-  </header>
+    <span id="meta" class="meta"></span>${file ? '' : '\n    <button type="button" id="build" class="build">BUILD SHOWCASE</button>'}
+  </header>${file ? '' : '\n  <p id="built" class="status" role="status" hidden></p>'}
   <p class="lede">${OPENING}</p>
   <p id="status" class="status" role="status" hidden></p>
   <section class="hero" aria-label="What turned up">
-    <div class="big"><b id="f-poss">-</b><span class="cap">POSSIBILITIES</span></div>
-    <div class="figs">
-      <div class="fig cand"><b id="f-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
-      <div class="fig"><b id="f-top">-</b><span class="cap">TOP SCORE</span></div>
-      <div class="fig"><b id="f-large">-</b><span class="cap">TOO LARGE TO JUDGE</span></div>
+    <div class="big"><b id="f-poss">-</b><span id="big-cap" class="cap">${bigCap}</span></div>
+    <div id="figs" class="figs">
+${survey ? SURVEY_FIGS : SCAN_FIGS}
     </div>
   </section>
   <div class="rule"></div>
+  <section id="areas" class="areas" aria-label="Areas" hidden></section>
   <section class="work">
     <div class="mapcol">
-      <div id="map" class="map"><img id="ov" alt="Hillshade of the scanned ground"><img id="ov-aerial" class="aerial" alt="" aria-hidden="true" hidden><div id="rings" class="rings"></div></div>
+      <div id="map" class="map"><img id="ov" alt="Hillshade of the scanned ground" hidden><img id="ov-aerial" class="aerial" alt="" aria-hidden="true" hidden><div id="rings" class="rings"></div></div>
       <div id="fadebar" class="fade" hidden><span class="cap">LIDAR</span><input id="fade" type="range" min="0" max="100" step="1" value="0" aria-label="Fade the aerial photo over the lidar"><span class="cap">AERIAL</span></div>
     </div>
     <div class="listcol">
@@ -103,6 +120,9 @@ main{max-width:1240px;margin:0 auto;padding:28px 40px 56px}
 .meta{margin-left:auto;font:12px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.04em}
 .lede{color:var(--dim);max-width:72ch;margin:18px 0 0;font-size:13px}
 .status{margin:14px 0 0;font:12px var(--mono);color:var(--dim);letter-spacing:.06em}
+.build{flex:none;height:32px;padding:0 14px;font:500 11px/1 var(--mono);letter-spacing:.16em;color:var(--text);background:transparent;border:1px solid var(--line);clip-path:var(--cut9);cursor:pointer}
+.build:hover,.build:focus-visible{border-color:var(--accent);outline:none}
+.build:disabled{color:var(--dim);cursor:default;border-color:var(--line)}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin:36px 0 26px}
 .big b{display:block;font:300 112px/.86 var(--mono);letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--cand)}
 .big .cap{display:block;margin-top:16px}
@@ -111,6 +131,13 @@ main{max-width:1240px;margin:0 auto;padding:28px 40px 56px}
 .fig .cap{display:block;margin-top:10px}
 .fig.cand b{color:var(--cand)}
 .rule{height:1px;background:var(--line);margin:0 0 28px}
+.areas{margin:-12px 0 34px}
+.area{display:grid;grid-template-columns:minmax(0,240px) 150px minmax(0,1fr);gap:0 22px;align-items:center;min-height:34px;border-bottom:1px solid var(--line)}
+.area .an{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.area .at{font:12px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.abar{position:relative;height:1px;background:var(--line)}
+.abar i{position:absolute;left:0;top:0;height:1px;background:rgba(230,236,243,.6)}
+.pick .fade{margin:0}
 .work{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:start}
 .map{position:relative;line-height:0;border:1px solid var(--line);background:#06090d;overflow:hidden}
 .map .aerial{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0}
@@ -224,7 +251,7 @@ select option{background:#0E131A;color:var(--text)}
 .opennote{margin:0;color:var(--dim);font-size:14px}
 .pick .pv{margin-top:30px;max-width:820px}
 @media (max-width:760px){.ptop{grid-template-columns:1fr}.panels{gap:6px}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
-@media (max-width:760px){main{padding:20px 18px 40px}.meta{margin-left:0;width:100%}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}}
+@media (max-width:760px){main{padding:20px 18px 40px}.bar{column-gap:12px}#name{flex:1 1 0}.meta{margin-left:0;width:100%;order:3}.build{padding:0 10px;letter-spacing:.12em}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}.area{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.abar{grid-column:1/-1}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 
@@ -277,6 +304,16 @@ const JS = `
     coords: null
   };
   var ringEls = {}, views = {};
+  // On a survey the slider sits with the selected pick and fades only its close-up; it waits here otherwise.
+  var FADEBAR = $('fadebar'), FADEHOME = FADEBAR.parentNode;
+  var STATES = { running: 'running', waiting: 'waiting', failed: 'not all read', 'no-lidar': 'no 1 m lidar', stopped: 'stopped', done: 'done' };
+
+  function isSurvey() { return !!state.data && state.data.kind === 'survey'; }
+  /** The survey area a pick belongs to, by name, or an empty string. */
+  function areaName(p) {
+    var a = isSurvey() && state.data.facts.areas ? state.data.facts.areas[p.area] : null;
+    return a ? a.name : '';
+  }
 
   var SORTS = {
     score: function (a, b) { return b.score - a.score || a.rank - b.rank; },
@@ -312,6 +349,43 @@ const JS = `
   function renderTally() {
     var c = state.counts || localCounts();
     $('tally').textContent = 'REVIEWED ' + fmt(c.reviewed) + ' OF ' + fmt(state.picks.length) + ' \\u00b7 KEPT ' + fmt(c.keep) + ' \\u00b7 NOT SURE ' + fmt(c.unsure);
+    var rev = $('s-rev');
+    if (rev) rev.textContent = fmt(c.reviewed);
+  }
+
+  function fig(id, value, cap, cand) {
+    var f = h('div', 'fig' + (cand ? ' cand' : ''));
+    var b = h('b', '', fmt(value));
+    b.id = id;
+    f.appendChild(b);
+    f.appendChild(h('span', 'cap', cap));
+    return f;
+  }
+
+  /** A survey opens with the tiles scanned, its three counts, and one line per area with a bar scaled to the largest. */
+  function renderSurveyTop(f) {
+    $('f-poss').textContent = fmt(f.read);
+    $('big-cap').textContent = 'TILES SCANNED';
+    var figs = $('figs');
+    clear(figs);
+    figs.appendChild(fig('s-poss', f.possibilities, 'POSSIBILITIES', false));
+    figs.appendChild(fig('s-strong', f.strong, 'SCORE ' + STRONG + '+', true));
+    figs.appendChild(fig('s-rev', state.counts ? state.counts.reviewed : (f.reviewed || 0), 'REVIEWED', false));
+    var box = $('areas'), list = f.areas || [], max = 0;
+    clear(box);
+    list.forEach(function (a) { if (a.tiles > max) max = a.tiles; });
+    list.forEach(function (a) {
+      var row = h('div', 'area');
+      row.appendChild(h('span', 'an', a.name));
+      var when = typeof a.seconds === 'number' ? fmt(Math.round(a.seconds / 60)) + ' min' : (STATES[a.state] || a.state);
+      row.appendChild(h('span', 'at', fmt(a.tiles) + ' tiles \\u00b7 ' + when));
+      var bar = h('span', 'abar'), line = h('i');
+      line.style.width = (max > 0 ? pct(a.tiles / max) : 0) + '%';
+      bar.appendChild(line);
+      row.appendChild(bar);
+      box.appendChild(row);
+    });
+    box.hidden = !list.length;
   }
 
   function renderTop() {
@@ -322,6 +396,7 @@ const JS = `
     if (f.failed) bits.push(fmt(f.failed) + ' not read');
     bits.push(f.km2, f.engine);
     $('meta').textContent = bits.join(' \\u00b7 ');
+    if (isSurvey()) { renderSurveyTop(f); return; }
     $('f-poss').textContent = fmt(f.possibilities);
     $('f-strong').textContent = fmt(f.strong);
     $('f-top').textContent = fmt(f.top);
@@ -349,6 +424,7 @@ const JS = `
   function renderMap() {
     var d = state.data, img = $('ov'), layer = $('rings');
     img.src = d.overview;
+    img.hidden = false;
     if (d.aspect > 0) $('map').style.aspectRatio = String(1 / d.aspect);
     clear(layer);
     ringEls = {};
@@ -389,13 +465,14 @@ const JS = `
     r.setAttribute('data-id', p.id);
     r.setAttribute('data-rank', String(p.rank));
     r.setAttribute('aria-pressed', on ? 'true' : 'false');
-    r.setAttribute('aria-label', ringLabel(p) + ', ' + p.alt + (DMARK[p.decision] ? ', ' + DMARK[p.decision].toLowerCase() : ''));
+    var where = areaName(p);
+    r.setAttribute('aria-label', ringLabel(p) + (where ? ', ' + where : '') + ', ' + p.alt + (DMARK[p.decision] ? ', ' + DMARK[p.decision].toLowerCase() : ''));
     r.appendChild(h('span', 'rk', '#' + p.rank));
     var mid = h('span', 'mid');
     var sz = h('span', 'sz', p.d + ' m \\u00b7 ' + p.h + ' m high');
     if (DMARK[p.decision]) sz.appendChild(h('span', 'dm', DMARK[p.decision]));
     mid.appendChild(sz);
-    mid.appendChild(h('span', 'al', p.alt));
+    mid.appendChild(h('span', 'al', where ? where + ' \\u00b7 ' + p.alt : p.alt));
     r.appendChild(mid);
     r.appendChild(h('span', 'sc', String(p.score)));
     var bar = h('i', 'sbar');
@@ -463,6 +540,9 @@ const JS = `
     for (var k in d.details) if (d.details[k] && d.details[k].aerial) return true;
     return false;
   }
+
+  /** A scan's slider shows while any aerial photo is had; a survey's is placed by renderPick. */
+  function syncFade() { if (!isSurvey()) FADEBAR.hidden = !hasAerial(); }
 
   function renderFade() {
     var v = String(state.fade / 100), a = $('ov-aerial'), b = $('pick').querySelector('.aerial');
@@ -774,6 +854,7 @@ const JS = `
     var sec = $('pick'), p = state.byId[state.sel];
     // A note being typed survives a redraw (a pick's points arriving, say).
     var nf = sec.querySelector('.notefield'), typing = nf && document.activeElement === nf && nf.getAttribute('data-id') === state.sel ? nf.value : null;
+    if (isSurvey()) { FADEHOME.appendChild(FADEBAR); FADEBAR.hidden = true; }
     clear(sec);
     if (!p) { sec.hidden = true; return; }
     sec.hidden = false;
@@ -788,6 +869,7 @@ const JS = `
     head.appendChild(sc);
     head.appendChild(h('span', 'pwhat', p.d + ' m across · ' + p.h + ' m high'));
     head.appendChild(h('span', 'pal', p.alt));
+    if (areaName(p)) head.appendChild(h('span', 'pal', areaName(p)));
     // The head and the pictures on the left, the review beside them.
     var top = h('div', 'ptop'), main = h('div', 'pmain');
     main.appendChild(head);
@@ -806,6 +888,7 @@ const JS = `
       return;
     }
     if (d.panels) main.appendChild(panelsFor(p, d));
+    if (isSurvey() && d.panels && d.aerial) { main.appendChild(FADEBAR); FADEBAR.hidden = false; }
     var cols = h('div', 'pcols');
     cols.appendChild(partsFor(d));
     if (d.pending && d.pending.length) {
@@ -837,7 +920,7 @@ const JS = `
         else delete d.pending;
       }
       state.data.details[id] = d;
-      $('fadebar').hidden = !hasAerial();
+      syncFade();
       if (state.sel === id) renderPick();
     }, function () {
       if (state.data.details[id]) {
@@ -877,11 +960,12 @@ const JS = `
     oa.onerror = function () {
       oa.hidden = true;
       delete state.data.overviewAerial;
-      $('fadebar').hidden = !hasAerial();
+      syncFade();
     };
     if (d.overviewAerial) { oa.src = d.overviewAerial; oa.hidden = false; }
     else oa.hidden = true;
-    $('fadebar').hidden = !hasAerial();
+    if (isSurvey()) FADEBAR.hidden = true;
+    syncFade();
     renderFade();
     apply();
   }
@@ -936,6 +1020,37 @@ const JS = `
   $('rows').addEventListener('scroll', function () {
     state.top = $('rows').scrollTop;
     if (state.data) renderList();
+  });
+
+  // Build showcase: the server writes showcase.html from the kept picks and opens it; the answer is the count.
+  var build = $('build');
+  if (build) build.addEventListener('click', function () {
+    if (build.disabled) return;
+    var said = $('built');
+    var nope = 'The showcase could not be built. Try again.';
+    function done(t) {
+      build.disabled = false;
+      build.textContent = 'BUILD SHOWCASE';
+      said.textContent = t;
+    }
+    build.disabled = true;
+    build.textContent = 'BUILDING';
+    said.textContent = 'Building the showcase. The pictures can take a little while.';
+    said.hidden = false;
+    if (typeof window.fetch !== 'function') { done(nope); return; }
+    window.fetch(addr('/showcase'), { method: 'POST', cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) {
+        return r.json().then(function (a) { return { ok: r.ok, a: a }; }, function () { return { ok: r.ok, a: null }; });
+      })
+      .then(function (x) {
+        var a = x.a || {};
+        if (x.ok && a.ok && typeof a.chapters === 'number') {
+          var n = a.chapters;
+          done('Showcase built with ' + n + (n === 1 ? ' chapter' : ' chapters')
+            + (a.reviewed ? ' from the kept picks.' : '. Nothing is kept yet, so these are the top picks by score, not reviewed.')
+            + ' It is showcase.html in the folder of the ' + (isSurvey() ? 'survey.' : 'scan.'));
+        } else done(typeof a.error === 'string' ? a.error : nope);
+      }, function () { done(nope); });
   });
 
   var block = $('data');
