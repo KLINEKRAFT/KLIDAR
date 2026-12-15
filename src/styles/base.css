@@ -466,3 +466,14 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 }
 .own-meta { overflow-wrap: anywhere; }
 .own-msg:empty { display: none; }
+/* Mounds section on a park page: hairline rows, name left, 3D right. */
+.mound-rows { list-style: none; margin: 8px 0 14px; padding: 0; }
+.mound-rows li { border-top: 1px solid var(--line); }
+.mound-rows li:last-child { border-bottom: 1px solid var(--line); }
+.mound-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 8px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mound-row.coarse { cursor: default; }
+.mound-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mound-name { overflow-wrap: anywhere; }
+.mound-go { flex: none; padding: 6px 10px; box-shadow: inset 0 0 0 1px var(--line); clip-path: var(--cs); }
+.mound-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.mound-list > .outline { margin: 0 0 14px; }
