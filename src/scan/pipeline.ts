@@ -57,7 +57,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.10.0';
+export const ENGINE_VERSION = '0.10.1';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -70,6 +70,8 @@ export const MAX_LARGE = 12;
 export const MIN_RISE_M = 0.4;
 /** Lowest rise counted as a neighbour by the pimple mound crowd check. */
 export const FIELD_RISE_M = 0.25;
+/** Largest water surface the ridge pass's bank check looks for: a river, not just a pond. Asked for only when a ridge has passed every other check. */
+const OPEN_WATER_MAX_M2 = 1e9;
 /** A small rise this near a ridge (plus half its own width, up to a quarter of its diameter) is a piece of that ridge, not a possibility of its own. */
 export const RIDGE_CLAIM_M = 10;
 /** Share of a footprint allowed to sit on filled no-data. */
@@ -119,7 +121,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   const large = [...findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M, true), ...splitBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M)].filter(whole);
   const field = findBlobs(g, rise, FIELD_RISE_M);
   // Long winding ridges (effigies) are found on their own; the pieces of one are not scored as domes.
-  const ridges = findRidges(g, roads);
+  const ridges = findRidges(g, roads, () => waterMask(input, { maxM2: OPEN_WATER_MAX_M2 }));
   const claimed = (b: Blob) => ridges.some((r) => distanceToRidge(b.cx, b.cy, r) <= RIDGE_CLAIM_M + b.diameterM / 2);
   const flow = flowAccumulation(g);
   if (streams.length) burnStreams(flow, g, linesToUtm(streams, g.zone));

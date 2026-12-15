@@ -1,0 +1,13 @@
+{
+  "w": 500,
+  "h": 400,
+  "cell": 1,
+  "x0": 630210,
+  "y0": 4284500,
+  "zone": 15,
+  "minM": 151.47378540039062,
+  "source": "USGS 3DEP 1 m DEM (public domain)",
+  "tileUrls": [
+    "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MO_WestCentral_2018_D19/TIFF/USGS_1M_15_x63y429_MO_WestCentral_2018_D19.tif"
+  ]
+}

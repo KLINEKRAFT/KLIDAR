@@ -90,7 +90,7 @@ export function loadSpiro(): Grid {
 }
 
 /** A saved public 1 m DEM window from tests/fixtures: spiro (Oklahoma), serpent (Ohio) or man-mound (Wisconsin). */
-export function loadFixture(name: 'spiro' | 'serpent' | 'man-mound'): Grid {
+export function loadFixture(name: 'spiro' | 'serpent' | 'man-mound' | 'river-bank'): Grid {
   const meta = JSON.parse(readFileSync(`tests/fixtures/${name}.json`, 'utf8'));
   const raw = gunzipSync(readFileSync(`tests/fixtures/${name}.bin.gz`));
   const i16 = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2);
