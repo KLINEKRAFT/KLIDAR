@@ -59,7 +59,7 @@ Open space about <p> m across between them
 1. A textbook platform (flat top, 1 m or more high, square or oblong) scores 70 or more and is not called a pad without a stated reason.
 2. A ring 40 to 170 m across with a ditch 0.3 m or more deep is listed as a ring, closed or U-shaped, single or concentric.
 3. A mound-centre pattern is listed once as a group. A sparse field of look-alike natural mounds is flagged.
-4. The benchmark does not get worse: no labelled mound loses its 50+ or 70+ standing, and background possibilities rise by no more than 0.2 per km2 at 70+. Rings on background ground stay under 0.1 per km2 and groups under 0.05.
+4. The benchmark does not get worse, measured against the score fixes run (engine 0.11.0, which lands first; these milestones are 0.12.0, 0.13.0 and 0.14.0): no labelled mound loses its 50+ or 70+ standing, and background possibilities rise by no more than 0.2 per km2 at 70+. Rings on background ground stay under 0.1 per km2 and groups under 0.05.
 
 ## Non-goals
 
