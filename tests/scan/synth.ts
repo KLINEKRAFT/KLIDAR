@@ -98,3 +98,48 @@ export function loadFixture(name: 'spiro' | 'serpent'): Grid {
   for (let i = 0; i < i16.length; i++) data[i] = i16[i] === -32768 ? NaN : meta.minM + i16[i] / 100;
   return { w: meta.w, h: meta.h, cell: meta.cell, x0: meta.x0, y0: meta.y0, zone: meta.zone, data };
 }
+
+/**
+ * A low ridge of cosine cross-section along a polyline given in cells. Heights add, so it can sit on
+ * any surface. This is the shape of an effigy mound's body: long, narrow and smooth.
+ */
+export function ridgeAlong(g: Grid, line: [number, number][], widthM: number, heightM: number): Grid {
+  // Densify so no gap is wider than half a cell.
+  const pts: [number, number][] = [];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [ax, ay] = line[i], [bx, by] = line[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 2));
+    for (let k = 0; k < n; k++) pts.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+  }
+  pts.push(line[line.length - 1]);
+  const half = widthM / 2;
+  const nearest = new Float32Array(g.w * g.h).fill(Infinity);
+  for (const [px, py] of pts) {
+    for (let r = Math.max(0, Math.floor(py - half)); r <= Math.min(g.h - 1, Math.ceil(py + half)); r++) {
+      for (let c = Math.max(0, Math.floor(px - half)); c <= Math.min(g.w - 1, Math.ceil(px + half)); c++) {
+        const d = Math.hypot(c + 0.5 - px, r + 0.5 - py);
+        if (d < nearest[r * g.w + c]) nearest[r * g.w + c] = d;
+      }
+    }
+  }
+  for (let i = 0; i < nearest.length; i++) if (nearest[i] < half) g.data[i] += heightM * 0.5 * (1 + Math.cos((Math.PI * nearest[i]) / half));
+  return g;
+}
+
+/** A serpentine centreline: x runs from x0 for lengthM, y swings by amplitude every wavelength. */
+export const wave = (x0: number, y0: number, lengthM: number, amplitude: number, wavelength: number): [number, number][] =>
+  Array.from({ length: Math.round(lengthM) + 1 }, (_, i) => [x0 + i, y0 + amplitude * Math.sin((2 * Math.PI * i) / wavelength)] as [number, number]);
+
+/** A chain of alternating semicircular bends, like an effigy's body: `arcs` half-circles of radius radiusM, starting at (x0, y0). */
+export function meander(x0: number, y0: number, arcs: number, radiusM: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let k = 0; k < arcs; k++) {
+    const side = k % 2 ? -1 : 1;
+    for (let s = 0; s <= 18; s++) {
+      if (k && !s) continue;
+      const a = Math.PI - (Math.PI * s) / 18;
+      out.push([x0 + radiusM * (2 * k + 1) + radiusM * Math.cos(a), y0 + side * radiusM * Math.sin(a)]);
+    }
+  }
+  return out;
+}

@@ -255,7 +255,7 @@ function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, 
 }
 
 /** Convex hull of footprint cell corners, thinned to MAX_OUTLINE points, in UTM. */
-function hull(g: Grid, cells: Uint32Array): [number, number][] {
+export function hull(g: Grid, cells: Uint32Array): [number, number][] {
   const { w, cell } = g;
   const pts: [number, number][] = [];
   for (const i of cells) {
