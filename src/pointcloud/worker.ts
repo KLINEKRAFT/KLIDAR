@@ -9,7 +9,7 @@ import { crsFromWkt } from './crs';
 import { POINTS_TIMEOUT_MS, timedFetch } from '../elevation/deadline';
 import type { PointSet } from './types';
 
-export type PointsIn = { lat: number; lng: number; datasets: { base: string; name: string; year: number }[] };
+export type PointsIn = { lat: number; lng: number; datasets: { base: string; name: string; year: number }[]; sizeM?: number };
 /** The user's own COPC file, read in place from the File. Tells itself apart from PointsIn by `kind`. */
 export type OwnPointsIn = { kind: 'file'; file: File; wkt: string; name: string; lat: number; lng: number };
 export type PointsOut =
@@ -44,9 +44,9 @@ self.onmessage = async (e: MessageEvent<PointsIn | OwnPointsIn>) => {
       post({ type: 'done', points: p }, transferable(p));
       return;
     }
-    const { lat, lng, datasets } = e.data;
+    const { lat, lng, datasets, sizeM } = e.data;
     for (const d of datasets) {
-      const p = await readPointsInBox(d.base, lat, lng, lp, { fetcher: timedFetch(POINTS_TIMEOUT_MS), onProgress: (done, total) => post({ type: 'progress', done, total }) });
+      const p = await readPointsInBox(d.base, lat, lng, lp, { sizeM, fetcher: timedFetch(POINTS_TIMEOUT_MS), onProgress: (done, total) => post({ type: 'progress', done, total }) });
       if (p.n < MIN_POINTS) continue;
       p.dataset = d.name;
       p.year = d.year;

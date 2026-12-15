@@ -13,6 +13,15 @@ export interface LazModule {
 
 /** Ground size of the box around a spot, metres. */
 export const BOX_M = 150;
+/** Ground around a known site, as a multiple of its size. */
+export const BOX_MARGIN = 1.6;
+/** Largest box the 3D view reads, metres. */
+export const BOX_MAX_M = 600;
+/** Box side for a site of this size: the usual box when there is no size, otherwise the size with room around it. */
+export function boxSizeFor(sizeM?: number | null): number {
+  if (!sizeM || sizeM <= 0) return BOX_M;
+  return Math.min(BOX_MAX_M, Math.max(BOX_M, Math.round(sizeM * BOX_MARGIN)));
+}
 /** Most points sent to the phone's GPU. */
 export const MAX_POINTS = 600_000;
 const PARALLEL = 6;
@@ -39,7 +48,8 @@ export async function readPointsInBox(
   opts: { fetcher?: typeof fetch; sizeM?: number; cap?: number; retryMs?: number; onProgress?: (done: number, total: number) => void } = {},
 ): Promise<PointSet> {
   const fetcher = opts.fetcher ?? fetch;
-  const box = groundBox(lng, lat, opts.sizeM ?? BOX_M);
+  const boxM = opts.sizeM ?? BOX_M;
+  const box = groundBox(lng, lat, boxM);
   const ept = await getJson<Ept>(fetcher, `${base}/ept.json`);
   if (ept.dataType !== 'laszip') throw new Error(`unsupported ${ept.dataType}`);
   const nodes = await collectNodes(ept, k => getJson(fetcher, `${base}/ept-hierarchy/${k}.json`), box);
@@ -91,10 +101,16 @@ export async function readPointsInBox(
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL, nodes.length) }, worker));
   if (nodes.length && failed === nodes.length) throw lastError;
-  return toPointSet(xs, ys, zs, is, cs);
+  // The count guess above is rough, and runs low in a big box where more of each tile is inside it: thin what was kept to the cap.
+  const cap = opts.cap ?? MAX_POINTS;
+  if (xs.length > cap) {
+    const step = Math.ceil(xs.length / cap);
+    for (const a of [xs, ys, zs, is, cs]) { let k = 0; for (let i = 0; i < a.length; i += step) a[k++] = a[i]; a.length = k; }
+  }
+  return { ...toPointSet(xs, ys, zs, is, cs), boxM };
 }
 
-export function toPointSet(xs: number[], ys: number[], zs: number[], is: number[], cs: number[]): PointSet {
+export function toPointSet(xs: number[], ys: number[], zs: number[], is: number[], cs: number[]): Omit<PointSet, 'boxM'> {
   const z = Float32Array.from(zs);
   // Elevation range without noise classes, so a stray bird or pit does not flatten the ramp.
   const clean = zs.filter((_, i) => cs[i] !== 7 && cs[i] !== 18).sort((a, b) => a - b);

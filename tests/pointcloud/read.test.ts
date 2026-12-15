@@ -1,4 +1,4 @@
-import { readPointsInBox, type LazModule } from '../../src/pointcloud/read';
+import { readPointsInBox, boxSizeFor, type LazModule } from '../../src/pointcloud/read';
 import { mercator } from '../../src/pointcloud/ept';
 
 const LAT = 36.15, LNG = -95.99;
@@ -61,6 +61,29 @@ test('reads the points of every covering tile inside the box, in ground metres a
   expect(pts).toEqual([[-30, -30, 2], [0, 0, 2], [10, -20, 5], [50, 60, 6]]);
   expect(progress.at(-1)).toBe(1);
   expect(p.zMin).toBeGreaterThanOrEqual(199);
+  expect(p.boxM).toBe(150);
+});
+
+test('the box that was read is reported, and follows a given size', async () => {
+  const ept = { bounds: [CX - 400, CY - 400, -400, CX + 400, CY + 400, 400], points: 1, dataType: 'laszip', hierarchyType: 'json' };
+  const fetcher = async (u: string) => {
+    if (u.endsWith('/ept.json')) return new Response(JSON.stringify(ept));
+    if (u.includes('/ept-hierarchy/')) return new Response(JSON.stringify({ '0-0-0-0': 1 }));
+    return new Response(lasFile([[100 * K, 0, 200, 2], [0, 0, 200, 2]]) as unknown as BodyInit);
+  };
+  const big = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, sizeM: 320 });
+  expect(big.boxM).toBe(320);
+  expect(big.n).toBe(2);
+  const small = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never });
+  expect(small.n).toBe(1);
+});
+
+test('boxSizeFor is 150 with no size, grows with the site, and stops at 600', () => {
+  for (const none of [undefined, null, 0, 40]) expect(boxSizeFor(none), String(none)).toBe(150);
+  expect(boxSizeFor(200)).toBe(320);
+  expect(boxSizeFor(1000)).toBe(600);
+  expect(boxSizeFor(33.3)).toBe(150);
+  expect(Number.isInteger(boxSizeFor(150.7))).toBe(true);
 });
 
 test('a dropped connection is an offline error', async () => {
@@ -108,4 +131,20 @@ test('a point file that fails once is fetched again', async () => {
 
 test('when every point file fails the load fails as offline', async () => {
   await expect(readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: cloud(() => true) as never, retryMs: 0 })).rejects.toThrow('offline');
+});
+
+test('a large box never returns more points than the cap, even when the stored tile counts under-state what is inside it', async () => {
+  const ept = { bounds: [CX - 400, CY - 400, -400, CX + 400, CY + 400, 400], points: 1, dataType: 'laszip', hierarchyType: 'json' };
+  const inside: [number, number, number, number][] = Array.from({ length: 60 }, (_, i) => [(i - 30) * K, (i % 7) * K, 200 + (i % 5), 2]);
+  const fetcher = async (u: string) => {
+    if (u.endsWith('/ept.json')) return new Response(JSON.stringify(ept));
+    if (u.includes('/ept-hierarchy/')) return new Response(JSON.stringify({ '0-0-0-0': 4 }));
+    return new Response(lasFile(inside) as unknown as BodyInit);
+  };
+  const p = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, sizeM: 600, cap: 10 });
+  expect(p.n).toBeLessThanOrEqual(10);
+  expect(p.n).toBeGreaterThanOrEqual(5);
+  expect(p.x.length).toBe(p.n);
+  expect(p.cls.length).toBe(p.n);
+  expect(p.boxM).toBe(600);
 });

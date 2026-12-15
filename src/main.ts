@@ -111,6 +111,10 @@ window.addEventListener('klidar:flyto', (e) => {
   const d = (e as CustomEvent<{ lng: number; lat: number; zoom: number }>).detail;
   map.flyTo({ center: [d.lng, d.lat], zoom: d.zoom, speed: 2.4 });
 });
+window.addEventListener('klidar:fitbounds', (e) => {
+  const [w, s, ea, n] = (e as CustomEvent<{ bounds: [number, number, number, number] }>).detail.bounds;
+  map.fitBounds([[w, s], [ea, n]], { padding: 60, maxZoom: 17 });
+});
 mountNotebookPage(pagesRoot, store);
 mountPointsPage(pagesRoot, store);
 mountHuntsPage(pagesRoot, store);

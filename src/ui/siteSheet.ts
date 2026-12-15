@@ -1,5 +1,6 @@
 import type { AppState, Store } from '../state/store';
-import { SITE_KINDS, EXACT_M, type NewSite } from '../data/knownSites';
+import { SITE_KINDS, EXACT_M, engineLine, parkId, type NewSite } from '../data/knownSites';
+import { boxSizeFor } from '../pointcloud/read';
 import { defaultService, refreshSites, type SitesService } from '../data/service';
 import { webUrl } from '../data/importSites';
 import { el, tapTarget } from './dom';
@@ -58,15 +59,26 @@ export function mountSiteSheet(root: HTMLElement, store: Store<AppState>, svc: S
       await done();
     });
 
-    const profileBtn = d.ext_id && /^US-\d{3}$/i.test(d.ext_id) ? tapTarget(el('button', { className: 'outline cap', text: 'View profile' })) : null;
-    profileBtn?.addEventListener('click', () => store.set({ sheet: 'none', siteDraft: null, page: { name: 'site', slug: d.ext_id!.toLowerCase() } }));
+    const park = parkId(d.ext_id);
+    const profileBtn = park ? tapTarget(el('button', { className: 'outline cap', text: 'View profile' })) : null;
+    profileBtn?.addEventListener('click', () => store.set({ sheet: 'none', siteDraft: null, page: { name: 'site', slug: park!.toLowerCase() } }));
+    // Only a saved site that is pinned on the spot has a point cloud worth opening; a town-level point is not a mound.
+    const threeD = editing && (d.precision_m ?? EXACT_M) <= EXACT_M ? tapTarget(el('button', { className: 'outline cap', text: '3D' })) : null;
+    threeD?.addEventListener('click', () => store.set({
+      sheet: 'none', siteDraft: null,
+      page: { name: 'points', lat: d.lat, lng: d.lng, label: d.name || 'Known site', sizeM: boxSizeFor(d.size_m) },
+    }));
+    const place = [[d.town, d.state].filter(Boolean).join(', '), d.size_m ? `${Math.round(d.size_m)} m across` : ''].filter(Boolean).join(' · ');
+    const facts = place ? el('div', { className: 'mono hint', text: place }) : '';
+    const engine = engineLine(d);
+    const engineEl = engine ? el('div', { className: 'mono hint', text: engine }) : '';
     const links = [d.source_url, d.source_url2].map(webUrl).filter(Boolean).map(u => el('a', { className: 'mono hint src-link', text: u!, attrs: { href: u!, target: '_blank', rel: 'noopener noreferrer' } }));
     body.append(
-      title, where,
+      title, where, facts, engineEl,
       name, kind, notes,
       el('label', { className: 'ctx-row' }, el('span', { text: 'Use in scan accuracy test' }), test),
       ...links,
-      el('div', { className: 'acct-row' }, save, editing ? del : '', profileBtn ?? ''),
+      el('div', { className: 'acct-row' }, threeD ?? '', profileBtn ?? '', save, editing ? del : ''),
     );
     return () => {};
   });

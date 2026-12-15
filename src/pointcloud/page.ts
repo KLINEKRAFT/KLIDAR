@@ -22,7 +22,7 @@ export interface SceneApi {
   dispose(): void;
 }
 export interface PointsDeps {
-  load: (lat: number, lng: number, onProgress: (done: number, total: number) => void) => Promise<PointResult>;
+  load: (lat: number, lng: number, onProgress: (done: number, total: number) => void, sizeM?: number) => Promise<PointResult>;
   createScene: (host: HTMLElement) => Promise<SceneApi>;
   /** Points from the user's own file; the default reads the file picked in Layers or on this page. */
   loadOwn?: (lat: number, lng: number, onProgress: (done: number, total: number) => void) => Promise<PointResult>;
@@ -54,7 +54,7 @@ function slider(label: string, min: number, max: number, value: number, onInput:
 }
 
 const defaultDeps: PointsDeps = {
-  load: loadPoints,
+  load: (lat, lng, onProgress, sizeM) => loadPoints(lat, lng, onProgress, { sizeM }),
   createScene: async (host) => (await import('./scene')).createScene(host),
 };
 
@@ -68,16 +68,16 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
   let teardown: () => void = () => {};
 
   const render = (s: AppState) => {
-    const key = s.page.name === 'points' ? `${s.page.lat},${s.page.lng}` : '';
+    const key = s.page.name === 'points' ? `${s.page.lat},${s.page.lng},${s.page.sizeM ?? ''}` : '';
     if (key === openKey) return;
     openKey = key;
     teardown();
     teardown = () => {};
     root.replaceChildren();
-    if (s.page.name === 'points') teardown = open(s.page.lat, s.page.lng, s.page.label);
+    if (s.page.name === 'points') teardown = open(s.page.lat, s.page.lng, s.page.label, s.page.sizeM);
   };
 
-  const open = (lat: number, lng: number, label: string): (() => void) => {
+  const open = (lat: number, lng: number, label: string, sizeM?: number): (() => void) => {
     let closed = false;
     let scene: SceneApi | null = null;
     let points: PointSet | null = null;
@@ -216,7 +216,9 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       sourceSeg.set(src);
       const unit = src === 'file' ? 'nodes' : 'tiles';
       void (async () => {
-        const r = await (src === 'file' ? loadOwn : deps.load)(lat, lng, (done, total) => { if (!closed && seq === loadSeq) status.textContent = `Reading points · ${done} of ${total} ${unit}`; });
+        const onProgress = (done: number, total: number) => { if (!closed && seq === loadSeq) status.textContent = `Reading points · ${done} of ${total} ${unit}`; };
+        // Your own file is always read at the usual box; only a known site's 3DEP read carries a size.
+        const r = await (src === 'file' ? loadOwn(lat, lng, onProgress) : sizeM === undefined ? deps.load(lat, lng, onProgress) : deps.load(lat, lng, onProgress, sizeM));
         if (closed || seq !== loadSeq) return;
         if ('error' in r) {
           if (src === 'file') status.replaceChildren(r.error === 'no-data' ? NOT_COVERED : FILE_UNREADABLE, ...(r.error === 'no-data' ? [flyBtn] : []));
@@ -224,6 +226,8 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
           return;
         }
         points = r.data;
+        const sliceAt = sliceCtl.querySelector<HTMLInputElement>('input');
+        if (sliceAt) { sliceAt.min = String(-points.boxM / 2); sliceAt.max = String(points.boxM / 2); }
         const s = await deps.createScene(canvasHost);
         if (closed || seq !== loadSeq) { s.dispose(); return; }
         scene = s;
@@ -237,9 +241,9 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
         s.setExploded(exploded);
         if (src === 'file') {
           const st = points.stats;
-          info.textContent = [`${points.n.toLocaleString('en-US')} points`, points.dataset, ...(st ? [`${density(st.densityPerM2)} points/m2`, `${Math.round(st.groundShare * 100)}% ground`] : []), `${BOX_M} m box`].join(' · ');
+          info.textContent = [`${points.n.toLocaleString('en-US')} points`, points.dataset, ...(st ? [`${density(st.densityPerM2)} points/m2`, `${Math.round(st.groundShare * 100)}% ground`] : []), `${points.boxM} m box`].join(' · ');
         } else {
-          info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${BOX_M} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
+          info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${points.boxM} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
         }
         const present = new Set(Array.from(points.cls, classGroup));
         legend.textContent = `Bottom to top: ${LAYER_ORDER.filter(g => present.has(g)).map(g => GROUP_LABEL[g]).join(' · ')}`;

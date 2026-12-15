@@ -26,15 +26,15 @@ export async function datasetsAt(lat: number, lng: number, fetcher: typeof fetch
 
 const makeWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 
-/** Points in a 150 m box around the spot, read in a background worker. Never throws. */
+/** Points in a box around the spot (150 m unless a size is given), read in a background worker. Never throws. */
 export async function loadPoints(
   lat: number, lng: number, onProgress: (done: number, total: number) => void,
-  deps: { datasets?: typeof datasetsAt; worker?: () => Worker } = {},
+  deps: { datasets?: typeof datasetsAt; worker?: () => Worker; sizeM?: number } = {},
 ): Promise<PointResult> {
   const ds = await (deps.datasets ?? datasetsAt)(lat, lng);
   if ('error' in ds) return ds;
   if (!ds.data.length) return { error: 'no-data' };
-  return ask((deps.worker ?? makeWorker)(), { lat, lng, datasets: ds.data } satisfies PointsIn, onProgress);
+  return ask((deps.worker ?? makeWorker)(), { lat, lng, datasets: ds.data, ...(deps.sizeM ? { sizeM: deps.sizeM } : {}) } satisfies PointsIn, onProgress);
 }
 
 /** Post one message to a point-cloud worker, relay its progress, resolve with its answer, then stop it. */

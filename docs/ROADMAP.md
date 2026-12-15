@@ -365,3 +365,14 @@ Design: `docs/superpowers/specs/2026-12-15-desktop-controls-design.md`. Nothing 
 - **Checked on real data:** the 1.9 GB Quirigua drone file (165 million points, UTM 16N). The outline lands at 15.2705 N, -89.0399 W. The 3D view at the file centre showed 538,822 points, 503 points/m2 and 12% ground in the box, which matches an independent count of the same box (502.9 and 12.4%). The reads stayed on the device. About 37 s in a software-rendered desktop browser for 11 million points in the box; a phone may be slower.
 - **Limits:** COPC only. A Web Mercator (EPSG:3857) file is read as ground metres, so its box and density are off by about 1.2x at 36 N. Plain LAS and LAZ is the next milestone (needs a pass over the whole file). A file whose classification is mostly unclassified shows a low ground share. The iPhone file picker was not tested; the input uses `accept=".laz"`, so if iOS greys files out, drop the attribute.
 - **Not done:** drone DEM (GeoTIFF) as a terrain view; keeping the file between visits.
+
+## Mound pins with 3D (2026-12-15)
+
+Design: `docs/superpowers/specs/2026-12-15-mound-pins-3d-design.md`. Plan: `docs/superpowers/plans/2026-12-15-mound-pins-3d.md`. File format: `docs/mound-list.md`.
+
+- **Mounds are ordinary known sites.** A row per confirmed public mound, owner-only as before, so the map pins, the sheet and Scan accuracy already cover them. Mound positions are never committed.
+- **3D from a pin:** the known-site sheet has a `3D` button on a saved site whose `precision_m` is 15 or less. The box is the site's size times 1.6, held between 150 m and 600 m (150 m when the size is unknown). The slice slider and the info line follow the box that was read.
+- **Engine result:** two new columns, `engine_score` and `engine_version` (migration `20261215_known_site_engine.sql`). The sheet shows `Engine <version> · found · score <n>` or `Engine <version> · missed` from the version stored with the result. Scan accuracy refreshes both after each test site it scans.
+- **Import updates by `ext_id`:** a repeat import updates the saved rows and adds only new ones; the engine columns are read from the file.
+- **Profile link:** `US-nnn:<suffix>` rows link to their park's profile, and the profile shows "Mounds on the map" when signed in and the park has mound pins.
+- **Not done:** the mound list itself (made on the Mac by Claude in the chat app), saved point clouds for offline use, and a found or missed mark on the map pin.

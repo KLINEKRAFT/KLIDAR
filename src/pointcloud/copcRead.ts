@@ -86,7 +86,7 @@ export async function readCopcPointsInBox(
   // The estimate above can leave a few more than the cap; a plain stride brings it under.
   const k = xs.length > cap ? Math.ceil(xs.length / cap) : 1;
   const pick = <T>(a: T[]) => (k === 1 ? a : a.filter((_, i) => i % k === 0));
-  const set = toPointSet(pick(xs), pick(ys), pick(zs), pick(is), pick(cs));
+  const set: PointSet = { ...toPointSet(pick(xs), pick(ys), pick(zs), pick(is), pick(cs)), boxM: sizeM };
   set.stats = { densityPerM2: seen / (sizeM * sizeM), groundShare: seen ? ground / seen : 0 };
   return set;
 }

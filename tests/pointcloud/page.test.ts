@@ -7,7 +7,7 @@ import { copcFile, polyfillBlobBytes } from './fakeCopc';
 
 const POINTS: PointSet = {
   n: 2, x: new Float32Array([0, 1]), y: new Float32Array([0, 1]), z: new Float32Array([200, 201]),
-  intensity: new Uint16Array([1, 2]), cls: new Uint8Array([2, 5]), zMin: 200, zMax: 201, iMax: 2, dataset: 'USGS_LPC_OK_X_2019', year: 2019,
+  intensity: new Uint16Array([1, 2]), cls: new Uint8Array([2, 5]), zMin: 200, zMax: 201, iMax: 2, dataset: 'USGS_LPC_OK_X_2019', year: 2019, boxM: 150,
 };
 
 function fakeScene() {
@@ -34,6 +34,7 @@ test('opening the 3D page loads points around the spot and shows the source', as
   expect(s.root.textContent).toContain('C-01 · Possible mound');
   expect(s.root.textContent).toMatch(/USGS 3DEP.*2019/);
   expect(s.root.textContent).toMatch(/2 points/);
+  expect(s.root.textContent).toContain('150 m box');
 });
 
 test('the 3D page keeps its source note and carries no law or possibility banner', async () => {
@@ -99,11 +100,38 @@ test('Back frees the scene', async () => {
   expect(s.scene.api.dispose).toHaveBeenCalled();
 });
 
+const openSized = (sizeM: number, boxM: number) => {
+  const store = createStore<AppState>(initialState());
+  const root = document.createElement('div');
+  const scene = fakeScene();
+  const load = vi.fn(async (): Promise<PointResult> => ({ data: { ...POINTS, boxM } }));
+  mountPointsPage(root, store, { load, createScene: async () => scene.api });
+  store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'A', sizeM } });
+  return { store, root, load, scene };
+};
+
+test('a sized box is passed to the loader, named in the info line and sets the slice range', async () => {
+  const s = openSized(320, 320);
+  expect(s.load).toHaveBeenCalledWith(36.15, -95.99, expect.any(Function), 320);
+  await vi.waitFor(() => expect(s.root.textContent).toContain('320 m box'));
+  const pos = s.root.querySelector<HTMLInputElement>('input[aria-label="Slice position"]')!;
+  expect(pos.min).toBe('-160');
+  expect(pos.max).toBe('160');
+});
+
+test('the same spot at another size loads again', async () => {
+  const s = openSized(320, 320);
+  await vi.waitFor(() => expect(s.root.textContent).toContain('320 m box'));
+  s.store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'A', sizeM: 600 } });
+  expect(s.load).toHaveBeenCalledTimes(2);
+  expect(s.load).toHaveBeenLastCalledWith(36.15, -95.99, expect.any(Function), 600);
+});
+
 // ---- the user's own point cloud ----
 
 const OWN_POINTS: PointSet = {
   n: 1234, x: new Float32Array([0, 1]), y: new Float32Array([0, 1]), z: new Float32Array([200, 201]),
-  intensity: new Uint16Array([1, 2]), cls: new Uint8Array([2, 5]), zMin: 200, zMax: 201, iMax: 2, dataset: 'site.copc.laz', year: 0,
+  intensity: new Uint16Array([1, 2]), cls: new Uint8Array([2, 5]), zMin: 200, zMax: 201, iMax: 2, dataset: 'site.copc.laz', year: 0, boxM: 150,
   stats: { densityPerM2: 233.4, groundShare: 0.094 },
 };
 const CLOUD: OwnCloud = { name: 'site.copc.laz', bounds: [-96.0, 36.1, -95.98, 36.2], points: 99, wkt: 'W' };

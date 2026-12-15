@@ -44,3 +44,10 @@ test('the snapshot bucket takes JPEG only, up to 8 MB, and stays private', () =>
   expect(s).toMatch(/update storage\.buckets[\s\S]*file_size_limit = 8388608[\s\S]*allowed_mime_types = array\['image\/jpeg'\][\s\S]*where id = 'find-snapshots'/);
   expect(s).not.toMatch(/public\s*=\s*true/);
 });
+
+test('known_sites gets the two engine columns, added only if missing and nothing dropped', () => {
+  const s = sql('20261215_known_site_engine.sql');
+  expect(s).toMatch(/add column if not exists engine_score/);
+  expect(s).toMatch(/add column if not exists engine_version/);
+  expect(s).not.toMatch(/\bdrop\b/i);
+});
