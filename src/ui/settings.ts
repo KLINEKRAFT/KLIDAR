@@ -95,6 +95,8 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
     const count = el('span', {});
     const file = el('input', { attrs: { type: 'file', accept: '.csv,.tsv,.txt,.geojson,.json', 'aria-label': 'Import sites file' } });
     file.hidden = true;
+    const known = tapTarget(el('button', { className: 'outline cap', text: 'List', attrs: { 'aria-label': 'Known sites list' } }));
+    known.addEventListener('click', () => store.set({ sheet: 'none', page: { name: 'known' } }));
     const importBtn = tapTarget(el('button', { className: 'outline cap', text: 'Import' }));
     importBtn.addEventListener('click', () => file.click());
     file.addEventListener('change', async () => {
@@ -139,7 +141,7 @@ export function mountSettings(root: HTMLElement, store: Store<AppState>, svc: Si
       count.textContent = plural(s.knownSites.length, 'known site');
       account.replaceChildren(
         el('div', { className: 'ctx-row' }, who, signOut),
-        el('div', { className: 'ctx-row' }, count, el('span', { className: 'acct-acts' }, importBtn, accuracy)),
+        el('div', { className: 'ctx-row' }, count, el('span', { className: 'acct-acts' }, known, importBtn, accuracy)),
         el('p', { className: 'hint', text: 'Long-press the map to add a site. Your sites are visible only to you. The 19 public sites are built in: open Sites on the map, no import needed. Import is for your own extra research.' }),
         file);
     };
