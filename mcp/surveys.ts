@@ -121,13 +121,19 @@ export class SurveyManager {
     }
     this.save(s);
     const areas = this.areasDir(s.id);
-    for (const a of s.areas) {
-      if (!a.jobId || !this.jobs.get(a.jobId)) continue;
-      if (this.jobs.folder(a.jobId) === join(oldAreas, a.jobId)) { this.jobs.relocated(a.jobId, areas, to); continue; }
-      const r = this.jobs.rehome(a.jobId, areas, to);
-      if ('error' in r) return r;
+    const known = s.areas.filter((a) => a.jobId && this.jobs.get(a.jobId)).map((a) => a.jobId!);
+    // Every scan that moved with the folder is recorded first, so one that cannot be brought in leaves the rest right.
+    const outside = known.filter((j) => {
+      if (this.jobs.folder(j) !== join(oldAreas, j)) return true;
+      this.jobs.relocated(j, areas, to);
+      return false;
+    });
+    let first: string | undefined;
+    for (const j of outside) {
+      const r = this.jobs.rehome(j, areas, to);
+      if ('error' in r) first ??= r.error;
     }
-    return { data: true };
+    return first ? { error: first } : { data: true };
   }
 
   /**
