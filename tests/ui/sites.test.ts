@@ -223,3 +223,57 @@ test.each([
   await flush();
   expect(seen.join(' ')).toMatch(said);
 });
+
+const MOUND: KnownSite = { id: 'm1', name: 'Mound A', kind: 'burial', lat: 1.5, lng: 2.5, precision_m: 15, size_m: 200, is_test: true };
+const signedIn = { email: 'c@x' };
+
+test('a saved exact site opens in 3D with a box sized to it', () => {
+  const { root, store } = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND } });
+  btn(root, '3D').click();
+  expect(store.get().page).toEqual({ name: 'points', lat: 1.5, lng: 2.5, label: 'Mound A', sizeM: 320 });
+  expect(store.get().sheet).toBe('none');
+});
+
+test('a saved site with no size opens in 3D at the usual 150 m box', () => {
+  const { root, store } = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, size_m: null } });
+  btn(root, '3D').click();
+  expect(store.get().page).toMatchObject({ name: 'points', sizeM: 150 });
+});
+
+test('a town-level site and an unsaved site have no 3D button', () => {
+  expect(btn(open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, precision_m: 5000 } }).root, '3D')).toBeUndefined();
+  expect(btn(open({ sheet: 'site', account: signedIn, siteDraft: { lat: 1.5, lng: 2.5 } }).root, '3D')).toBeUndefined();
+});
+
+test('the signed-out sheet has no 3D button and no engine line', () => {
+  const { root } = open({ sheet: 'site', siteDraft: { ...MOUND, engine_version: '0.8.1', engine_score: 67 } });
+  expect(btn(root, '3D')).toBeUndefined();
+  expect(root.textContent).not.toContain('Engine');
+});
+
+test('the sheet shows what the engine made of the site, from the version stored with the result', () => {
+  const found = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, engine_version: '0.8.1', engine_score: 67 } }).root;
+  expect(found.textContent).toContain('Engine 0.8.1 · found · score 67');
+  const missed = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, engine_version: '0.8.1', engine_score: null } }).root;
+  expect(missed.textContent).toContain('Engine 0.8.1 · missed');
+  const none = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND } }).root;
+  expect(none.textContent).not.toContain('Engine');
+});
+
+test('the sheet shows town, state and size under the coordinates', () => {
+  const { root } = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, town: 'T', state: 'OK', size_m: 33.6 } });
+  expect(root.textContent).toContain('T, OK · 34 m across');
+});
+
+test('a mound row with a suffixed ext_id links to its park profile; other ids do not', () => {
+  const { root, store } = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, ext_id: 'US-001:craig' } });
+  btn(root, 'View profile').click();
+  expect(store.get().page).toEqual({ name: 'site', slug: 'us-001' });
+  expect(btn(open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, ext_id: 'K-7' } }).root, 'View profile')).toBeUndefined();
+});
+
+test('the sheet buttons run 3D, View profile, Save, Delete', () => {
+  const { root } = open({ sheet: 'site', account: signedIn, siteDraft: { ...MOUND, ext_id: 'US-001:craig' } });
+  const row = [...root.querySelectorAll<HTMLButtonElement>('.acct-row button')].map((b) => b.textContent);
+  expect(row).toEqual(['3D', 'View profile', 'Save', 'Delete']);
+});
