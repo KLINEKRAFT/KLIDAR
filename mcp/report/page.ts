@@ -17,6 +17,14 @@ const PALETTE = { low: hexToRgb(DEFAULT_PALETTE.low), high: hexToRgb(DEFAULT_PAL
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 const OPENING = 'Every item here is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.';
 
+// The small figures before the data comes; the page script fills them in (a survey's are drawn again by renderSurveyTop).
+const SCAN_FIGS = `      <div class="fig cand"><b id="f-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
+      <div class="fig"><b id="f-top">-</b><span class="cap">TOP SCORE</span></div>
+      <div class="fig"><b id="f-large">-</b><span class="cap">TOO LARGE TO JUDGE</span></div>`;
+const SURVEY_FIGS = `      <div class="fig"><b id="s-poss">-</b><span class="cap">POSSIBILITIES</span></div>
+      <div class="fig cand"><b id="s-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
+      <div class="fig"><b id="s-rev">-</b><span class="cap">REVIEWED</span></div>`;
+
 /**
  * With coordinates off they are taken out of the data, not hidden by styling. So is the points' dataset name,
  * which often names a county or a place; the page then shows only the year, as showcase.html does.
@@ -37,8 +45,10 @@ function withoutCoords(d: ReportData): ReportData {
 export function reportPage(o: ReportPageInput): string {
   const file = o.mode === 'file';
   const name = file ? o.data.facts.name : o.name;
-  // On a survey the big figure is the tiles scanned; label it so from the start, not only once the data has come.
-  const bigCap = (file ? o.data.kind : o.kind) === 'survey' ? 'TILES SCANNED' : 'POSSIBILITIES';
+  // On a survey the big figure is the tiles scanned and the small ones differ too; label them so from the start,
+  // not only once the data has come.
+  const survey = (file ? o.data.kind : o.kind) === 'survey';
+  const bigCap = survey ? 'TILES SCANNED' : 'POSSIBILITIES';
   const attrs = file ? 'data-mode="file"' : `data-mode="served" data-id="${esc(o.id)}" data-token="${esc(o.token)}"`;
   return `<!doctype html>
 <html lang="en">
@@ -60,9 +70,7 @@ ${file ? `<meta http-equiv="Content-Security-Policy" content="${POLICY}">\n` : '
   <section class="hero" aria-label="What turned up">
     <div class="big"><b id="f-poss">-</b><span id="big-cap" class="cap">${bigCap}</span></div>
     <div id="figs" class="figs">
-      <div class="fig cand"><b id="f-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
-      <div class="fig"><b id="f-top">-</b><span class="cap">TOP SCORE</span></div>
-      <div class="fig"><b id="f-large">-</b><span class="cap">TOO LARGE TO JUDGE</span></div>
+${survey ? SURVEY_FIGS : SCAN_FIGS}
     </div>
   </section>
   <div class="rule"></div>

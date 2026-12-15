@@ -166,6 +166,10 @@ describe('reportPage', () => {
     expect(cap(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground', kind: 'scan' }))).toBe('POSSIBILITIES');
     expect(cap(reportPage({ mode: 'file', data: data([pick(0)]) }))).toBe('POSSIBILITIES');
     expect(cap(reportPage({ mode: 'file', data: data([pick(0)], { kind: 'survey' }) }))).toBe('TILES SCANNED');
+    // The small figures too: a survey's three, not a scan's, before the data comes.
+    const caps = (html: string) => [...html.slice(html.indexOf('id="figs"'), html.indexOf('</section>')).matchAll(/<span class="cap">([^<]*)<\/span>/g)].map((m) => m[1]);
+    expect(caps(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo survey', kind: 'survey' }))).toEqual(['POSSIBILITIES', `SCORE ${STRONG_SCORE}+`, 'REVIEWED']);
+    expect(caps(reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' }))).toEqual([`SCORE ${STRONG_SCORE}+`, 'TOP SCORE', 'TOO LARGE TO JUDGE']);
   });
 
   it('served mode escapes its id, token and name and shows a loading line', () => {
