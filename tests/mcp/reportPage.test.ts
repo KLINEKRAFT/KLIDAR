@@ -655,3 +655,93 @@ describe('reportPage: review', () => {
     expect(html).not.toMatch(/background:#D9E8FF/i);
   });
 });
+
+describe('reportPage: review saves that fail', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const settle = async (n = 5) => { for (let i = 0; i < n; i++) await tick(); };
+  type Post = { pick: string; decision: string | null; reason?: string; note?: string };
+  /** The served page whose decide POSTs wait until the test answers each one, ok or not. */
+  function held(picks: PickSummary[]) {
+    const posts: { body: Post; answer: (ok: boolean) => void }[] = [];
+    const routes: Record<string, unknown> = { '/report/demo-1/data': data(picks) };
+    for (const p of picks) routes[`/report/demo-1/pick/${p.id}`] = detail(p);
+    const html = reportPage({ mode: 'served', id: 'demo-1', token: 'tok', name: 'Demo ground' });
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously', url: 'http://127.0.0.1:4000/report/demo-1?t=tok',
+      beforeParse(w) {
+        w.HTMLCanvasElement.prototype.getContext = (() => null) as never;
+        w.fetch = (async (u: string, init?: { method?: string; body?: string }) => {
+          const path = u.slice(0, u.indexOf('?'));
+          if (init?.method === 'POST') {
+            const body = JSON.parse(init.body ?? '{}') as Post;
+            return new Promise((resolve) => {
+              posts.push({ body, answer: (ok) => resolve({ ok, status: ok ? 200 : 500, json: async () => (ok ? { ok: true, counts: { reviewed: 1, keep: 0, unsure: 0, reject: 0 } } : { error: 'disk full' }) }) });
+            });
+          }
+          const body = routes[path];
+          return { ok: body !== undefined, status: body === undefined ? 404 : 200, json: async () => JSON.parse(JSON.stringify(body)) };
+        }) as never;
+      },
+    });
+    return { dom, doc: dom.window.document, posts };
+  }
+  const key = (dom: Dom, k: string) => dom.window.document.body.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const rowOf = (doc: Document, id: string) => doc.querySelector('#rows .row[data-id="' + id + '"]')!;
+
+  it('two quick decisions on different picks: the first fails, the second is saved; the first pick reverts and the error shows', async () => {
+    const picks = [pick(0), pick(1), pick(2)];
+    const { dom, doc, posts } = held(picks);
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    key(dom, 'k');
+    key(dom, 'n');
+    expect(posts.map((x) => x.body)).toEqual([{ pick: picks[0].id, decision: 'keep' }, { pick: picks[1].id, decision: 'unsure' }]);
+    posts[1].answer(true);
+    await settle();
+    posts[0].answer(false);
+    await settle();
+    expect(rowOf(doc, picks[0].id).classList.contains('kept')).toBe(false);
+    expect(rowOf(doc, picks[1].id).classList.contains('unsure')).toBe(true);
+    expect(doc.querySelector('#rings .ring[data-id="' + picks[0].id + '"]')!.classList.contains('kept')).toBe(false);
+    expect(doc.getElementById('pick')?.textContent).toContain('That decision could not be saved. Try again.');
+    expect(doc.getElementById('tally')?.textContent).toBe('REVIEWED 1 OF 3 · KEPT 0 · NOT SURE 1');
+  });
+
+  it('two quick decisions on one pick: the first fails after the second is saved; the pick keeps the second', async () => {
+    const picks = [pick(0), pick(1)];
+    const { doc, posts } = held(picks);
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    const btn = (label: string) => [...doc.querySelectorAll<HTMLButtonElement>('#pick .review button')].find((b) => b.textContent === label)!;
+    btn('REJECT').click();
+    btn('NOT SURE').click();
+    expect(posts.map((x) => x.body.decision)).toEqual(['reject', 'unsure']);
+    posts[1].answer(true);
+    await settle();
+    posts[0].answer(false);
+    await settle();
+    expect(rowOf(doc, picks[0].id).classList.contains('unsure')).toBe(true);
+    expect(rowOf(doc, picks[0].id).classList.contains('rejected')).toBe(false);
+  });
+
+  it('a failed save goes back to what the server last confirmed', async () => {
+    const picks = [pick(0, { decision: 'keep' }), pick(1)];
+    const { doc, posts } = held(picks);
+    await settle();
+    choose(doc, picks[0].id);
+    await settle();
+    const btn = (label: string) => [...doc.querySelectorAll<HTMLButtonElement>('#pick .review button')].find((b) => b.textContent === label)!;
+    btn('REJECT').click();
+    btn('NOT SURE').click();
+    // Both fail, the later one last: the pick is shown kept again, as saved.
+    posts[0].answer(false);
+    await settle();
+    expect(rowOf(doc, picks[0].id).classList.contains('unsure')).toBe(true);
+    posts[1].answer(false);
+    await settle();
+    expect(rowOf(doc, picks[0].id).classList.contains('kept')).toBe(true);
+    expect(doc.getElementById('pick')?.textContent).toContain('That decision could not be saved. Try again.');
+  });
+});

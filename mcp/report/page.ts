@@ -265,6 +265,8 @@ const JS = `
     counts: null,
     notes: {},
     seq: 0,
+    latest: {},
+    confirmed: {},
     saveErr: '',
     sel: null,
     top: 0,
@@ -663,8 +665,9 @@ const JS = `
     f.setAttribute('autocomplete', 'off');
     f.addEventListener('blur', function () {
       if (!p.decision || f.value === noteOf(p.id)) return;
+      var before = snap(p);
       state.notes[p.id] = f.value;
-      send(p, p.decision, p.reason);
+      send(p, before);
     });
     f.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Escape') f.blur(); });
     nf.appendChild(f);
@@ -685,16 +688,34 @@ const JS = `
     return null;
   }
 
-  /** Posts one pick's decision as it now stands, with its reason and note. The latest answer's counts win. */
-  function send(p, kind, reason, undo) {
-    var body = { pick: p.id, decision: kind || null };
-    if (kind === 'reject' && reason) body.reason = reason;
-    var note = kind ? noteOf(p.id) : '';
+  /** A pick's decision, reason and note as shown. */
+  function snap(p) { return { decision: p.decision, reason: p.reason, note: state.notes[p.id] }; }
+  function restore(p, v) {
+    if (v.decision) p.decision = v.decision; else delete p.decision;
+    if (v.reason) p.reason = v.reason; else delete p.reason;
+    if (v.note === undefined) delete state.notes[p.id]; else state.notes[p.id] = v.note;
+  }
+
+  /**
+   * Posts one pick's decision as it now stands, with its reason and note. The before value is how the pick was shown
+   * before this change. Each pick keeps what the server last confirmed and its latest request: a failure puts
+   * the pick back to what was confirmed unless a newer request for it is out, and always says so. The shared
+   * counter only decides whose counts the header shows.
+   */
+  function send(p, before) {
+    var id = p.id, now = snap(p);
+    var body = { pick: id, decision: now.decision || null };
+    if (now.decision === 'reject' && now.reason) body.reason = now.reason;
+    var note = now.decision ? noteOf(id) : '';
     if (note) body.note = note;
+    if (!state.latest[id]) state.confirmed[id] = before;
     var my = ++state.seq;
+    state.latest[id] = my;
     function failed() {
-      if (my !== state.seq) return;
-      if (undo) undo();
+      if (state.latest[id] === my) {
+        restore(p, state.confirmed[id]);
+        delete state.latest[id];
+      }
       state.saveErr = 'That decision could not be saved. Try again.';
       state.counts = localCounts();
       apply();
@@ -704,8 +725,9 @@ const JS = `
     window.fetch(addr('/decide'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store', credentials: 'same-origin' })
       .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); })
       .then(function (a) {
-        if (my !== state.seq) return;
-        if (a && a.counts) state.counts = a.counts;
+        state.confirmed[id] = now;
+        if (state.latest[id] === my) delete state.latest[id];
+        if (my === state.seq && a && a.counts) state.counts = a.counts;
         renderTally();
         if (state.saveErr) { state.saveErr = ''; renderPick(); }
       }, failed);
@@ -713,17 +735,13 @@ const JS = `
 
   /** Saves a decision (null clears it) and, when asked, moves to the next pick with no decision. */
   function decide(p, kind, reason, move) {
-    var before = { decision: p.decision, reason: p.reason, note: state.notes[p.id] };
+    var before = snap(p);
     var next = move ? nextUndecided(p.id) : null;
     if (kind) p.decision = kind; else delete p.decision;
     if (kind === 'reject' && reason) p.reason = reason; else delete p.reason;
     if (!kind) state.notes[p.id] = '';
     state.counts = localCounts();
-    send(p, kind, reason, function () {
-      if (before.decision) p.decision = before.decision; else delete p.decision;
-      if (before.reason) p.reason = before.reason; else delete p.reason;
-      if (before.note === undefined) delete state.notes[p.id]; else state.notes[p.id] = before.note;
-    });
+    send(p, before);
     apply();
     if (next) select(next, 'ring');
     else renderPick();
