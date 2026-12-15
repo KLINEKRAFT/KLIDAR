@@ -91,3 +91,20 @@ test('on a wide screen with a mouse the sheet docks to the right and the backdro
   // The controls move out from under the panel while it is open.
   for (const c of ['.menu-btn', '.rail', '.zoom-ctl', '.search', '.dock', '.maplibregl-map .maplibregl-ctrl-bottom-right']) expect(block, c).toContain(`body:has(.sheet) ${c}`);
 });
+
+test('the docked-panel block comes after the later candidate sheet rule so the panel is full height', () => {
+  expect(css.lastIndexOf('@media (min-width: 1100px) and (pointer: fine)')).toBeGreaterThan(css.indexOf(".sheet[data-sheet='candidate'] {"));
+});
+
+test('the zoom group sits beside the top of the rail, clear of the dock, and follows the docked panel', () => {
+  expect(rule('.zoom-ctl')).toMatch(/right:\s*calc\(var\(--safe-right\) \+ var\(--zoom-off\)\)/);
+  expect(rule('.zoom-ctl')).toMatch(/--zoom-off:\s*64px/);
+  expect(css).toMatch(/@media \(max-height: 700px\) \{[^@]*\.zoom-ctl \{[^}]*--zoom-off:\s*120px/);
+  expect(css).toMatch(/body:has\(\.sheet\) \.zoom-ctl \{[^}]*432px \+ var\(--zoom-off\)/);
+});
+
+test('the scale bar stays above the expanded dock', () => {
+  const m = /bottom:\s*calc\(var\(--safe-bottom\) \+ (\d+)px\)/.exec(rule('.maplibregl-map .maplibregl-ctrl-bottom-right'));
+  expect(m).not.toBeNull();
+  expect(Number(m![1])).toBeGreaterThanOrEqual(262);
+});

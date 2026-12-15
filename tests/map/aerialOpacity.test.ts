@@ -41,3 +41,14 @@ test('values clamp to 1..100 and junk is ignored', () => {
   expect(store.get().aerialOpacity).toBe(40);
   expect(store.get().context.aerial).toBe(true);
 });
+
+test('dragging the slider down to 0 leaves a usable value for the A key', () => {
+  const { store, storage } = setup();
+  for (const v of [40, 3, 2, 1, 0]) setAerialOpacity(store, v, storage);
+  expect(store.get().context.aerial).toBe(false);
+  expect(store.get().aerialOpacity).toBe(10);
+  expect(loadPrefs(storage).aerialOpacity).toBe(10);
+  toggleAerial(store, storage);
+  expect(store.get().context.aerial).toBe(true);
+  expect(store.get().aerialOpacity).toBe(10);
+});

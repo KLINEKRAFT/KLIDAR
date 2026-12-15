@@ -59,7 +59,7 @@ export function mountRail(root: HTMLElement, store: Store<AppState>): void {
   );
 
   // Desktop only (shown by CSS): zoom buttons under the rail. They are separate from the rail so the phone layout is untouched.
-  const zoom = el('div', { className: 'zoom-ctl', style: { top: `calc(var(--safe-top) + ${RAIL_TOP + 320}px)`, gap: `${RAIL_GAP}px` } },
+  const zoom = el('div', { className: 'zoom-ctl', style: { top: `calc(var(--safe-top) + ${RAIL_TOP}px)`, gap: `${RAIL_GAP}px` } },
     btn('Zoom in', 'plus', () => window.dispatchEvent(new CustomEvent('klidar:zoom', { detail: 1 }))),
     btn('Zoom out', 'minus', () => window.dispatchEvent(new CustomEvent('klidar:zoom', { detail: -1 }))),
   );

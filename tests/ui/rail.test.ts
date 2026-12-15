@@ -106,3 +106,8 @@ test('every rail and zoom button has a hover label that matches its spoken name'
   expect(buttons.length).toBeGreaterThanOrEqual(9);
   for (const b of buttons) expect(b.title, b.getAttribute('aria-label') ?? '').toBe(b.getAttribute('aria-label'));
 });
+
+test('the zoom group starts at the top of the rail so it cannot reach the dock on a short laptop screen', () => {
+  const { root } = setup();
+  expect((root.querySelector('.zoom-ctl') as HTMLElement).style.top).toBe('calc(var(--safe-top) + 150px)');
+});

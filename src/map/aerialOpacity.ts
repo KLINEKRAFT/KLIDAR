@@ -1,6 +1,8 @@
 import { loadPrefs, savePrefs } from '../state/prefs';
 import type { AppState, Store } from '../state/store';
 
+const MIN_REMEMBERED = 10;
+
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
 /**
@@ -10,7 +12,13 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 export function setAerialOpacity(store: Store<AppState>, pct: number, storage?: Storage | null): void {
   if (!Number.isFinite(pct)) return;
   const s = store.get();
-  if (pct <= 0) { if (s.context.aerial) store.set({ context: { ...s.context, aerial: false } }); return; }
+  if (pct <= 0) {
+    // Dragging down to 0 passes through 3, 2, 1: keep a value the A key can bring back and still be seen.
+    const keep = Math.max(MIN_REMEMBERED, s.aerialOpacity);
+    store.set({ aerialOpacity: keep, context: { ...s.context, aerial: false } });
+    savePrefs({ ...loadPrefs(storage), aerialOpacity: keep }, storage);
+    return;
+  }
   const v = Math.min(100, Math.max(1, Math.round(pct)));
   store.set({ aerialOpacity: v, context: { ...s.context, aerial: true } });
   savePrefs({ ...loadPrefs(storage), aerialOpacity: v }, storage);
