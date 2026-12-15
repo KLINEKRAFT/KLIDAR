@@ -32,6 +32,8 @@ const runner: TileRunner = async (tile) => {
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 const WIN = { zone: 14, x0: 500000, y0: 3900000, cell: 1, w: 8, h: 8, ringFrac: 0.2 };
 const layer = (v: number) => new Uint8ClampedArray(64).fill(v);
+// A made-up 3DEP project name.
+const MADE_UP_POINTS = { n: 2, halfM: 75, riseM: 4, dataset: 'XX_Sampleville_2020', year: 2020, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
 const fakePanels = () => vi.fn(async () => ({ panels: { w: 8, h: 8, hillshade: layer(120), open: layer(90), contours: layer(200) }, win: WIN }));
 
 const setup = (over: Partial<ReportDeps> & { ensureServer?: () => Promise<LiveServer> } = {}) => {
@@ -224,6 +226,31 @@ describe('write_report and the new page', () => {
       expect(html).not.toContain(c.lng.toFixed(3));
     }
     for (const det of Object.values(data.details)) expect(det.coords).toBeUndefined();
+  });
+
+  it('coordinates false leaves out the dataset name of each pick\'s points too', async () => {
+    const { tools, id, d, jobs } = await scanned({ points: vi.fn(async () => ({ ...MADE_UP_POINTS })) });
+    await tools.write_report.handler({ job_id: id, top: 3, coordinates: false });
+    const html = pageOf(d, id);
+    expect(html).not.toContain('"coords"');
+    expect(html).not.toContain('"dataset"');
+    expect(html).not.toContain('XX_Sampleville_2020');
+    for (const c of jobs.candidates(id)) {
+      expect(html).not.toContain(c.lat.toFixed(3));
+      expect(html).not.toContain(c.lng.toFixed(3));
+    }
+    const dets = Object.values(dataOf(html).details);
+    expect(dets.length).toBe(3);
+    for (const det of dets) {
+      expect(det.points).toBeDefined();
+      expect(det.points!.year).toBe(2020);
+    }
+  });
+
+  it('coordinates on keeps the dataset name', async () => {
+    const { tools, id, d } = await scanned({ points: vi.fn(async () => ({ ...MADE_UP_POINTS })) });
+    await tools.write_report.handler({ job_id: id, top: 1 });
+    expect(Object.values(dataOf(pageOf(d, id)).details)[0].points!.dataset).toBe('XX_Sampleville_2020');
   });
 
   it('coordinates are in the page by default, for the detailed picks', async () => {
@@ -579,7 +606,7 @@ describe('the report and showcase of a survey', () => {
     };
   };
 
-  async function surveyed() {
+  async function surveyed(over: Partial<ReportDeps> = {}) {
     const d = mkdtempSync(join(tmpdir(), 'klidar-report-survey-'));
     const jobs = new JobManager(d, nearCorner, { concurrency: 2, retries: 0 });
     const surveys = new SurveyManager(d, jobs, { areasAtOnce: 2 });
@@ -587,7 +614,7 @@ describe('the report and showcase of a survey', () => {
     const panels = fakePanels();
     const aerial = vi.fn(async () => JPEG as Uint8Array | null);
     const decisions = new DecisionStore(jobs);
-    const tools = createReportTools({ jobs, surveys, decisions, views: vi.fn(async () => null), panels, aerial, open });
+    const tools = createReportTools({ jobs, surveys, decisions, views: vi.fn(async () => null), panels, aerial, open, ...over });
     const parsed = parseSurvey(JSON.stringify({ name: 'Test survey', areas: [{ name: 'Spot 1', lat: 30.0, lng: -100.0, radius_m: 300 }, { name: 'Spot 2', lat: 30.1, lng: -100.0, radius_m: 300 }] }));
     if ('error' in parsed) throw new Error(parsed.error);
     const s = surveys.start(parsed.data);
@@ -620,6 +647,28 @@ describe('the report and showcase of a survey', () => {
     expect(textOf(r)).toContain(file);
     expect(r.content.some((c) => c.type === 'image')).toBe(true);
     expect(existsSync(join(jobs.folder(all[0].jobId), 'report.html'))).toBe(false);
+  });
+
+  it('write_report with a survey_id and coordinates false has no coordinate and no dataset name', async () => {
+    const { tools, surveys, s, all } = await surveyed({ points: vi.fn(async () => ({ ...MADE_UP_POINTS })) });
+    const r = await tools.write_report.handler({ survey_id: s.id, top: 2, coordinates: false });
+    expect(r.isError).toBeFalsy();
+    const html = readFileSync(join(surveys.folder(s.id), 'survey.html'), 'utf8');
+    expect(html).not.toContain('"coords"');
+    expect(html).not.toContain('"dataset"');
+    expect(html).not.toContain('XX_Sampleville_2020');
+    for (const c of all) {
+      expect(html).not.toContain(c.lat.toFixed(3));
+      expect(html).not.toContain(c.lng.toFixed(3));
+    }
+    const data = dataOf(html);
+    expect(data.coordinates).toBe(false);
+    const dets = Object.values(data.details);
+    expect(dets.length).toBe(2);
+    for (const det of dets) {
+      expect(det.points).toBeDefined();
+      expect(det.points!.year).toBe(2020);
+    }
   });
 
   it('write_showcase with a survey_id uses kept picks from every area', async () => {

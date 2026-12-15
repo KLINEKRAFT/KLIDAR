@@ -17,13 +17,19 @@ const PALETTE = { low: hexToRgb(DEFAULT_PALETTE.low), high: hexToRgb(DEFAULT_PAL
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 const OPENING = 'Every item here is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.';
 
-/** With coordinates off they are taken out of the data, not hidden by styling. */
+/**
+ * With coordinates off they are taken out of the data, not hidden by styling. So is the points' dataset name,
+ * which often names a county or a place; the page then shows only the year, as showcase.html does.
+ */
 function withoutCoords(d: ReportData): ReportData {
   if (d.coordinates) return d;
   const details: Record<string, PickDetail> = {};
   for (const [k, v] of Object.entries(d.details)) {
-    const { coords: _gone, ...rest } = v;
-    details[k] = rest;
+    const { coords: _gone, points, ...rest } = v;
+    if (points) {
+      const { dataset: _name, ...p } = points;
+      details[k] = { ...rest, points: p };
+    } else details[k] = rest;
   }
   return { ...d, details };
 }

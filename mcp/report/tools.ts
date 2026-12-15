@@ -330,7 +330,7 @@ export function createReportTools(d: { jobs: JobManager; surveys: SurveyManager;
         ...jobId,
         top: z.number().int().min(0).max(30).optional().describe('How many candidate sheets to draw and save, and how many possibilities the page shows in full (default 10)'),
         show: z.number().int().min(0).max(MAX_SHOWN).optional().describe(`How many of those sheets to show in the chat (default 5, at most ${MAX_SHOWN})`),
-        coordinates: z.boolean().optional().describe('Put each possibility\'s latitude and longitude in report.html (default true). With false the page holds no coordinates at all.'),
+        coordinates: z.boolean().optional().describe('Put each possibility\'s latitude and longitude in report.html (default true). With false the page holds no coordinates at all and no lidar project name; the scan, survey and area names stay, so use write_showcase for a page to show others.'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       async handler(a) {
