@@ -66,3 +66,63 @@ export function scalesSeen(g: Grid, I: Integral, core: ArrayLike<number>, diamet
   }
   return seen;
 }
+
+/** Share of a rise's core cells below the height reported for it: the top 5% are passed over as spikes. */
+const HEIGHT_PERCENTILE = 0.95;
+/** The ground a rise stands on is read in a ring from its half-width out to this many times that. */
+const RING_OUTER = 1.5;
+
+/**
+ * Height of a rise above the ground it stands on: the 95th percentile of its core above a
+ * least-squares plane fitted to a ring of ground from R to 1.5R around its centre (col, row, in
+ * cells), with R its half-width. On level ground this is its height above the surrounding field; on
+ * a slope the plane follows the fall, so a mound on a hillside is measured from the hillside.
+ */
+export function planeHeight(g: Grid, core: ArrayLike<number>, col: number, row: number, radiusM: number): number {
+  if (!core.length) return 0;
+  const { w, h, data, cell } = g;
+  const r0 = Math.max(1, radiusM / cell), r1 = Math.max(r0 + 1, RING_OUTER * r0);
+  // Normal equations for z = a + b dx + c dy, with dx and dy taken from the centre to keep them small.
+  let n = 0, sx = 0, sy = 0, sz = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0;
+  const ya = Math.max(0, Math.floor(row - r1)), yb = Math.min(h - 1, Math.ceil(row + r1));
+  const xa = Math.max(0, Math.floor(col - r1)), xb = Math.min(w - 1, Math.ceil(col + r1));
+  for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+    const dx = x - col, dy = y - row, d = Math.hypot(dx, dy);
+    if (d < r0 || d > r1) continue;
+    const z = data[y * w + x];
+    n++; sx += dx; sy += dy; sz += z; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; sxz += dx * z; syz += dy * z;
+  }
+  let a: number, b = 0, c = 0;
+  const det = n * (sxx * syy - sxy * sxy) - sx * (sx * syy - sxy * sy) + sy * (sx * sxy - sxx * sy);
+  if (n >= 3 && Math.abs(det) > 1e-9) {
+    // Cramer's rule on [[n, sx, sy], [sx, sxx, sxy], [sy, sxy, syy]] [a b c] = [sz sxz syz].
+    a = (sz * (sxx * syy - sxy * sxy) - sx * (sxz * syy - sxy * syz) + sy * (sxz * sxy - sxx * syz)) / det;
+    b = (n * (sxz * syy - sxy * syz) - sz * (sx * syy - sxy * sy) + sy * (sx * syz - sxz * sy)) / det;
+    c = (n * (sxx * syz - sxz * sxy) - sx * (sx * syz - sxz * sy) + sz * (sx * sxy - sxx * sy)) / det;
+  } else if (n) a = sz / n;
+  else return 0;
+  const above = new Float64Array(core.length);
+  for (let k = 0; k < core.length; k++) {
+    const i = core[k], y = (i / w) | 0, x = i - y * w;
+    above[k] = data[i] - (a + b * (x - col) + c * (y - row));
+  }
+  above.sort();
+  return Math.max(0, above[Math.floor(HEIGHT_PERCENTILE * (above.length - 1))]);
+}
+
+/** Ground height minus its box mean at radiusM, for every cell, from an integral image already built (localRelief without building another). */
+export function reliefFrom(g: Grid, I: Integral, radiusM: number): Float32Array {
+  const { w, h, data } = g;
+  const W = w + 1, sat = I.sat;
+  const r = Math.max(1, Math.round(radiusM / g.cell));
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+      const s = sat[y1 * W + x1] - sat[y0 * W + x1] - sat[y1 * W + x0] + sat[y0 * W + x0];
+      out[y * w + x] = data[y * w + x] - s / ((y1 - y0) * (x1 - x0));
+    }
+  }
+  return out;
+}

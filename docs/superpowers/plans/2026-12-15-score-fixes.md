@@ -51,9 +51,9 @@
 
 ### Task 4: Slope-proof height
 
-- [ ] **Step 1: Failing tests** (`tests/scan/pipeline.test.ts`, `tests/scan/scales.test.ts`): a 1 m dome 30 m across on an 8% slope is listed with a height of 0.8 m or more; the same dome on level ground keeps its `0.10.1` height and its score within 2 points; a bare 8% slope lists nothing; a convex shoulder (level ground breaking into an 8% fall) lists nothing at 70+; `planeHeight` of a dome on a tilted plane equals its height on level ground within 0.05 m.
-- [ ] **Step 2:** Second trace on the smoothed grid minus its 50 m box mean (`riseHeight`, `findBlobs` with the core, `splitBlobs`, the same size and edge checks). A rise it finds is kept only when it is not the same rise as one the first trace found (`sameRise`), and then goes through the same checks and penalties.
-- [ ] **Step 3:** Every small-pass rise's height becomes the 95th percentile of its core above a least-squares plane fitted to the ground R to 1.5R from its centre (`planeHeight`), before the penalties and the score read it.
+- [x] **Step 1: Failing tests** (`tests/scan/pipeline.test.ts`, `tests/scan/scales.test.ts`): a 1 m dome 30 m across on an 8% slope is listed with a height of 0.8 m or more; the same dome on level ground keeps its `0.10.1` height and its score within 2 points; a bare 8% slope lists nothing; a convex shoulder (level ground breaking into an 8% fall) lists nothing at 70+; `planeHeight` of a dome on a tilted plane equals its height on level ground within 0.05 m.
+- [x] **Step 2:** Second trace on the smoothed grid minus its 50 m box mean (`riseHeight`, `findBlobs` with the core, `splitBlobs`, the same size and edge checks). A rise it finds is kept only when it is not the same rise as one the first trace found (`sameRise`), and then goes through the same checks and penalties.
+- [x] **Step 3:** Every small-pass rise's height becomes the 95th percentile of its core above a least-squares plane fitted to the ground R to 1.5R from its centre (`planeHeight`), before the penalties and the score read it.
 
 ### Task 5: Height marks to 8 m
 

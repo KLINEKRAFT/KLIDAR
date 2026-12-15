@@ -1,5 +1,5 @@
-import { integralImage, boxMean, coreCells, scalesSeen, scaleRadii } from '../../src/scan/scales';
-import { meanFilter, riseHeight } from '../../src/scan/relief';
+import { integralImage, boxMean, coreCells, scalesSeen, scaleRadii, planeHeight, reliefFrom } from '../../src/scan/scales';
+import { meanFilter, localRelief, riseHeight } from '../../src/scan/relief';
 import { findBlobs } from '../../src/scan/blobs';
 import { flat, dome, tilted } from './synth';
 import type { Grid } from '../../src/scan/grid';
@@ -61,4 +61,26 @@ test('the core is the part of a rise at half its height or more', () => {
   expect(coreCells(rise, Uint32Array.from([1, 2, 3, 4, 5]), 0, 1)).toEqual([2, 3, 5]);
   // A part split from a joined rise is measured from its saddle.
   expect(coreCells(rise, Uint32Array.from([2, 3, 4, 5]), 0.4, 0.6)).toEqual([3, 5]);
+});
+
+test('planeHeight of a dome on a tilted plane equals its height on level ground', () => {
+  const level = dome(flat(200, 200), 100, 100, 15, 1);
+  const tiltedG = flat(200, 200);
+  for (let r = 0; r < 200; r++) for (let c = 0; c < 200; c++) tiltedG.data[r * 200 + c] += 0.08 * r + 0.03 * c;
+  dome(tiltedG, 100, 100, 15, 1);
+  const core = disc(level, 7);
+  const a = planeHeight(level, core, 100, 100, 14);
+  const b = planeHeight(tiltedG, core, 100, 100, 14);
+  expect(a).toBeGreaterThan(0.9);
+  expect(Math.abs(a - b)).toBeLessThanOrEqual(0.05);
+});
+
+test('reliefFrom matches localRelief', () => {
+  const g = rolling(90, 70);
+  dome(g, 30, 30, 10, 1);
+  const I = integralImage(g);
+  for (const radius of [15, 50]) {
+    const a = reliefFrom(g, I, radius), b = localRelief(g, radius);
+    for (let i = 0; i < a.length; i += 37) expect(a[i]).toBeCloseTo(b[i], 4);
+  }
 });
