@@ -3,11 +3,16 @@ import { join } from 'node:path';
 import type { Area } from './jobs';
 import type { PickWindow } from './lidarViews';
 
-export const AERIAL_HOST = 'https://imagery.nationalmap.gov';
+/**
+ * The USDA NAIP image service, which holds the newest photos. Keep in step with `NAIP` in
+ * src/map/contextLayers.ts, the app's Aerial photos layer. USGS NAIP Plus is not used: it holds
+ * only Oklahoma 2021.
+ */
+export const AERIAL_SERVICE = 'https://apps.geo.fpac.usda.gov/geo-imagery/rest/services/naip/conus_naip/ImageServer';
 export const AERIAL_TIMEOUT_MS = 12_000;
 export const AERIAL_MAX_PX = 1024;
 
-const EXPORT = AERIAL_HOST + '/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage';
+const EXPORT = AERIAL_SERVICE + '/exportImage';
 
 const url = (bbox: string, sr: number, w: number, h: number) =>
   EXPORT + '?bbox=' + bbox + '&bboxSR=' + sr + '&imageSR=' + sr + '&size=' + w + ',' + h + '&format=jpg&f=image';

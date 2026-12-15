@@ -5,7 +5,7 @@ KLIDAR has a local connector for Claude Desktop on the Mac. With it, Claude can 
 - It never reads or writes KLIDAR's database (your finds and known sites stay where they are).
 - It has no public web address. The live view and the interactive report are pages only this Mac can open, at a private address kept in `~/.klidar/live-view.json` so an open page reconnects after Claude Desktop restarts.
 - It reads public USGS lidar, stream, pond and well data for the area you ask about, the same as the app does.
-- For a report it also asks the USGS aerial photo service (`imagery.nationalmap.gov`, the NAIP image service) for a photo of the scanned area and of each top possibility. The photos are kept in the scan's `aerial/` folder so each is asked for once. That is the only other request it makes.
+- For a report it also asks the USDA aerial photo service (`apps.geo.fpac.usda.gov`, the NAIP image service the app's Aerial photos layer uses) for a photo of the scanned area and of each top possibility. The photos are kept in the scan's `aerial/` folder so each is asked for once. That is the only other request it makes.
 - Reports are saved in `~/Documents/KLIDAR Reports`, one folder per scan. Nothing is uploaded.
 
 Every result is a possibility found by shape, never a confirmed site. Never dig, probe or visit; see the laws in each report.

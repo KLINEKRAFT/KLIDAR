@@ -4,6 +4,7 @@ import { whenStyleReady } from './ready';
 
 const NHD = 'https://hydro.nationalmap.gov/arcgis/rest/services/NHDPlus_HR/MapServer/export';
 const TOPO = 'https://historical1.arcgis.com/arcgis/rest/services/USA_Historical_Topographic_Maps/ImageServer/exportImage';
+// Keep in step with AERIAL_SERVICE in mcp/aerial.ts (the connector's report aerial).
 const NAIP = 'https://apps.geo.fpac.usda.gov/geo-imagery/rest/services/naip/conus_naip/ImageServer';
 const SDM = 'https://sdmdataaccess.nrcs.usda.gov/Spatial/SDM.wms';
 const PC_DATA = 'https://planetarycomputer.microsoft.com/api/data/v1';

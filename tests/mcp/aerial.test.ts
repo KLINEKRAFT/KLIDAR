@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { aerialUrlForWindow, aerialUrlForArea, fetchAerial, cachedAerial, AERIAL_HOST, type Fetcher } from '../../mcp/aerial';
+import { aerialUrlForWindow, aerialUrlForArea, fetchAerial, cachedAerial, AERIAL_SERVICE, type Fetcher } from '../../mcp/aerial';
 
 const win = { zone: 15, x0: 500000, y0: 3900000, cell: 1, w: 200, h: 160, ringFrac: 0.1 };
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -14,9 +14,15 @@ const reply = (type: string, bytes: Uint8Array, ok = true): Fetcher => async () 
 });
 
 describe('aerial', () => {
+  it('asks the same USDA NAIP service as the app aerial layer', () => {
+    expect(AERIAL_SERVICE).toBe('https://apps.geo.fpac.usda.gov/geo-imagery/rest/services/naip/conus_naip/ImageServer');
+    expect(aerialUrlForArea({ west: -97.5, south: 35.1, east: -97.4, north: 35.2 }, 100, 80).startsWith(AERIAL_SERVICE + '/exportImage?')).toBe(true);
+  });
+
   it("the window address asks for the window's own bounds and projection", () => {
     const u = aerialUrlForWindow(win);
-    expect(u.startsWith(AERIAL_HOST + '/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage')).toBe(true);
+    expect(u.startsWith('https://apps.geo.fpac.usda.gov/geo-imagery/rest/services/naip/conus_naip/ImageServer/exportImage?')).toBe(true);
+    expect(u).not.toMatch(/USGSNAIPPlus|nationalmap/);
     const q = new URL(u).searchParams;
     expect(q.get('bbox')).toBe('500000,3899840,500200,3900000');
     expect(q.get('bboxSR')).toBe('26915');
