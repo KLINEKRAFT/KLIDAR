@@ -8,7 +8,8 @@ import { raster } from '../../mcp/png';
 import { DecisionStore } from '../../mcp/decisions';
 import { pickId } from '../../mcp/pickId';
 
-const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+// Made-up ground: a small box with no known site in it.
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.045 };
 
 const runner: TileRunner = async (tile) => {
   const lng = (tile.core[0] + tile.core[2]) / 2, lat = (tile.core[1] + tile.core[3]) / 2;
@@ -32,7 +33,7 @@ const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.
 
 async function scanned() {
   const s = setup();
-  const r = await s.tools.scan_area.handler({ ...AREA, name: 'Ocala' });
+  const r = await s.tools.scan_area.handler({ ...AREA, name: 'Demo ground' });
   const id = /job ([^\s:]+)/.exec(textOf(r))![1];
   await s.jobs.idle(id);
   return { ...s, id };
@@ -260,7 +261,7 @@ describe('small report details', () => {
 
   it('keeps rank labels whole when possibilities sit by the edge of the overview', async () => {
     const { composeOverview } = await import('../../mcp/overview');
-    const job = { area: { west: -83.01, south: 39.37, east: -83.0, north: 39.38 }, overviewFactor: 2 } as never;
+    const job = { area: { west: -100.01, south: 30.0, east: -100.0, north: 30.01 }, overviewFactor: 2 } as never;
     const ink = (lng0: number, lat0: number) => {
       const cands = [1, 2, 3].map((rank) => ({ rank, lng: lng0, lat: lat0 - rank * 0.0006 })) as never;
       const img = composeOverview(job, cands, () => null);
@@ -269,7 +270,8 @@ describe('small report details', () => {
       return n;
     };
     // The same three, once in the middle and once hard against the right edge, where a label to the right would be cut off.
-    const middle = ink(-83.005, 39.376), edge = ink(-83.0002, 39.376);
+    const middle = ink(-100.005, 30.006), edge = ink(-100.0002, 30.006);
+    expect(middle).toBeGreaterThan(0);
     expect(edge).toBeGreaterThanOrEqual(middle * 0.97);
   });
 });

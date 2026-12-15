@@ -13,7 +13,8 @@ import { DecisionStore } from '../../mcp/decisions';
 import { pickId } from '../../mcp/pickId';
 
 // Nine tiles, so candidates at tile centres fall inside the box.
-const AREA = { west: -81.7657, south: 29.1849, east: -81.7142, north: 29.2301 };
+// Made-up ground: a small box with no known site in it.
+const AREA = { west: -100.05, south: 30.0, east: -100.0, north: 30.045 };
 const cand = (lat: number, lng: number) => ({
   lat, lng, outline: [[lng, lat]] as [number, number][], score: 71, height_m: 1.2, diameter_m: 22, alt: 'Roadside fill or spoil',
   evidence: ['Rises 1.2 m', 'Mapped road 12 m away (County Road 5)', 'State well record 30 m away: Oil well, active, ACME #1'],
