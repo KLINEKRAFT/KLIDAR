@@ -4,7 +4,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'mcp/dist/**', 'node_modules/**', 'coverage/**', 'public/**'] },
+  { ignores: ['dist/**', 'mcp/dist/**', 'bench/dist/**', 'node_modules/**', 'coverage/**', 'public/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

@@ -4,6 +4,7 @@
 //   npm run bench -- fetch            download lidar and look-alike data for every area in the labels file
 //   npm run bench -- run <tag>        run the current engine and save results under that tag
 //   npm run bench -- compare <a> <b>  show what changed between two saved runs
+//   npm run bench -- measure          time one scan of a fixed synthetic grid (no labels or downloads needed)
 //
 // The labels file and everything downloaded stay in bench/data (or KLIDAR_BENCH_DIR), which git ignores:
 // mound positions are never committed.
@@ -153,13 +154,49 @@ function compare(aTag: string, bTag: string): void {
   console.log('');
 }
 
+/**
+ * A fixed 2000 x 2000 m grid of made-up ground: gently rolling (summed sines) with 200 cosine domes
+ * from 6 to 60 m across, placed by a fixed sequence, so every run scans the same ground.
+ */
+function measureGrid(): Grid {
+  const w = 2000, h = 2000;
+  const data = new Float32Array(w * h);
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    data[r * w + c] = 200 + 3 * Math.sin(c / 310) + 2 * Math.cos(r / 270) + 0.8 * Math.sin((c + r) / 95) + 0.3 * Math.sin((c - 2 * r) / 41);
+  }
+  let seed = 12345;
+  const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let k = 0; k < 200; k++) {
+    const cx = 80 + next() * (w - 160), cy = 80 + next() * (h - 160);
+    const radius = 3 + next() * 27, height = 0.4 + next() * 2.6;
+    for (let r = Math.max(0, Math.floor(cy - radius)); r <= Math.min(h - 1, Math.ceil(cy + radius)); r++) {
+      for (let c = Math.max(0, Math.floor(cx - radius)); c <= Math.min(w - 1, Math.ceil(cx + radius)); c++) {
+        const d = Math.hypot(c + 0.5 - cx, r + 0.5 - cy) / radius;
+        if (d < 1) data[r * w + c] += height * 0.5 * (1 + Math.cos(Math.PI * d));
+      }
+    }
+  }
+  return { w, h, cell: 1, x0: 500000, y0: 4000000, zone: 15, data };
+}
+
+/** Time one scan of the fixed grid. `--no-rings` is accepted for the ring milestone and ignored until it exists. */
+function measure(): void {
+  const g = measureGrid();
+  const t0 = performance.now();
+  const cands = runPipeline(g, { minScore: MIN_SCORE, maxCandidates: MAX_PER_AREA });
+  const ms = performance.now() - t0;
+  const rssMb = process.resourceUsage().maxRSS / 1024;
+  console.log(`engine ${ENGINE_VERSION}: ${Math.round(ms)} ms, peak memory ${Math.round(rssMb)} MB, ${cands.length} possibilities`);
+}
+
 const [cmd, x, y] = process.argv.slice(2);
 try {
   if (cmd === 'fetch') await fetchAll();
   else if (cmd === 'run') run(x || `engine-${ENGINE_VERSION}`);
   else if (cmd === 'compare' && x && y) compare(x, y);
+  else if (cmd === 'measure') measure();
   else if (cmd === 'show' && x) print(JSON.parse(readFileSync(join(DIR, 'runs', `${x}.json`), 'utf8')) as SavedRun);
-  else console.log('Usage: npm run bench -- fetch | run <tag> | show <tag> | compare <tagA> <tagB>');
+  else console.log('Usage: npm run bench -- fetch | run <tag> | show <tag> | compare <tagA> <tagB> | measure');
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exitCode = 1;

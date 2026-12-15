@@ -39,3 +39,11 @@ npm run bench -- show before
 ```
 
 `fetch` asks again for any look-alike lookup that failed, and `run` says when an area is being scored without one. Runs keep possibilities down to a score of 30, below the app's cut-offs, so a change that lowers scores still shows where they went.
+
+## Speed and memory
+
+`npm run bench -- measure` scans one fixed 2000 x 2000 m grid of made-up ground (gently rolling, with 200 cosine domes) and prints the time and the peak memory. It needs no labels or downloads. Run it three times and take the middle time. An engine change must stay within 1.25 times the previous version's time.
+
+| Engine | Middle time | Peak memory |
+| --- | --- | --- |
+| 0.10.1 | 4456 ms | 354 MB |

@@ -34,8 +34,8 @@
 
 ### Task 1: Baseline
 
-- [ ] **Step 1:** Add `npm run bench -- measure` to `bench/cli.ts`: a fixed 2000 x 2000 grid (summed-sine rolling ground and 200 cosine domes from a local function, nothing from `tests/`), one `runPipeline` with `maxCandidates: 400`, printing wall ms and `process.resourceUsage().maxRSS`. It accepts `--no-rings` and ignores it until rings exist.
-- [ ] **Step 2:** Run it three times on `0.10.1`; record the middle time and the peak memory for the PR.
+- [x] **Step 1:** Add `npm run bench -- measure` to `bench/cli.ts`: a fixed 2000 x 2000 grid (summed-sine rolling ground and 200 cosine domes from a local function, nothing from `tests/`), one `runPipeline` with `maxCandidates: 400`, printing wall ms and `process.resourceUsage().maxRSS`. It accepts `--no-rings` and ignores it until rings exist.
+- [x] **Step 2:** Run it three times on `0.10.1` (4456 ms middle, 354 MB peak); record the middle time and the peak memory for the PR.
 
 ### Task 2: Remove duplicates
 
