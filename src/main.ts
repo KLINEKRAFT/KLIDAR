@@ -43,6 +43,7 @@ import { mountCoverageLayer } from './map/coverageLayer';
 import { mountCandidateSheet } from './ui/candidateSheet';
 import { mountComputedLayer } from './map/computedLayer';
 import { mountContextLayers } from './map/contextLayers';
+import { mountOwnCloudLayer } from './map/ownCloudLayer';
 import { mountMapControls } from './map/controls';
 import { mountShortcuts } from './ui/shortcuts';
 import { mountWellsLayer } from './map/wellsLayer';
@@ -110,6 +111,10 @@ window.addEventListener('klidar:flyto', (e) => {
   const d = (e as CustomEvent<{ lng: number; lat: number; zoom: number }>).detail;
   map.flyTo({ center: [d.lng, d.lat], zoom: d.zoom, speed: 2.4 });
 });
+window.addEventListener('klidar:fitbounds', (e) => {
+  const [w, s, ea, n] = (e as CustomEvent<{ bounds: [number, number, number, number] }>).detail.bounds;
+  map.fitBounds([[w, s], [ea, n]], { padding: 60, maxZoom: 17 });
+});
 mountNotebookPage(pagesRoot, store);
 mountPointsPage(pagesRoot, store);
 mountHuntsPage(pagesRoot, store);
@@ -118,6 +123,7 @@ mountExportSheet(sheetRoot, store);
 mountCandidateSheet(sheetRoot, store);
 mountComputedLayer(map, store, (b, p, o) => requestRender(b, p, undefined, o));
 mountContextLayers(map, store);
+mountOwnCloudLayer(map, store);
 mountWellsLayer(map, store);
 mountTerritoryLayer(map, store);
 mountLawsSheet(sheetRoot, store);

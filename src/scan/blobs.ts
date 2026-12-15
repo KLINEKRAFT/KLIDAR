@@ -13,6 +13,8 @@ export interface Blob {
   lengthM: number;
   /** Peak height above the spill level. */
   heightM: number;
+  /** Rise level at the foot. 0 for a whole rise; the meeting level for a part split from a joined one. */
+  baseM: number;
   /** Area / area of the circle through the farthest cell. 1 for a disc. */
   circularity: number;
   /** Area / area of the main-axis bounding box. 1 for a rectangle, about 0.79 for a disc. */
@@ -244,6 +246,7 @@ function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, 
     diameterM: 2 * Math.sqrt(area / Math.PI),
     lengthM: (a1 - a0 + 1) * cell,
     heightM: peak,
+    baseM: base,
     circularity: Math.min(1, n / (Math.PI * rmax * rmax)),
     rectangularity: Math.min(1, n / boxArea),
     elongation: Math.sqrt(l1 / l2),

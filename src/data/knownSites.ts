@@ -27,6 +27,10 @@ export interface KnownSite {
   source_url2?: string | null;
   is_test: boolean;
   notes?: string | null;
+  /** Best engine score for this site, or null when the engine missed it. */
+  engine_score?: number | null;
+  /** Engine version that produced engine_score. Null means never tested. */
+  engine_version?: string | null;
 }
 export type NewSite = Omit<KnownSite, 'id'>;
 
@@ -84,4 +88,26 @@ export function toKnownPoints(sites: KnownSite[], zone: number): KnownPoint[] {
 /** Sites precise enough to mark a candidate as already recorded. */
 export function toKnownLatLng(sites: KnownSite[]): KnownLatLng[] {
   return sites.filter((s) => s.precision_m <= 100).map((s) => ({ id: s.id, lat: s.lat, lng: s.lng, radiusM: siteRadius(s) }));
+}
+
+/** The engine result for the sheet. Null when no version is stored; a version with no score is a miss. */
+export function engineLine(s: Pick<KnownSite, 'engine_score' | 'engine_version'>): string | null {
+  if (!s.engine_version) return null;
+  return s.engine_score == null
+    ? `Engine ${s.engine_version} · missed`
+    : `Engine ${s.engine_version} · found · score ${Math.round(s.engine_score)}`;
+}
+
+/** The park id (US-nnn) of an ext_id such as US-001 or US-001:craig; null for anything else. */
+export function parkId(extId?: string | null): string | null {
+  const m = /^(US-\d{3})(?::[a-z0-9-]+)?$/i.exec((extId ?? '').trim());
+  return m ? m[1].toUpperCase() : null;
+}
+
+/** West, south, east, north of some points; null when there are none. */
+export function boundsOf(sites: Pick<KnownSite, 'lat' | 'lng'>[]): [number, number, number, number] | null {
+  if (!sites.length) return null;
+  const lngs = sites.map((s) => s.lng);
+  const lats = sites.map((s) => s.lat);
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }

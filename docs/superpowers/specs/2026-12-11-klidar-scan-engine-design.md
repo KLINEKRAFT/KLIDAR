@@ -107,7 +107,7 @@ Extends the existing `Candidate` type: id, score, centre (lat/lng), outline, hei
 - Fill and smoothing method details.
 - Port RVT formulas with attribution after checking its licence.
 
-## Ridge pass (engine 0.10.0)
+## Ridge pass (engine 0.10.0, bank check 0.10.1)
 
 The dome scorer cannot see effigy mounds: a joined-up serpent is wider than the 60 m footprint cap and is dropped, and the curve fragments left over are penalised as terraces, tree throws and pits. A second pass, `src/scan/ridges.ts`, runs beside it.
 
@@ -116,7 +116,8 @@ The dome scorer cannot see effigy mounds: a joined-up serpent is wider than the 
 - **Score:** length, bends, narrowness and crest height, held at 75. Label "Possible effigy or linear earthwork". Evidence says it is not a confirmed site.
 - **Fragments:** a small rise within 10 m plus half its width of a kept ridge is part of that ridge and is not scored on its own.
 - **Tests:** `tests/scan/ridges.test.ts` and `tests/scan/effigy.test.ts`, with the public Serpent Mound window in `tests/fixtures/serpent.*` (built by `scripts/make-serpent-fixture.mjs`).
-- **Not yet known:** the thresholds were set on one real effigy (Serpent Mound) and checked on the Spiro window. The false-effigy rate on background ground has not been measured; that is the bench check.
+- **Bank check (0.10.1):** a ridge is dropped when half or more of its centreline lies within 20 m of open water of any size. The bench check on 13.6 km2 of public background ground (13 areas) gave 3 false effigies at 0.10.0, all river or creek banks or levees, 0.2 per km2; they sat 4 to 14 m from water, and Serpent Mound is never nearer than 49 m. At 0.10.1 there are none, and the Serpent is still found (score 75). The unbounded water mask is built only when a ridge has already passed the other checks, so ordinary scans pay nothing.
+- **Not yet known:** the thresholds were set on one real effigy (Serpent Mound) and checked on the Spiro window. The background sample is small and hand-picked, and background is assumed to hold no effigies, so zero false effigies here is not a guarantee. Short, low, branched figures such as Man Mound are a different class and are still missed (known-miss test).
 
 ## Supabase project
 

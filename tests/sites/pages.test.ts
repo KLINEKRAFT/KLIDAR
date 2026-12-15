@@ -187,6 +187,40 @@ test('Show on map goes to the generalized locality and closes the page', () => {
   expect(root.querySelector('[data-section="map"]')).toBeNull();
 });
 
+const mound = (ext_id: string, lat: number, lng: number) => ({ id: ext_id, ext_id, name: ext_id, kind: 'burial' as const, lat, lng, precision_m: 15, is_test: true });
+const openSignedIn = (knownSites: ReturnType<typeof mound>[], account: { email: string } | null = { email: 'c@x' }) => {
+  const store = createStore({ ...initialState(), page: { name: 'site', slug: 'spiro-mounds' } as AppState['page'], account, knownSites });
+  const root = document.createElement('div');
+  document.body.append(root);
+  mountSitesPages(root, store, () => reg);
+  return { store, root };
+};
+
+test('a park profile offers its mound pins from the known sites and fits the map to them', () => {
+  const { root, store } = openSignedIn([mound('US-001:a', 1.5, 2.5), mound('US-001:b', 3.5, 1.5)]);
+  expect(root.textContent).toContain('2 mound pins from your known sites.');
+  const heard: unknown[] = [];
+  window.addEventListener('klidar:fitbounds', (e) => heard.push((e as CustomEvent).detail));
+  button(root, 'Mounds on the map').click();
+  expect(heard).toEqual([{ bounds: [1.5, 1.5, 2.5, 3.5] }]);
+  expect(store.get().page).toEqual({ name: 'map' });
+});
+
+test('one mound pin reads as singular', () => {
+  const { root } = openSignedIn([mound('US-001:a', 1.5, 2.5)]);
+  expect(root.textContent).toContain('1 mound pin from your known sites.');
+});
+
+test('the park row itself and another park\'s mounds do not count', () => {
+  const { root } = openSignedIn([mound('US-001', 1.5, 2.5), mound('US-002:a', 3.5, 1.5)]);
+  expect(button(root, 'Mounds on the map')).toBeUndefined();
+});
+
+test('signed out, a profile has no mound button', () => {
+  const { root } = openSignedIn([mound('US-001:a', 1.5, 2.5)], null);
+  expect(button(root, 'Mounds on the map')).toBeUndefined();
+});
+
 test('the back button returns to the directory from a profile', () => {
   const { root, store } = open({ name: 'site', slug: 'spiro-mounds' });
   root.querySelector<HTMLButtonElement>('[aria-label="Back to sites"]')!.click();

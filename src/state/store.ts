@@ -4,6 +4,7 @@ import type { Find } from '../notebook/types';
 import type { ScoreComponents } from '../scan/score';
 import type { Box } from '../elevation/coverage';
 import type { CoordFormat, Sensitivity } from './prefs';
+import type { OwnCloud } from '../pointcloud/ownFile';
 
 export type TerrainView = 'hillshade' | 'relief' | 'slope' | 'sky' | 'open' | 'contours';
 export type ReliefScale = 5 | 15 | 36;
@@ -93,6 +94,8 @@ export interface AppState {
   aerialPickStatus: 'ok' | 'unavailable';
   /** How opaque the aerial layer is drawn, 1 to 100; remembered while the layer is off. */
   aerialOpacity: number;
+  /** The point cloud file picked in Layers: its name, outline and header facts only. The File itself is never stored here. */
+  ownCloud: OwnCloud | null;
   /** Native Land territories at the map centre, looked up only while on and never stored. */
   territories: TerritoryState;
   /** The elevation profile line ([lng, lat] ends) being drawn or shown, or null when the tool is off. */
@@ -135,7 +138,7 @@ export interface WellsState {
 export type ContextLayer = 'water' | 'topo' | 'aerial' | 'soils';
 
 export type Page = { name: 'map' } | { name: 'sites' } | { name: 'site'; slug: string } | { name: 'notebook' }
-  | { name: 'points'; lat: number; lng: number; label: string } | { name: 'hunts' };
+  | { name: 'points'; lat: number; lng: number; label: string; sizeM?: number } | { name: 'hunts' };
 
 export type SiteDraft = Partial<KnownSite> & { lat: number; lng: number };
 
@@ -180,6 +183,7 @@ export function initialState(): AppState {
     aerialPick: null,
     aerialPickStatus: 'ok',
     aerialOpacity: 85,
+    ownCloud: null,
     territories: { on: false, status: 'idle', names: [] },
     wells: { on: false, status: 'idle', count: 0 },
     profile: null,

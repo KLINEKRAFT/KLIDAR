@@ -4,7 +4,7 @@ import type { PointSet } from '../../src/pointcloud/types';
 const set = (): PointSet => ({
   n: 3, x: new Float32Array(3), y: new Float32Array(3), z: new Float32Array([10, 15, 20]),
   intensity: new Uint16Array([0, 50, 100]), cls: new Uint8Array([2, 5, 6]),
-  zMin: 10, zMax: 20, iMax: 100, dataset: 'X', year: 2019,
+  zMin: 10, zMax: 20, iMax: 100, dataset: 'X', year: 2019, boxM: 150,
 });
 
 test('hexToRgb reads #rrggbb into 0..1', () => {

@@ -6,6 +6,7 @@ import { credit, mediaSrc, openLightbox } from './gallery';
 import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
+import { boundsOf, parkId } from '../data/knownSites';
 
 const ext = (href: string, text: string) => el('a', { text, attrs: { href, target: '_blank', rel: 'noopener noreferrer' } });
 
@@ -205,15 +206,30 @@ function profile(reg: Registry, store: Store<AppState>, slug: string): HTMLEleme
       }))));
   }
 
-  if (s.marker) {
-    const show = tapTarget(el('button', { className: 'accent cap', text: 'Show on map' }));
-    show.addEventListener('click', () => {
-      window.dispatchEvent(new CustomEvent('klidar:flyto', { detail: { lng: s.marker![0], lat: s.marker![1], zoom: 11 } }));
-      store.set({ page: { name: 'map' } });
-    });
-    parts.push(section('map', 'On the map',
-      el('p', { text: `Shown at ${s.locality}, ${s.state}. ${s.precision[0].toUpperCase()}${s.precision.slice(1)}: the marker is a nearby town, not the earthworks.` }),
-      show));
+  // Mound pins are the signed-in user's own known sites that carry this park's id and a suffix.
+  const st = store.get();
+  const mounds = st.account ? st.knownSites.filter((k) => k.ext_id?.includes(':') && parkId(k.ext_id) === s.id.toUpperCase()) : [];
+  if (s.marker || mounds.length) {
+    const inSection: (HTMLElement | string)[] = [];
+    if (s.marker) {
+      const show = tapTarget(el('button', { className: 'accent cap', text: 'Show on map' }));
+      show.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('klidar:flyto', { detail: { lng: s.marker![0], lat: s.marker![1], zoom: 11 } }));
+        store.set({ page: { name: 'map' } });
+      });
+      inSection.push(
+        el('p', { text: `Shown at ${s.locality}, ${s.state}. ${s.precision[0].toUpperCase()}${s.precision.slice(1)}: the marker is a nearby town, not the earthworks.` }),
+        show);
+    }
+    if (mounds.length) {
+      const fit = tapTarget(el('button', { className: 'outline cap', text: 'Mounds on the map' }));
+      fit.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('klidar:fitbounds', { detail: { bounds: boundsOf(mounds) } }));
+        store.set({ page: { name: 'map' } });
+      });
+      inSection.push(el('p', { className: 'hint', text: `${mounds.length} mound pin${mounds.length === 1 ? '' : 's'} from your known sites.` }), fit);
+    }
+    parts.push(section('map', 'On the map', ...inSection));
   }
 
   if (s.preservation?.status || s.preservation?.access) {

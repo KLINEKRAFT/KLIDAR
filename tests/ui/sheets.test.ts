@@ -228,3 +228,11 @@ test('Layers says when the picked aerial year could not be reached', () => {
   click(s.root, '2023');
   expect(s.store.get().aerialPickStatus).toBe('ok');
 });
+
+test('Layers has a My point cloud section that follows the store', () => {
+  const s = open('layers');
+  expect(s.root.textContent).toContain('My point cloud');
+  expect([...s.root.querySelectorAll('button')].some(b => b.textContent === 'Choose a file')).toBe(true);
+  s.store.set({ ownCloud: { name: 'site.copc.laz', bounds: [-96, 36, -95.9, 36.1], points: 1234, wkt: 'W' } });
+  expect(s.root.textContent).toContain('site.copc.laz · 1,234 points');
+});

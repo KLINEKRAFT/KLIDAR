@@ -1,6 +1,7 @@
 import type { AppState, Store } from '../state/store';
 import { runTestSet, type SiteResult, type SiteStatus, type TestScan } from '../scan/evaluate';
 import { startScan } from '../scan/client';
+import { defaultService, refreshSites, type SitesService } from '../data/service';
 import { ENGINE_VERSION } from '../scan/pipeline';
 import { cutoffs, labelSets, partMeans, rankAgreement, rescanFinds, type Rescan } from '../scan/labels';
 import { findNumber, STATUS_LABEL, type Find } from '../notebook/types';
@@ -18,12 +19,12 @@ const LABEL: Record<SiteStatus, string> = {
 const realScan: TestScan = (view) => startScan(view).done;
 
 /** Scan accuracy: how the score ranks Colin's labelled finds, and a run over the test sites. */
-export function mountAccuracy(root: HTMLElement, store: Store<AppState>, scan: TestScan = realScan): void {
+export function mountAccuracy(root: HTMLElement, store: Store<AppState>, scan: TestScan = realScan, svc: SitesService = defaultService()): void {
   mountSheet(root, store, 'accuracy', body => {
     body.append(
       el('div', { className: 'sheet-title' }, el('h2', { text: 'Scan accuracy' }), el('span', { className: 'cap', text: `Engine ${ENGINE_VERSION}` })),
       labelsSection(store, scan),
-      testSitesSection(store, scan),
+      testSitesSection(store, scan, svc),
     );
     return () => {};
   });
@@ -101,7 +102,7 @@ function labelsSection(store: Store<AppState>, scan: TestScan): HTMLElement {
   return node;
 }
 
-function testSitesSection(store: Store<AppState>, scan: TestScan): HTMLElement {
+function testSitesSection(store: Store<AppState>, scan: TestScan, svc: SitesService): HTMLElement {
   const sites = store.get().knownSites.filter(s => s.is_test);
   const node = el('div', { className: 'acc-tests' }, el('div', { className: 'cap sec', text: 'Test sites' }));
   if (!sites.length) {
@@ -121,11 +122,14 @@ function testSitesSection(store: Store<AppState>, scan: TestScan): HTMLElement {
     for await (const r of runTestSet(sites, scan)) {
       if (store.get().sheet !== 'accuracy') break;
       results.push(r);
+      // Keep the result on the site so its sheet can show it. A failed save only means the sheet shows the older result.
+      if (r.status !== 'error') await svc.update(r.site.id, { engine_score: r.score, engine_version: ENGINE_VERSION });
       list.append(el('div', { className: `ctx-row acc-${r.status}` },
         el('span', { text: r.site.name }),
         el('span', { className: 'mono hint', text: `${LABEL[r.status]}${r.status === 'error' ? '' : ` · ${r.falseHits} other`}` })));
       total.textContent = summary(results, sites.length);
     }
+    await refreshSites(store, svc);
     running = false;
     run.removeAttribute('disabled');
   });

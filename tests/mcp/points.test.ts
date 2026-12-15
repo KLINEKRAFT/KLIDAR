@@ -6,7 +6,7 @@ const set = (over: Partial<PointSet> = {}): PointSet => ({
   n: 4,
   x: Float32Array.from([-75, 0, 75, 30]), y: Float32Array.from([-75, 0, 75, -30]), z: Float32Array.from([140, 142.5, 150, 139]),
   intensity: Uint16Array.from([0, 500, 1000, 4000]), cls: Uint8Array.from([2, 5, 6, 7]),
-  zMin: 140, zMax: 150, iMax: 1000, dataset: 'OK_Test_2017', year: 2017, ...over,
+  zMin: 140, zMax: 150, iMax: 1000, dataset: 'OK_Test_2017', year: 2017, boxM: 150, ...over,
 });
 const i16 = (b64: string) => { const b = Buffer.from(b64, 'base64'); return new Int16Array(b.buffer, b.byteOffset, b.length / 2); };
 const u16 = (b64: string) => { const b = Buffer.from(b64, 'base64'); return new Uint16Array(b.buffer, b.byteOffset, b.length / 2); };

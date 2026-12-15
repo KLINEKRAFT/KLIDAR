@@ -1,0 +1,13 @@
+{
+  "w": 600,
+  "h": 600,
+  "cell": 1,
+  "x0": 283686,
+  "y0": 4818865,
+  "zone": 16,
+  "minM": 279.3963317871094,
+  "source": "USGS 3DEP 1 m DEM, WI 8 County 2020 A20 (public domain)",
+  "tileUrls": [
+    "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WI_8County_2020_A20/TIFF/USGS_1M_16_x28y482_WI_8County_2020_A20.tif"
+  ]
+}

@@ -2,6 +2,7 @@ import { ENGINE_VERSION } from '../../src/scan/pipeline';
 import { evaluate, runTestSet, testBounds, type SiteResult } from '../../src/scan/evaluate';
 import { mountAccuracy } from '../../src/ui/accuracy';
 import { createStore, initialState } from '../../src/state/store';
+import type { SitesService } from '../../src/data/service';
 import type { KnownSite } from '../../src/data/knownSites';
 import type { Candidate } from '../../src/state/store';
 
@@ -101,4 +102,59 @@ test('with no labels and no test sites the sheet explains both', () => {
   mountAccuracy(root, store, async () => []);
   expect(root.textContent).toMatch(/Mark finds Promising or Ruled out/);
   expect(root.textContent).toContain('No test sites yet');
+});
+
+const HERE = { lat: 12.34567, lng: -98.76543 };
+const cs = (lat: number, lng: number, score: number): Candidate => ({ ...c(lat, lng), score });
+
+test('a site result carries the best score among candidates within its catch distance', async () => {
+  const scan = async () => [cs(12.34567, -98.76543, 55), cs(12.34570, -98.76543, 80), cs(12.5, -98.76543, 95)];
+  const out: SiteResult[] = [];
+  for await (const r of runTestSet([site({ id: 'a', ...HERE })], scan)) out.push(r);
+  expect(out[0].score).toBe(80);
+});
+
+test('a site result has no score when nothing is near it or the scan failed', async () => {
+  const out: SiteResult[] = [];
+  for await (const r of runTestSet([site({ id: 'a', ...HERE })], async () => [cs(12.5, -98.76543, 95)])) out.push(r);
+  for await (const r of runTestSet([site({ id: 'b', ...HERE })], async () => { throw new Error('boom'); })) out.push(r);
+  expect(out.map((r) => [r.status, r.score])).toEqual([['missed', null], ['error', null]]);
+});
+
+function fakeSvc(over: Partial<SitesService> = {}): SitesService {
+  return {
+    configured: true, session: vi.fn(async () => 'c@x'), signIn: vi.fn(), signOut: vi.fn(),
+    list: vi.fn(async () => ({ data: [] })), add: vi.fn(), update: vi.fn(async () => ({ data: [] })), remove: vi.fn(),
+    ...over,
+  } as unknown as SitesService;
+}
+const runTest = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Run test')!.click();
+
+test('after a run each scanned site gets its engine result saved, and the sites are reloaded once', async () => {
+  const sites = [site({ id: 'hit', name: 'Hit', ...HERE }), site({ id: 'miss', name: 'Miss', lat: 12.4, lng: HERE.lng }), site({ id: 'bad', name: 'Bad', lat: 12.45, lng: HERE.lng })];
+  const store = createStore({ ...initialState(), sheet: 'accuracy' as const, knownSites: sites });
+  const root = document.createElement('div');
+  const svc = fakeSvc();
+  const scan = async (v: { bounds: number[] }) => {
+    if (v.bounds[1] > 12.44) throw new Error('boom');
+    return [cs(12.34567, -98.76543, 80)];
+  };
+  mountAccuracy(root, store, scan as never, svc);
+  runTest(root);
+  await vi.waitFor(() => expect(svc.list).toHaveBeenCalledTimes(1));
+  expect(svc.update).toHaveBeenCalledTimes(2);
+  expect(svc.update).toHaveBeenCalledWith('hit', { engine_score: 80, engine_version: ENGINE_VERSION });
+  expect(svc.update).toHaveBeenCalledWith('miss', { engine_score: null, engine_version: ENGINE_VERSION });
+});
+
+test('a failed save of the engine result does not stop the run', async () => {
+  const sites = [site({ id: 'a', name: 'Alpha', ...HERE }), site({ id: 'b', name: 'Bravo', lat: 12.4, lng: HERE.lng })];
+  const store = createStore({ ...initialState(), sheet: 'accuracy' as const, knownSites: sites });
+  const root = document.createElement('div');
+  const svc = fakeSvc({ update: vi.fn(async () => ({ error: 'offline' })) });
+  mountAccuracy(root, store, async () => [cs(12.34567, -98.76543, 80)], svc);
+  runTest(root);
+  await vi.waitFor(() => expect(root.textContent).toContain('Alpha'));
+  await vi.waitFor(() => expect(root.textContent).toContain('Bravo'));
+  expect(svc.update).toHaveBeenCalledTimes(2);
 });
