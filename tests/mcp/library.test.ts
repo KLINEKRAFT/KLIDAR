@@ -79,6 +79,15 @@ describe('index page', () => {
     expect(d).toBeTruthy();
   });
 
+  it("links an area scan's report inside its survey folder", async () => {
+    const { jobs, surveys, survey } = await setup();
+    const area = surveys.get(survey)!.areas[0].jobId!;
+    writeFileSync(join(jobs.folder(area), 'report.html'), '<html></html>');
+    expect(buildIndexHtml(jobs, surveys)).toContain(`href="surveys/${survey}/areas/${area}/report.html"`);
+    expect(surveys.archive(survey)).toEqual({ data: true });
+    expect(buildIndexHtml(jobs, surveys)).toContain(`href="Archive/surveys/${survey}/areas/${area}/report.html"`);
+  });
+
   it('puts archived scans in the archive section with a link that still works', async () => {
     const { jobs, surveys, lone } = await setup();
     writeFileSync(join(jobs.folder(lone), 'report.html'), '<html></html>');

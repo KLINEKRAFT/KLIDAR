@@ -45,6 +45,8 @@ describe('survey tools', () => {
     const { tools, surveys } = setup();
     const r = await tools.import_survey.handler({ path: '/x/areas.json', start: true, min_score: 55 });
     const id = /Started survey (\S+)\./.exec(textOf(r))![1];
+    expect(textOf(r)).toMatch(/Everything is saved in .*surveys/);
+    expect(textOf(r)).not.toContain('beside it');
     expect(surveys.get(id)!.minScore).toBe(55);
     await surveys.idle(id);
 

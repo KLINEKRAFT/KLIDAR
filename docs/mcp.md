@@ -129,7 +129,7 @@ The file is `.json` or `.geojson`, at most 20 MB, with up to 1,000 areas and 5,0
 
 Each area has exactly one shape: a centre (`lat`, `lng`, optional `radius_m` from 50 to 20,000, default 500), a box, or an outline of `[lng, lat]` points. One area can be at most 3,000 km2. Areas that cannot be used are listed with their place in the file and the reason; the rest go ahead.
 
-Two areas are scanned at a time. Each area becomes an ordinary scan job with its own folder, so `candidate_views`, `write_report` and `open_report` work on it with the job id that `survey_candidates` gives. The survey itself is kept in `surveys/<id>/` inside the reports folder and carries on after Claude Desktop is reopened. Areas with no 1 m lidar are only found out once scanned, and are listed by `survey_status`.
+Two areas are scanned at a time. Each area becomes an ordinary scan job, kept inside the survey's folder at `surveys/<id>/areas/`, so `candidate_views`, `write_report` and `open_report` work on it with the job id that `survey_candidates` gives. The survey itself is kept in `surveys/<id>/` inside the reports folder and carries on after Claude Desktop is reopened. Areas with no 1 m lidar are only found out once scanned, and are listed by `survey_status`.
 
 ## The interactive report
 
@@ -171,6 +171,25 @@ Pictures sent to the chat are kept small so the chat can carry them: the overvie
 ## Keeping the reports folder in order
 
 `index.html` at the top of the reports folder lists every survey and scan with its date, state, counts and a link to its saved report (Report), and while the page server runs a Review link to the served report where decisions are made. The connector rewrites it when a scan stops and when it starts; "Open the KLIDAR index" opens it. It shows no coordinates and loads nothing from the internet.
+
+The folder is laid out like this (names made up):
+
+```
+KLIDAR Reports/
+  index.html
+  Archive/
+  surveys/
+    2026-01-05-0900-example-survey/
+      survey.json  survey.md  review.json
+      areas/
+        2026-01-05-0900-area-001/
+        2026-01-05-0900-area-002/
+  2026-01-04-1400-example-scan/      (a lone scan)
+```
+
+A survey is one folder, with its area scans inside it under `areas/`. A lone scan sits at the top level. Archiving a survey moves that one folder to `Archive/surveys/<id>/`, area scans inside it.
+
+Scans made before this layout kept a survey's area scans at the top level beside everything else. The first time the updated connector starts, it moves them into their surveys by itself, by renaming folders only: nothing is copied, overwritten or deleted, and a scan whose new place is already taken is left where it is and keeps working (the connector names it in its log). It checks again at every start. After that, do not run a connector build from before this change against the folder: it would not find the area scans, and resuming a survey there would scan its areas again.
 
 Do not move or rename the scan folders by hand: the connector finds each scan by where its folder lies. Ask Claude instead:
 
