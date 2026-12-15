@@ -237,7 +237,7 @@ A connector scan over Spiro Mounds put natural pimple mounds at the top and left
 - **Pimple mound fields:** the cluster check only counted other candidates within 80 m, and most pimple mounds are under the 0.4 m candidate height. A rise up to 30 m across with eight or more small rises (0.25 m and up, up to 30 m across) within 150 m is now marked "Pimple mound field" and loses 25 to 40 points. On the saved Spiro tiles the field domes fell from 77 to 86 down to 30 to 54, and the two labelled small mounds kept 82 and 71.
 - **Large rises:** a second pass keeps rises 60 to 200 m across that are at least 1.5 m high with sides averaging 8% slope or more, scored on steepness, height, compactness and dome match. At most five per scan, added without taking a small rise's place. Their evidence says they are larger than the usual target, and they carry no score-part bars. Brown Mound scores 90 and Craig Mound 67; the natural swells around them score 35 or are dropped.
 - **Tile cap:** whole-tile scans (hunts and the connector) keep up to 50 per tile instead of the phone list of 20.
-- **Report:** the connector's `write_report` shows the report, a reduced overview and the top sheets in the chat, and saves `report.html`, a self-contained page with a ranked, filterable list, score bars in percent, a clickable overview and a turning 3D relief per top possibility. `open_report` opens it. The page loads nothing from the network.
+- **Report:** the connector's `write_report` shows the report, a reduced overview and the top sheets in the chat, and saves `report.html`, a self-contained page with a ranked, filterable list, score bars in percent, a clickable overview and a 3D view per top possibility (since 2026-12-15 the lit 1 m surface and the lidar points). `open_report` opens it. The page loads nothing from the network.
 - **Not done:** rises in a line along a road (three of the Spiro top scores) are not screened. The thresholds come from one area and need checking elsewhere.
 
 ## Roads, ring ditches, mound groups and a faster report (2026-12-14)
@@ -428,6 +428,16 @@ Design: `docs/superpowers/specs/2026-12-15-scan-report-design.md` (approved by C
 - **Privacy:** the pages load nothing from the internet. The connector asks the USDA NAIP service for aerial photos, the one the app's Aerial photos layer uses. A served page gets positions as page units, and latitude and longitude only when Show coordinates is pressed. Coordinates, the scan or survey name and the lidar project name are left out of the showcase file unless asked for.
 - **Not done:** a report, survey report and showcase from a real scan on the Mac (Colin's; everything so far was checked with made-up ground, in tests and in screenshots at 1280 wide and 390 x 844). On a survey whose areas are far apart the survey map is mostly empty ground and can be very tall; worth a look on a real survey before changing it.
 - **Later:** a second plan for the closer-look tools: cross-section, sun-angle slider and older aerial years.
+
+## 3D surface and points in every report (2026-12-15, Mac connector)
+
+Handoff tasks A1 to A3. The old "Relief in 3D" (a 56 by 56 grid of flat-shaded quads on a 2D canvas) is gone.
+
+- **Surface:** each pick carries the 1 m ground heights of its whole window (`surface`, centimetres packed as base64, sampled down by whole cells only above 256 a side). The page draws it with WebGL: lit from the north-west as the hillshade is, the rise inside the ring tinted, the ring drawn on the ground, drag to turn and tilt, zoom, a slow turn that stops under reduce-motion. The height exaggeration starts from the rise's own height (x7 under 1.5 m) and is always shown on the view.
+- **Both views on every pick:** surface and points side by side where there is room, a Surface / Points / Both switch where there is not. A pick whose points could not be read still shows the surface and says so. Same in the saved report, the served report, the survey report and every showcase chapter (now a full-width 3D row under three squares).
+- **One WebGL context:** every view draws through one hidden context and copies its frame, so a twelve-chapter showcase does not run out of contexts. Views off screen do no work.
+- **Points:** the reader's early thinning guessed from tile counts that reach well past the box and kept a third to a half of what it could; it now aims four times higher and still thins to the cap (120,000 points, about 1.3 MB of page data at most per pick; the surface is about 70 KB for a 160 m window). The saved report waits 60 s for points and keeps reading the rest in the background, so they are kept for the next report. Why a pick has no points (no cover, files unreadable, too few) goes to the connector's log.
+- **Cache:** a served report whose cache predates this reads the surface once and keeps it.
 
 ## Oklahoma shapes: platforms, groups and rings (planned 2026-12-15, scan engine)
 

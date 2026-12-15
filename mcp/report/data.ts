@@ -9,14 +9,20 @@ import type { PointPatch } from '../lidarPoints.js';
 import { pickId } from '../pickId.js';
 import type { SurveyFacts } from './surveyData.js';
 
-/** A small square of ground heights around a candidate, for the turning 3D view. */
-export interface ReliefPatch {
-  /** Cells per side. */
-  n: number;
+/**
+ * The ground heights of a pick's whole window, for the 3D surface: every 1 m cell, sampled down by whole
+ * cells only when the window is over SURFACE_MAX_CELLS a side. Packed like the points, so it sits in the page.
+ */
+export interface HeightPatch {
+  /** Cells across (west to east) and down (north to south). */
+  w: number;
+  h: number;
   /** Metres per cell. */
   cellM: number;
-  /** Heights above the lowest cell, in centimetres, row by row from the north-west. */
-  z: number[];
+  /** The highest cell above the lowest, metres. */
+  riseM: number;
+  /** Base64 of Uint16 heights above the lowest cell, in centimetres, row by row from the north-west. */
+  z: string;
 }
 
 export type DecisionKind = 'keep' | 'unsure' | 'reject';
@@ -36,7 +42,7 @@ export const REJECT_REASONS: { key: string; label: string }[] = [
 
 export interface PickSummary { id: string; rank: number; score: number; d: number; h: number; alt: string; fx: number; fy: number; area?: number; decision?: DecisionKind; reason?: string }
 
-export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; relief?: ReliefPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; note?: string; coords?: [number, number]; pending?: ('points' | 'aerial')[] }
+export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; surface?: HeightPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; note?: string; coords?: [number, number]; pending?: ('points' | 'aerial')[] }
 
 export interface ReportFacts { name: string; date: string; tiles: number; read: number; failed: number; engine: string; minScore: number; km2: string; possibilities: number; strong: number; top: number; tooLarge: number }
 

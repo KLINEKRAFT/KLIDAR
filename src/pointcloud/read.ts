@@ -45,7 +45,15 @@ async function getBytes(fetcher: typeof fetch, url: string): Promise<Uint8Array>
 /** Read every point of one EPT dataset inside a box around the spot. */
 export async function readPointsInBox(
   base: string, lat: number, lng: number, lp: LazModule,
-  opts: { fetcher?: typeof fetch; sizeM?: number; cap?: number; retryMs?: number; onProgress?: (done: number, total: number) => void } = {},
+  opts: {
+    fetcher?: typeof fetch; sizeM?: number; cap?: number; retryMs?: number; onProgress?: (done: number, total: number) => void;
+    /**
+     * The cap the early thinning aims at, before the stored counts are known to be loose. Defaults to cap. A
+     * reader that can hold more in memory than it keeps passes more, so a box whose tiles mostly lie outside it
+     * is not thinned twice over; the result is still thinned to cap at the end.
+     */
+    strideCap?: number;
+  } = {},
 ): Promise<PointSet> {
   const fetcher = opts.fetcher ?? fetch;
   const boxM = opts.sizeM ?? BOX_M;
@@ -56,7 +64,7 @@ export async function readPointsInBox(
   const cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
 
   // Tiles reach past the box, so the stored count is an upper bound; thin by it to stay under the cap.
-  const every = keepEvery(nodes.reduce((s, n) => s + n.count, 0) / 4, opts.cap ?? MAX_POINTS);
+  const every = keepEvery(nodes.reduce((s, n) => s + n.count, 0) / 4, opts.strideCap ?? opts.cap ?? MAX_POINTS);
   const xs: number[] = [], ys: number[] = [], zs: number[] = [], is: number[] = [], cs: number[] = [];
   let seen = 0, done = 0;
 

@@ -59,9 +59,9 @@ function chapterHtml(c: Chapter, i: number): string {
   <div class="squares">
     ${square('OPENNESS', c.open ? img(c.open, `Openness around rank ${c.rank}`) : missing)}
     ${square('0.25 M CONTOURS', c.contours ? img(c.contours, `Contours around rank ${c.rank}`) : missing)}
-    ${square('3D VIEW', `<div class="v3" data-n="${esc(c.n)}">${c.points || c.relief ? '' : missing}</div>`)}
     ${square('AERIAL', c.aerial ? img(c.aerial, `Aerial photo around rank ${c.rank}`) : missing)}
   </div>
+  <div class="v3" data-n="${esc(c.n)}">${c.points || c.surface ? '' : `<p class="cap v3cap">3D VIEW</p>${missing}`}</div>
 </section>`;
 }
 
@@ -103,7 +103,7 @@ ${plates}
 
 export function showcasePage(data: ShowcaseData): string {
   const d = data;
-  const views = d.chapters.filter((c) => c.points || c.relief).map((c) => ({ n: c.n, rank: c.rank, points: c.points, relief: c.relief }));
+  const views = d.chapters.filter((c) => c.points || c.surface).map((c) => ({ n: c.n, rank: c.rank, points: c.points, surface: c.surface, ringFrac: c.ringFrac }));
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -203,24 +203,22 @@ h1{margin:0;font:200 clamp(64px,11vw,152px)/.9 var(--sans);letter-spacing:-.03em
 .ev li:first-child{border-top:1px solid var(--line)}
 .doubtcap{margin-top:26px;color:var(--cand)}
 .doubt{margin:8px 0 0;font-size:17px;max-width:42ch}
-.squares{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:28px}
+.squares{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
 .sq{margin:0;min-width:0}
 .sqf{position:relative;aspect-ratio:1/1;line-height:0;border:1px solid var(--line);background:#06090d;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .sqf img{width:100%;height:100%;object-fit:cover;display:block}
 .sq figcaption{margin-top:8px}
 .miss{line-height:1.4;text-align:center;padding:10px}
-.v3{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.v3 .pv{width:100%;height:100%;margin:0}
-.v3 .pv h4,.v3 .pv .ctl3,.v3 .pv .legend,.v3 .pv .hint{display:none}
-.v3 .pv canvas{width:100%;height:100%;border:0;object-fit:cover}
-.v3 .pv .gl{aspect-ratio:auto}
+.v3{margin-top:28px}
+.v3 .pv3{margin-top:0}
+.v3cap{margin:0 0 8px}
 .also{padding:clamp(56px,10vh,120px) clamp(20px,5vw,72px) 72px;max-width:1480px;margin:0 auto}
 .rgrid{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
 .ri img,.ri .blank{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;border:1px solid var(--line);background:#06090d}
 .rs{display:block;margin-top:8px;font:300 22px/1 var(--mono);font-variant-numeric:tabular-nums}
 .rs.strong{color:var(--cand)}
 .ri .cap{display:block;margin-top:6px}
-@media (max-width:760px){.cmain{grid-template-columns:1fr}.chapter.right .swipe{order:0}.squares{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.unrev{margin-left:0}.hero{min-height:88vh}}
+@media (max-width:760px){.cmain{grid-template-columns:1fr}.chapter.right .swipe{order:0}.squares{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.unrev{margin-left:0}.hero{min-height:88vh}}
 
 .folio{max-width:960px;margin:0 auto;padding:72px 40px 56px;color:var(--ink);font:13px/1.45 var(--sans)}
 .folio .fcap{font:10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0}
@@ -284,7 +282,7 @@ const JS = `
     var v = views[k], slot = document.querySelector('.v3[data-n="' + v.n + '"]');
     if (!slot) continue;
     var node = null;
-    try { node = PV.view({ rank: v.rank, points: v.points, relief: v.relief, turnMs: TURN }); } catch (e) { node = null; }
+    try { node = PV.view({ rank: v.rank, surface: v.surface, points: v.points, ringFrac: v.ringFrac, turnMs: TURN }); } catch (e) { node = null; }
     if (node) slot.appendChild(node); else { var p = document.createElement('p'); p.className = 'cap miss'; p.textContent = 'NOT AVAILABLE'; slot.appendChild(p); }
   }
 })();

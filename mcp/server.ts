@@ -10,7 +10,7 @@ import { createTools } from './tools.js';
 import { createReportTools, type ReportDeps } from './report/tools.js';
 import { reportRoutes } from './report/routes.js';
 import { DecisionStore } from './decisions.js';
-import { lidarViews, lidarRelief } from './lidarViews.js';
+import { lidarViews, lidarSurface } from './lidarViews.js';
 import { openFile } from './openFile.js';
 import { lidarPoints } from './lidarPoints.js';
 import { SurveyManager } from './surveys.js';
@@ -35,7 +35,7 @@ const surveys = new SurveyManager(dir, jobs);
 // (see live/controller.ts). Its address (which carries the token) is kept in ~/.klidar and never logged.
 // One store for Keep / Not sure / Reject, shared by the served report, the lists and the review file.
 const decisions = new DecisionStore(jobs);
-const reportDeps: ReportDeps = { views: lidarViews, relief: lidarRelief, points: lidarPoints, open: openFile, decisions };
+const reportDeps: ReportDeps = { views: lidarViews, surface: lidarSurface, points: lidarPoints, open: openFile, decisions };
 // The same page server serves the report: its routes come after the server's Host and token checks.
 const live = createLiveController({
   jobs, surveys, page: livePage, statePath: defaultStatePath(), onStart: () => reindex(),

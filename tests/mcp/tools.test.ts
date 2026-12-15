@@ -23,11 +23,11 @@ const setup = () => {
   const d = mkdtempSync(join(tmpdir(), 'klidar-tools-'));
   const jobs = new JobManager(d, runner, { concurrency: 3, retries: 0 });
   const views = vi.fn(async () => raster(12, 6, [90, 90, 90]));
-  const relief = vi.fn(async () => ({ n: 4, cellM: 10, z: [0, 0, 0, 0, 0, 50, 60, 0, 0, 55, 70, 0, 0, 0, 0, 0] }));
+  const surface = vi.fn(async () => ({ w: 4, h: 4, cellM: 10, riseM: 0.7, z: 'AAAAAAAAAAAAADIAPAAAAAAANwBGAAAAAAAAAAAAAAA=' }));
   const open = vi.fn(async () => {});
   const points = vi.fn(async () => ({ n: 2, halfM: 75, riseM: 4, dataset: 'FL_Test_2018', year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' }));
   const decisions = new DecisionStore(jobs);
-  return { d, jobs, views, relief, open, points, decisions, tools: createTools(jobs, { views, relief, open, points, decisions }) };
+  return { d, jobs, views, surface, open, points, decisions, tools: createTools(jobs, { views, surface, open, points, decisions }) };
 };
 const textOf = (r: { content: { type: string; text?: string }[] }) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
@@ -92,7 +92,7 @@ describe('MCP tools', () => {
     let n = 0;
     const slow: TileRunner = async (tile, o) => { if (++n > 3) await gate; else await new Promise((r) => setTimeout(r, 30)); return runner(tile, o); };
     const jobs = new JobManager(d, slow, { concurrency: 3, retries: 0 });
-    const tools = createTools(jobs, { views: vi.fn(), relief: vi.fn(), open: vi.fn(), points: vi.fn() } as never);
+    const tools = createTools(jobs, { views: vi.fn(), surface: vi.fn(), open: vi.fn(), points: vi.fn() } as never);
     const r = await tools.scan_area.handler({ ...AREA });
     const id = /job ([^\s:]+)/.exec(textOf(r))![1];
     await new Promise((res) => setTimeout(res, 80));

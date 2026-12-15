@@ -18,7 +18,7 @@ import { pickId } from '../pickId.js';
 import { CSP, type PageRoute, type RouteCtx } from '../live/server.js';
 import type { Survey, SurveyManager } from '../surveys.js';
 import { POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull } from '../tools.js';
-import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type ReliefPatch, type ReportData } from './data.js';
+import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type HeightPatch, type ReportData } from './data.js';
 import { reportPage } from './page.js';
 import { aerialOf, keepPoints, keptPoints as readKeptPoints, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
 import { composeSurveyMap, surveyFacts, surveySummaries } from './surveyData.js';
@@ -67,7 +67,7 @@ const HTML = { 'content-type': 'text/html; charset=utf-8', 'content-security-pol
 
 /** What the cache keeps for a pick's lidar once it has been read. */
 interface Meta { ringFrac: number }
-interface Lidar { meta: Meta; relief?: ReliefPatch; pngs?: Record<PanelKey, Uint8Array> }
+interface Lidar { meta: Meta; surface?: HeightPatch; pngs?: Record<PanelKey, Uint8Array> }
 
 const readJson = <T>(file: string): T | null => {
   try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as T : null; } catch { return null; }
@@ -102,24 +102,30 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
 
   const cacheDir = (job: Job, p: string) => join(jobs.folder(job.id), 'cache', p);
 
-  /** The pick's panels and relief, from the cache or read once and kept; null when the lidar cannot be read. */
+  /** The pick's panels and surface, from the cache or read once and kept; null when the lidar cannot be read. */
   const lidar = (job: Job, x: JobCandidate, p: string): Promise<Lidar | null> => {
     const dir = cacheDir(job, p);
     const meta = readJson<Meta>(join(dir, 'meta.json'));
     if (meta) {
-      const relief = readJson<ReliefPatch>(join(dir, 'relief.json'));
-      return Promise.resolve(relief ? { meta, relief } : { meta });
+      const surface = readJson<HeightPatch>(join(dir, 'surface.json'));
+      if (surface || !deps.surface) return Promise.resolve(surface ? { meta, surface } : { meta });
+      // Kept by a build from before the 3D surface: the panels are there, the surface is read once now.
+      return once(`${job.id}/${p}/surface`, async () => {
+        const got = await orNull(deps.surface!(x), lidarLimit);
+        if (got) keep(dir, 'surface.json', JSON.stringify(got));
+        return got ? { meta, surface: got } : { meta };
+      });
     }
     return once(`${job.id}/${p}/lidar`, async () => {
       const read = await readPickLidar(x, deps, lidarLimit);
       if (!read) return null;
       const pngs = panelPngs(read.panels.panels);
       for (const k of PANEL_KEYS) keep(dir, `${k}.png`, pngs[k]);
-      if (read.relief) keep(dir, 'relief.json', JSON.stringify(read.relief));
+      if (read.surface) keep(dir, 'surface.json', JSON.stringify(read.surface));
       const m: Meta = { ringFrac: read.panels.win.ringFrac };
       // Last, so a half-written cache is never taken for a whole one.
       keep(dir, 'meta.json', JSON.stringify(m));
-      return { meta: m, pngs, ...(read.relief ? { relief: read.relief } : {}) };
+      return { meta: m, pngs, ...(read.surface ? { surface: read.surface } : {}) };
     });
   };
 
@@ -322,7 +328,7 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
       const note = decisions.all(job.id)[p]?.note;
       const detail = pickDetail(p, x, {
         ...(l ? { ringFrac: l.meta.ringFrac, panels: { hillshade: at(base + 'hillshade.png'), open: at(base + 'open.png'), contours: at(base + 'contours.png') } } : {}),
-        ...(l?.relief ? { relief: l.relief } : {}),
+        ...(l?.surface ? { surface: l.surface } : {}),
         ...(jpg && jpg !== 'pending' ? { aerial: at(base + 'aerial.jpg') } : {}),
         ...(pts && pts !== 'pending' ? { points: pts.value } : {}),
         ...(note ? { note } : {}),

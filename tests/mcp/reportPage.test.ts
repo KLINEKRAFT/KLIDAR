@@ -27,10 +27,18 @@ const data = (picks: PickSummary[], over: Partial<ReportData> = {}): ReportData 
   overview: GREY, aspect: 0.75, picks, details: {}, reasons: [], coordinates: false, written: '2026-12-01T00:00:00Z', ...over,
 });
 
-function load(d: ReportData) {
+/** A WebGL context that accepts every call and draws nothing, so the views can be built and labelled in jsdom. */
+function fakeGl(): unknown {
+  const answers: Record<string, unknown> = { getShaderParameter: true, getProgramParameter: true, getAttribLocation: 0 };
+  return new Proxy({}, { get: (_t, k) => (k in answers ? () => answers[k as string] : typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? 1 : () => ({})) });
+}
+
+function load(d: ReportData, o: { webgl?: boolean } = {}) {
   const html = reportPage({ mode: 'file', data: d });
   // jsdom has no canvas; a stub that answers null (as a browser with no 2D or WebGL would) keeps its log quiet.
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1/report.html', beforeParse(w) { w.HTMLCanvasElement.prototype.getContext = (() => null) as never; } });
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1/report.html', beforeParse(w) {
+    w.HTMLCanvasElement.prototype.getContext = ((kind: string) => (o.webgl && kind === 'webgl' ? fakeGl() : null)) as never;
+  } });
   return { html, dom, doc: dom.window.document };
 }
 
@@ -256,15 +264,60 @@ describe('reportPage: the selected pick', () => {
     expect(pickText(doc)).not.toContain('Open through Claude to see this pick.');
   });
 
-  it('a pick with a relief and no points shows the relief view', () => {
+  const SURFACE = { w: 4, h: 4, cellM: 10, riseM: 0.7, z: 'AAAAAAAAAAAAADIAPAAAAAAANwBGAAAAAAAAAAAAAAA=' };
+  const POINTS = { n: 2, halfM: 75, riseM: 4, year: 2018, xy: 'AAAAAAAAAAA=', z: 'AAAAAA==', cls: 'AAA=', int: 'AAA=' };
+
+  it('a pick shows both 3D views, the ground surface and the points, with a Surface, Points and Both switch', () => {
     const p = pick(0);
-    const relief = { n: 4, cellM: 10, z: [0, 0, 0, 0, 0, 50, 60, 0, 0, 55, 70, 0, 0, 0, 0, 0] };
-    const { doc } = load(data([p], { details: { [p.id]: detail(p, { relief }) } }));
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: POINTS }) } }), { webgl: true });
     choose(doc, p.id);
-    const cv = doc.querySelector('#pick canvas');
-    expect(cv).not.toBeNull();
-    expect(cv!.getAttribute('aria-label')).toMatch(/3D relief/);
-    expect(pickText(doc)).toContain('Relief in 3D');
+    const box = doc.querySelector<HTMLElement>('#pick .pv3')!;
+    expect(box.getAttribute('data-show')).toBe('both');
+    expect(box.querySelector('.pane.surf canvas')!.getAttribute('aria-label')).toMatch(/3D surface of the 1 m lidar ground/);
+    expect(box.querySelector('.pane.pts canvas')!.getAttribute('aria-label')).toMatch(/lidar points/);
+    const buttons = [...box.querySelectorAll<HTMLButtonElement>('.seg button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Surface', 'Points', 'Both']);
+    buttons[1].click();
+    expect(box.getAttribute('data-show')).toBe('points');
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    expect(pickText(doc)).not.toContain('Relief in 3D');
+  });
+
+  it('the surface always states its height exaggeration on the view, and follows the slider', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE }) } }), { webgl: true });
+    choose(doc, p.id);
+    const surf = doc.querySelector<HTMLElement>('#pick .pane.surf')!;
+    // A low rise starts at x7.
+    expect(surf.querySelector('.tag')!.textContent).toBe('HEIGHT x7');
+    const ex = surf.querySelector<HTMLInputElement>('input[type=range]')!;
+    ex.value = '4';
+    ex.dispatchEvent(new doc.defaultView!.Event('input'));
+    expect(surf.querySelector('.tag')!.textContent).toBe('HEIGHT x4');
+    expect(surf.textContent).toContain('3D from 1 m lidar · 40 m block · 10 m cells');
+  });
+
+  it('a pick whose points could not be read still shows the surface and says the points are missing', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE }) } }), { webgl: true });
+    choose(doc, p.id);
+    expect(doc.querySelector('#pick .pane.surf canvas')).not.toBeNull();
+    expect(doc.querySelector('#pick .pane.pts')!.textContent).toBe('The lidar points could not be read for this pick.');
+  });
+
+  it('points still on their way are said to be loading, not missing', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: { ...detail(p, { surface: SURFACE }), pending: ['points'] } } }), { webgl: true });
+    choose(doc, p.id);
+    expect(doc.querySelector('#pick .pane.pts')!.textContent).toBe('Still loading the lidar points.');
+  });
+
+  it('a browser without WebGL says so in each view instead of drawing the old canvas relief', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: POINTS }) } }));
+    choose(doc, p.id);
+    expect(doc.querySelector('#pick .pane.surf')!.textContent).toContain('This browser cannot draw the ground in 3D.');
+    expect(doc.querySelector('#pick .pane.pts')!.textContent).toContain('This browser cannot draw the points in 3D.');
   });
 
   it('a pick outside the detailed set shows the open-through-Claude line', () => {
