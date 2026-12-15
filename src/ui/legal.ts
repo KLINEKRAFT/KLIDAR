@@ -4,7 +4,7 @@ import { frame } from './aug';
 export const OAS_PHONE = '(405) 325-7211';
 export const OAS_TEL = 'tel:+14053257211';
 
-/** The legal ground rules, shared by first launch and the Laws and reporting sheet. */
+/** The legal ground rules, shown in the Laws and reporting sheet. */
 export function legalRules(): HTMLElement {
   const law = (title: string, text: string) => frame(el('div', { className: 'law' }, el('div', { className: 'law-title', text: title }), el('p', { className: 'hint', text })));
   return el('div', { className: 'laws' },

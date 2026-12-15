@@ -103,9 +103,11 @@ test('the zoom group sits beside the top of the rail, clear of the dock, and fol
   expect(css).toMatch(/body:has\(\.sheet\) \.zoom-ctl \{[^}]*432px \+ var\(--zoom-off\)/);
 });
 
-test('the scale bar stays above the expanded dock', () => {
-  const m = /bottom:\s*calc\(var\(--safe-bottom\) \+ (\d+)px\)/.exec(rule('.maplibregl-map .maplibregl-ctrl-bottom-right'));
-  expect(m).not.toBeNull();
+test('the scale bar and credit stay low on a phone and rise above the expanded dock on desktop', () => {
+  const base = /bottom:\s*calc\(var\(--safe-bottom\) \+ (\d+)px\)/.exec(rule('.maplibregl-map .maplibregl-ctrl-bottom-right'));
+  expect(Number(base![1])).toBeLessThanOrEqual(100);
+  const m = /@media \(min-width: 768px\) and \(pointer: fine\) \{[^@]*\.maplibregl-map \.maplibregl-ctrl-bottom-right \{[^}]*bottom:\s*calc\(var\(--safe-bottom\) \+ (\d+)px\)/.exec(css);
+  expect(m, 'desktop rule').not.toBeNull();
   expect(Number(m![1])).toBeGreaterThanOrEqual(262);
 });
 

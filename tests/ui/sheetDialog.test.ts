@@ -120,3 +120,16 @@ test('on a narrow screen the sheet stays modal and traps Tab', () => {
   document.activeElement!.dispatchEvent(e);
   expect(e.defaultPrevented).toBe(true);
 });
+
+test('an open sheet follows the window across the wide breakpoint', () => {
+  let fire: () => void = () => {};
+  let matches = false;
+  window.matchMedia = vi.fn(() => ({ get matches() { return matches; }, addEventListener: (_: string, f: () => void) => { fire = f; }, removeEventListener() {} })) as never;
+  const { store, sheet } = setup();
+  store.set({ sheet: 'layers' });
+  expect(sheet()!.getAttribute('aria-modal')).toBe('true');
+  matches = true; fire();
+  expect(sheet()!.getAttribute('aria-modal')).toBe('false');
+  matches = false; fire();
+  expect(sheet()!.getAttribute('aria-modal')).toBe('true');
+});

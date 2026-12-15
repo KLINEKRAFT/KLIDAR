@@ -121,7 +121,7 @@ mountContextLayers(map, store);
 mountWellsLayer(map, store);
 mountTerritoryLayer(map, store);
 mountLawsSheet(sheetRoot, store);
-// Field mode: location (memory only), the first-use notice and offline areas.
+// Field mode: location (memory only) and offline areas.
 mountGps(store);
 mountPositionLayer(map, store, maplibregl.Marker);
 mountOfflineSheet(sheetRoot, store, {
