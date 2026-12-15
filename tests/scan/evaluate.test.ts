@@ -104,19 +104,20 @@ test('with no labels and no test sites the sheet explains both', () => {
   expect(root.textContent).toContain('No test sites yet');
 });
 
+const HERE = { lat: 12.34567, lng: -98.76543 };
 const cs = (lat: number, lng: number, score: number): Candidate => ({ ...c(lat, lng), score });
 
 test('a site result carries the best score among candidates within its catch distance', async () => {
-  const scan = async () => [cs(35.31402, -94.5646, 55), cs(35.31405, -94.5646, 80), cs(35.5, -94.5646, 95)];
+  const scan = async () => [cs(12.34567, -98.76543, 55), cs(12.34570, -98.76543, 80), cs(12.5, -98.76543, 95)];
   const out: SiteResult[] = [];
-  for await (const r of runTestSet([site({ id: 'a' })], scan)) out.push(r);
+  for await (const r of runTestSet([site({ id: 'a', ...HERE })], scan)) out.push(r);
   expect(out[0].score).toBe(80);
 });
 
 test('a site result has no score when nothing is near it or the scan failed', async () => {
   const out: SiteResult[] = [];
-  for await (const r of runTestSet([site({ id: 'a' })], async () => [cs(35.5, -94.5646, 95)])) out.push(r);
-  for await (const r of runTestSet([site({ id: 'b' })], async () => { throw new Error('boom'); })) out.push(r);
+  for await (const r of runTestSet([site({ id: 'a', ...HERE })], async () => [cs(12.5, -98.76543, 95)])) out.push(r);
+  for await (const r of runTestSet([site({ id: 'b', ...HERE })], async () => { throw new Error('boom'); })) out.push(r);
   expect(out.map((r) => [r.status, r.score])).toEqual([['missed', null], ['error', null]]);
 });
 
@@ -130,13 +131,13 @@ function fakeSvc(over: Partial<SitesService> = {}): SitesService {
 const runTest = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Run test')!.click();
 
 test('after a run each scanned site gets its engine result saved, and the sites are reloaded once', async () => {
-  const sites = [site({ id: 'hit', name: 'Hit' }), site({ id: 'miss', name: 'Miss', lat: 35.4 }), site({ id: 'bad', name: 'Bad', lat: 35.45 })];
+  const sites = [site({ id: 'hit', name: 'Hit', ...HERE }), site({ id: 'miss', name: 'Miss', lat: 12.4, lng: HERE.lng }), site({ id: 'bad', name: 'Bad', lat: 12.45, lng: HERE.lng })];
   const store = createStore({ ...initialState(), sheet: 'accuracy' as const, knownSites: sites });
   const root = document.createElement('div');
   const svc = fakeSvc();
   const scan = async (v: { bounds: number[] }) => {
-    if (v.bounds[1] > 35.44) throw new Error('boom');
-    return [cs(35.31402, -94.5646, 80)];
+    if (v.bounds[1] > 12.44) throw new Error('boom');
+    return [cs(12.34567, -98.76543, 80)];
   };
   mountAccuracy(root, store, scan as never, svc);
   runTest(root);
@@ -147,11 +148,11 @@ test('after a run each scanned site gets its engine result saved, and the sites 
 });
 
 test('a failed save of the engine result does not stop the run', async () => {
-  const sites = [site({ id: 'a', name: 'Alpha' }), site({ id: 'b', name: 'Bravo', lat: 35.4 })];
+  const sites = [site({ id: 'a', name: 'Alpha', ...HERE }), site({ id: 'b', name: 'Bravo', lat: 12.4, lng: HERE.lng })];
   const store = createStore({ ...initialState(), sheet: 'accuracy' as const, knownSites: sites });
   const root = document.createElement('div');
   const svc = fakeSvc({ update: vi.fn(async () => ({ error: 'offline' })) });
-  mountAccuracy(root, store, async () => [cs(35.31402, -94.5646, 80)], svc);
+  mountAccuracy(root, store, async () => [cs(12.34567, -98.76543, 80)], svc);
   runTest(root);
   await vi.waitFor(() => expect(root.textContent).toContain('Alpha'));
   await vi.waitFor(() => expect(root.textContent).toContain('Bravo'));
