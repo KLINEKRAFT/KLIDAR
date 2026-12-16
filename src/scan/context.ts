@@ -6,7 +6,7 @@ import type { WellUtm } from './wells.js';
 import { distanceToRing } from './ponds.js';
 import { distanceToLine, type RoadUtm } from './roads.js';
 
-export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside' | 'hollow' | 'rough-ground';
+export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside' | 'hollow' | 'rough-ground' | 'pond-near' | 'pad-beside';
 /** note: a line for the candidate's evidence, such as the well record found. */
 export interface Penalty { kind: PenaltyKind; weight: number; note?: string }
 
@@ -29,6 +29,23 @@ export const POND_WEIGHT = 0.5;
  */
 export const POND_ROUND_LO = 0.45;
 export const POND_ROUND_HI = 0.65;
+
+/**
+ * Water further out. Pond-shore spoil and dams were the most common reject in a hand review of a long area scan,
+ * and many lay beyond the pond check's reach. Water from POND_REACH_M out to this far from a rise's foot
+ * takes up to POND_NEAR_WEIGHT, falling to nothing at the far edge, scaled by roundness as the pond check is:
+ * mounds were often built near water, so a round rise is not marked.
+ */
+export const POND_NEAR_REACH_M = 80;
+export const POND_NEAR_WEIGHT = 0.15;
+/**
+ * A low flat square pad near a rise: oil-field or building ground (well pads, tank batteries, house sites).
+ * Only pads under PAD_BESIDE_MAX_M high count, so a platform mound in a group is not taken for one.
+ */
+export const PAD_BESIDE_REACH_M = 30;
+export const PAD_BESIDE_MIN_DIAM_M = 10;
+export const PAD_BESIDE_MAX_M = 1;
+export const PAD_BESIDE_WEIGHT = 0.25;
 
 /** Upslope area (m2) at or above which a cell counts as a channel. */
 export const CHANNEL_M2 = 20000;
@@ -134,10 +151,29 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
 
   // Pond dam or spoil: a rise at the edge of a pond.
   const pond = pondNote(g, b, water);
+  // A dam or a spoil bank follows the water's edge; a built mound beside a water-filled borrow pit is round.
+  const oblong = Math.max(0, Math.min(1, (POND_ROUND_HI - b.circularity) / (POND_ROUND_HI - POND_ROUND_LO)));
   if (pond) {
-    // A dam or a spoil bank follows the water's edge; a built mound beside a water-filled borrow pit is round.
-    const share = Math.max(0, Math.min(1, (POND_ROUND_HI - b.circularity) / (POND_ROUND_HI - POND_ROUND_LO)));
-    if (share > 0) out.push({ kind: 'pond', weight: POND_WEIGHT * share, note: share < 1 ? `${pond} (counted for less: the rise is round)` : pond });
+    if (oblong > 0) out.push({ kind: 'pond', weight: POND_WEIGHT * oblong, note: oblong < 1 ? `${pond} (counted for less: the rise is round)` : pond });
+  } else if (oblong > 0) {
+    // Water further out: likely spoil from digging the pond, counted for less the further it is.
+    const near = waterNearNote(g, b, water);
+    if (near) {
+      const fade = Math.max(0, Math.min(1, 1 - (near.gapM - POND_REACH_M) / (POND_NEAR_REACH_M - POND_REACH_M)));
+      const weight = Math.round(POND_NEAR_WEIGHT * fade * oblong * 1000) / 1000;
+      if (weight > 0) out.push({ kind: 'pond-near', weight, note: near.note });
+    }
+  }
+
+  // Oil-field or building ground: a low flat square pad close by. Parts of the same rise overlap it and are skipped.
+  if (!padShaped(b)) {
+    let padGap = Infinity;
+    for (const o of all) {
+      if (o === b || !padShaped(o) || o.heightM >= PAD_BESIDE_MAX_M || o.diameterM < PAD_BESIDE_MIN_DIAM_M) continue;
+      const gap = Math.hypot(o.cx - b.cx, o.cy - b.cy) - o.diameterM / 2 - b.diameterM / 2;
+      if (gap > 0 && gap < padGap) padGap = gap;
+    }
+    if (padGap <= PAD_BESIDE_REACH_M) out.push({ kind: 'pad-beside', weight: PAD_BESIDE_WEIGHT, note: `Flat square pad ${Math.round(padGap)} m away: likely oil-field or building ground` });
   }
 
   // Oil or gas well pad: a state well record on or right beside the rise.
@@ -229,7 +265,7 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
   });
 
   // House or well pad: square sides and a flat top.
-  if (b.rectangularity > 0.85 && b.flatTop > 0.5) out.push({ kind: 'flat-pad', weight: 0.35 });
+  if (padShaped(b)) out.push({ kind: 'flat-pad', weight: 0.35 });
 
   // Terrace or berm: long and narrow.
   if (b.elongation > 3) out.push({ kind: 'linear-ridge', weight: 0.4 });
@@ -246,6 +282,50 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
     }
   }
   return out;
+}
+
+/** Square sides and a flat top: a house or well pad, or a platform. */
+export const padShaped = (b: Pick<Blob, 'rectangularity' | 'flatTop'>): boolean => b.rectangularity > 0.85 && b.flatTop > 0.5;
+
+/**
+ * Water within POND_NEAR_REACH_M of a rise's foot, from the lidar or the map: the gap to the nearest and a line
+ * for the evidence. Lidar water must cover at least POND_MIN_M2 in reach and lie below the rise's top.
+ */
+export function waterNearNote(g: Grid, b: Blob, water: WaterContext): { gapM: number; note: string } | null {
+  const radius = b.diameterM / 2;
+  const notes: string[] = [];
+  let gapM = Infinity;
+  if (water.mask) {
+    const { w, h, cell } = g;
+    const mx = (b.cx - g.x0) / cell - 0.5, my = (g.y0 - b.cy) / cell - 0.5;
+    const R = (radius + POND_NEAR_REACH_M) / cell;
+    let top = -Infinity;
+    for (const i of b.cells) if (g.data[i] > top) top = g.data[i];
+    let cells = 0, sumZ = 0, nearest = Infinity;
+    for (let y = Math.max(0, Math.floor(my - R)); y <= Math.min(h - 1, Math.ceil(my + R)); y++) {
+      for (let x = Math.max(0, Math.floor(mx - R)); x <= Math.min(w - 1, Math.ceil(mx + R)); x++) {
+        const i = y * w + x;
+        if (!water.mask[i]) continue;
+        const d = Math.hypot(x - mx, y - my);
+        if (d > R) continue;
+        cells++; sumZ += g.data[i];
+        nearest = Math.min(nearest, d * cell);
+      }
+    }
+    if (cells * cell * cell >= POND_MIN_M2 && sumZ / cells < top - 0.2) {
+      const gap = Math.max(0, nearest - radius);
+      gapM = Math.min(gapM, gap);
+      notes.push(`Level water surface ${Math.round(gap)} m away in the lidar: possible spoil from a pond`);
+    }
+  }
+  let best = Infinity;
+  for (const r of water.ponds ?? []) best = Math.min(best, distanceToRing(b.cx, b.cy, r));
+  if (best - radius <= POND_NEAR_REACH_M) {
+    const gap = Math.max(0, best - radius);
+    gapM = Math.min(gapM, gap);
+    notes.push(`Mapped pond or reservoir ${Math.round(gap)} m away (USGS NHD)`);
+  }
+  return notes.length ? { gapM, note: notes.join('; ') } : null;
 }
 
 function pondNote(g: Grid, b: Blob, water: WaterContext): string | null {
