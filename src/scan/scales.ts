@@ -1,7 +1,11 @@
 import type { Grid } from './grid.js';
 
-/** Mean ground height minus the box mean, over a rise's core, that counts as "seen" at a scale. */
-export const PERSIST_M = 0.25;
+/**
+ * Mean ground height minus the box mean, over a rise's core, that counts as "seen" at a scale. 0.25 m in
+ * 0.11.0 to 0.12.0; 0.35 m from 0.12.1, which on the benchmark kept every labelled mound's standing and
+ * held background at 70+ lower (Colin, 2026-12-16).
+ */
+export const PERSIST_M = 0.35;
 /** Smallest radius a rise is read at. */
 export const MIN_SCALE_M = 5;
 /** The core of a rise, for reading its scales, is the ground at this share of its own height or more. */

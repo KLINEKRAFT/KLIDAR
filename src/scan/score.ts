@@ -59,6 +59,8 @@ export interface ScoreComponents {
   /** Only on scans from engine 0.7.0, which scored a ditch all round. Later engines note it without scoring it. */
   ditch?: number;
   penalties: { label: string; weight: number }[];
+  /** Set on large rises, which are scored on other parts; the four above are 0 there and must not be averaged or drawn. */
+  large?: { steep: number; tall: number; compact: number; match: number; platform: number };
 }
 
 /** The size of a platform's level top, as an evidence line. */

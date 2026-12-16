@@ -18,7 +18,7 @@ import { readCachedAerial } from '../aerial.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { SHEET_TIMEOUT_MS, orNull } from '../tools.js';
 import { classOf, type HeightPatch } from './data.js';
-import { alternativesFor, criteriaFor, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
+import { alternativesFor, criteriaFor, smallParts, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
 import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
 import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
 
@@ -62,7 +62,7 @@ export function mainDoubt(c: JobCandidate, d: Decision | undefined, given: strin
   if (like) return `Flagged as a possible ${like.toLowerCase()}.`;
   // A ridge, ring or group says what it is; its doubt is in its own lines, not a weak score part.
   if (kind === 'ridge' || kind === 'ring' || kind === 'group') return '';
-  const k = c.components;
+  const k = smallParts(c.components);
   if (k) {
     // The parts are fractions of their maxima, as the report page's score bars draw them.
     const platform = kind === 'platform';

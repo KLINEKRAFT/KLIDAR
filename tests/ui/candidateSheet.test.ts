@@ -60,6 +60,15 @@ test('a ring ditch gets its own evidence bar when the scan found one', () => {
   expect(labels).toEqual(['Seen across scales', 'Dome match', 'Roundness', 'Height in range', 'Ring ditch', 'Tree throw']);
 });
 
+test('a large rise shows its own bars, not the small-rise ones', () => {
+  const large = { persistence: 0, match: 0, roundness: 0, height: 0, penalties: [], large: { steep: 1, tall: 0.5, compact: 1, match: 0.7, platform: 0.4 } };
+  const store = createStore<AppState>({ ...initialState(), candidates: [{ ...C, components: large }], candidateId: 'C-01', sheet: 'candidate' });
+  const root = document.createElement('div');
+  mountCandidateSheet(root, store, { svc: fakeFinds(), detail: vi.fn(async () => DETAIL) });
+  const labels = [...root.querySelectorAll('.ev-row')].map((r) => r.querySelector('.ev-label')!.textContent);
+  expect(labels).toEqual(['Steep sides', 'Height', 'Compact', 'Dome match', 'Platform shape']);
+});
+
 test('evidence bars show each score component and penalties', () => {
   const { root } = setup();
   const rows = [...root.querySelectorAll('.ev-row')];

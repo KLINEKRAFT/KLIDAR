@@ -63,7 +63,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.12.0';
+export const ENGINE_VERSION = '0.12.1';
 
 /** Fixed relief radii the penalties read (the crowd and hollow checks). "Seen at scales" uses radii tied to each rise's size (scales.ts). */
 export const RELIEF_RADII = [15, 36] as const;
@@ -169,12 +169,12 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     if (claimed(b)) continue;
     const slope = flankSlope(g, rise, b);
     if (slope < LARGE_MIN_SLOPE) continue;
-    const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, [], roads));
+    const { score, evidence, alt, components } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, [], roads));
     const platform = platformSlope(g, rise, b) !== null;
     if (platform) evidence.push(flatTopLine(b));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: platform ? 'platform' : 'large' }, fp: footprint(b.cells, g.w), large: true });
+    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: platform ? 'platform' : 'large', components }, fp: footprint(b.cells, g.w), large: true });
   }
   // One mound can be traced twice within a pass (a core and a split part); copies go before the
   // list is cut, so a copy never takes a place in it. Rises from different passes are never merged:

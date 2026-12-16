@@ -345,6 +345,25 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 - **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does. On the benchmark nothing else moved at 70+; one labelled mound on a platform, missed in 0.11.0, came back at 48.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
+## Scales mark and large rises (engine 0.12.1, 2026-12-16)
+
+Follows D1 (0.11.0) and milestone 1 of the Oklahoma shapes (0.12.0). Two pieces of the closed PR 95 that `main` did not have.
+
+- **Scales mark 0.35 m** (`scales.ts`, was 0.25 m). With size-tied radii 0.25 m lifted ordinary ground as well as mounds. Colin chose 0.35 m from the benchmark trade-off on 2026-12-16 (0.25 m, 0.35, 0.50 and 0.65 were compared; 0.50 and up dropped labelled mounds below 70).
+- **Large rises without the cap of 70** (`large.ts`): the same weights as before (steep 0.4, tall 0.3, compact 0.15, dome 0.15), and score parts for the candidate sheet (steep, tall, compact, dome match, platform). The platform part is drawn but weighs 0: taking 0.2 for it, as the Mac branch first did, took four round large mounds from 70 to 58 to 63. Reports read a large rise's parts as large (`smallParts` in `mcp/klss.ts`), so small-rise criteria and bars skip it as before, and R1 asks for 1 to 8 m.
+- **Benchmark against 0.12.0** (96 labelled mounds, 60.8 km2 of background):
+
+  | Score | Mounds kept | Background per km2 |
+  | --- | --- | --- |
+  | 50+ | 79 to 79 | 6.4 to 5.7 |
+  | 60+ | 76 to 76 | 4.7 to 3.8 |
+  | 70+ | 70 to 70 | 2.6 to 2.2 |
+  | 80+ | 43 to 53 | 0.8 to 0.8 |
+  | 90+ | 28 to 40 | 0.2 to 0.2 |
+
+  Separation 71% to 76%. No labelled mound loses its 50+ or 70+ standing. All the background change is in the mound kind (70+: 2.49 to 2.01 per km2); large, platform and ridge are unchanged.
+- **Not in it:** the slope trace (dropped on #87; a version that used the plane height only where the ring fits it to 0.1 m added about 0.2 per km2 at 70+, and stays out unless Colin asks for it).
+
 ## Survey folders (built 2026-12-15, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-15-survey-folders-design.md`. Plan: `docs/superpowers/plans/2026-12-15-survey-folders.md`.

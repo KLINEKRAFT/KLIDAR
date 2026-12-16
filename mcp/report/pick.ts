@@ -12,7 +12,7 @@ import { aerialUrlForWindow, cachedAerial } from '../aerial.js';
 import { orNull } from '../tools.js';
 import type { PickDetail, HeightPatch } from './data.js';
 import type { ReportDeps } from './tools.js';
-import { alternativesFor, criteriaFor } from '../klss.js';
+import { alternativesFor, criteriaFor, smallParts } from '../klss.js';
 
 export const PANEL_KEYS = ['hillshade', 'open', 'contours'] as const;
 export type PanelKey = (typeof PANEL_KEYS)[number];
@@ -90,7 +90,8 @@ export interface PickParts {
 /** A pick's detail. The aerial photo is shown over the hillshade panel, so a pick without panels has no use for it. */
 export function pickDetail(id: string, x: JobCandidate, g: PickParts): PickDetail {
   const d: PickDetail = { id, evidence: x.evidence };
-  if (x.components) d.parts = x.components;
+  const parts = smallParts(x.components);
+  if (parts) d.parts = parts;
   const criteria = criteriaFor(x.components, x.height_m, x.kind);
   if (criteria.length) d.criteria = criteria;
   d.alts = alternativesFor(x.components, x.alt, x.kind);

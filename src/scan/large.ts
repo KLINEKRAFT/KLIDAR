@@ -3,7 +3,7 @@
 import type { Grid } from './grid.js';
 import type { Blob } from './blobs.js';
 import { padShaped, PAD_UNSURE, type Penalty, type PenaltyKind } from './context.js';
-import { ALT } from './score.js';
+import { ALT, type ScoreComponents } from './score.js';
 
 /** Widest footprint (equivalent diameter) judged as a large rise. */
 export const LARGE_MAX_DIAM_M = 200;
@@ -16,6 +16,11 @@ export const W_STEEP = 0.4;
 export const W_TALL = 0.3;
 export const W_COMPACT = 0.15;
 export const W_DOME = 0.15;
+/**
+ * The platform part is drawn on the candidate sheet but weighs nothing. Taking 0.2 of the weight for it
+ * (as first built on the Mac branch) took four round large mounds from 70 to 58 to 63 on the benchmark.
+ */
+export const W_PLATFORM = 0;
 
 /** Average ground slope over a rise's sides: the cells between 20% and 80% of its peak. */
 export function flankSlope(g: Grid, rise: Float32Array, b: Blob): number {
@@ -38,18 +43,20 @@ export const LARGE_ALT = 'Large rise, natural or built';
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** In a large rise a nearby channel is as likely a borrow pit or drain as a dam, so it counts for less. */
 const LARGE_WEIGHT: Partial<Record<PenaltyKind, number>> = { drainage: 0.2 };
-/** Highest score a large rise can get. It passes far fewer checks than a small rise, so it never outranks a strong small one. */
-export const LARGE_MAX_SCORE = 70;
 /** Checks that only make sense for small rises. */
 const SKIP: PenaltyKind[] = ['mima-field', 'tree-throw'];
 
-/** Score 0 to 100 for a large rise, with its evidence lines. Never returns score parts: the small-rise bars do not apply. */
-export function scoreLarge(b: Blob, slope: number, match: number, pens: Penalty[]): { score: number; evidence: string[]; alt: string } {
+/** How much a rise looks like a built platform: a flat top and straight sides. 0 to 1. */
+const platformMark = (b: Blob) => 0.5 * clamp(b.flatTop / 0.5) + 0.5 * clamp((b.rectangularity - 0.79) / 0.15);
+
+/** Score 0 to 100 for a large rise, with its evidence lines and its own score parts. */
+export function scoreLarge(b: Blob, slope: number, match: number, pens: Penalty[]): { score: number; evidence: string[]; alt: string; components: ScoreComponents } {
   const kept = pens.filter((p) => !SKIP.includes(p.kind)).map((p) => ({ ...p, weight: LARGE_WEIGHT[p.kind] ?? p.weight }));
   const steep = clamp((slope - LARGE_MIN_SLOPE) / 0.08);
   const tall = clamp((b.heightM - LARGE_MIN_RISE_M) / 2.5);
   const compact = clamp(1 - (b.elongation - 1) / 2);
-  const pos = W_STEEP * steep + W_TALL * tall + W_COMPACT * compact + W_DOME * match;
+  const platform = platformMark(b);
+  const pos = W_STEEP * steep + W_TALL * tall + W_COMPACT * compact + W_DOME * match + W_PLATFORM * platform;
   const neg = kept.reduce((s, p) => s + p.weight, 0);
   const evidence = [
     `Rises ${b.heightM.toFixed(1)} m`,
@@ -62,7 +69,11 @@ export function scoreLarge(b: Blob, slope: number, match: number, pens: Penalty[
   for (const p of kept) if (p.note) evidence.push(p.note);
   if (padShaped(b) && !kept.some((p) => p.kind === 'flat-pad')) evidence.push(PAD_UNSURE);
   const top = [...kept].sort((a, c) => c.weight - a.weight)[0];
-  const raw = Math.round(clamp(pos - neg) * 100);
-  if (raw > LARGE_MAX_SCORE) evidence.push(`Score held at ${LARGE_MAX_SCORE}: large rises get fewer checks than small ones`);
-  return { score: Math.min(raw, LARGE_MAX_SCORE), evidence, alt: top ? ALT[top.kind] : LARGE_ALT };
+  const score = Math.round(clamp(pos - neg) * 100);
+  const components: ScoreComponents = {
+    persistence: 0, match: 0, roundness: 0, height: 0,
+    penalties: kept.map((p) => ({ label: ALT[p.kind], weight: p.weight })),
+    large: { steep, tall, compact, match, platform },
+  };
+  return { score, evidence, alt: top ? ALT[top.kind] : LARGE_ALT, components };
 }

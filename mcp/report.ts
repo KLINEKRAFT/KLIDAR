@@ -1,4 +1,5 @@
 // The written report for a finished (or partly finished) area scan. Every candidate is a possibility.
+import { smallParts } from './klss.js';
 import { areaKm2 } from '../src/hunt/tiles.js';
 import type { Job, JobCandidate } from './jobs.js';
 import { kindOf, type CandidateKind } from '../src/scan/kinds.js';
@@ -11,7 +12,7 @@ const pc = (v: number) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}%`;
 
 /** A score's parts in percent, with what was taken off; empty for large rises, which have none. */
 export function partsLine(c: Pick<JobCandidate, 'components'>): string {
-  const k = c.components;
+  const k = smallParts(c.components);
   if (!k) return '';
   const off = k.penalties.map((p) => `${p.label} -${Math.round(p.weight * 100)}`);
   return `scales ${pc(k.persistence)}, dome ${pc(k.match)}, round ${pc(k.roundness)}, height ${pc(k.height)}${k.ditch ? `, ring ditch ${pc(k.ditch)}` : ''}${off.length ? `; taken off: ${off.join(', ')}` : ''}`;
