@@ -82,4 +82,4 @@ This needs two changes, because a dome on a slope is today neither traced nor me
 
 ## Outcome (2026-12-16)
 
-The benchmark ran on 96 labelled mounds at 18 public parks and 60.8 km2 of background. Fix 3 failed the gate on its own: its second trace found hundreds of natural knolls (background at 70+ from 2.6 to 9.4 per km2) and it dropped one tall mound from 96 to 51. Colin chose to ship fixes 1, 2 and 4 as 0.11.0 and drop fix 3. Those three give 69 mounds at 70+ (was 60) and 2.6 background per km2 at 70+ (was 1.3); Colin accepted that rise past the 0.2 gate. The Oklahoma shapes gate is measured against this 0.11.0 run.
+The benchmark ran on 96 labelled mounds at 18 public parks and 60.8 km2 of background. Fix 3 failed the gate on its own: its second trace found hundreds of natural knolls (background at 70+ from 2.6 to 9.4 per km2) and it dropped one tall mound from 96 to 51. Colin chose to ship fixes 1, 2 and 4 as 0.11.0 and drop fix 3. Merged onto main's 0.10.3, those three give 69 mounds at 70+ (0.10.3: 58) and 2.6 background per km2 at 70+ (0.10.3: 1.2); Colin accepted that rise past the 0.2 gate. The Oklahoma shapes gate is measured against this 0.11.0 run.

@@ -311,7 +311,7 @@ A hand review of a long area scan (engine 0.8.1) found that pond-shore spoil and
 - **Spoil near a pond (`pond-near`):** level water in the lidar, or a mapped NHD pond or reservoir, 8 to 80 m from a rise's foot takes up to 15 points (`POND_NEAR_WEIGHT` 0.15), falling to nothing at 80 m (`POND_NEAR_REACH_M`). It uses the same roundness scale as the pond check, so a round rise loses nothing, and it never adds to the pond check's own penalty.
 - **Beside a pad (`pad-beside`):** a rise that is not pad-shaped itself loses 25 points (`PAD_BESIDE_WEIGHT` 0.25) when a flat square rise under 1 m high and at least 10 m across lies within 30 m of its foot. Pads 1 m or taller are left alone, so a platform mound in a group is not taken for one.
 - **Tests:** `tests/scan/nearby.test.ts`, on made-up ground.
-- **On the benchmark:** not yet run. It must be run on the Mac before merging (`npm run bench`, before and after). Watch for labelled mounds that lose their 50+ or 70+ standing, especially oblong ones near borrow pits.
+- **On the benchmark** (run 2026-12-16 with 0.10.3, against 0.10.1): see the 0.10.3 entry below.
 - **Not done:** round tank batteries and cattle feeders are not pads to this check. A well record within reach is still handled only by the well check.
 
 ## One rise, one listing (engine 0.10.3, 2026-12-15)
@@ -321,7 +321,7 @@ The engine review found rises listed twice (four at Moundville). The whole-rise 
 - **Change (`dropRepeats`):** within each pass (small rises, large rises), a rise whose centre lies inside the smaller one's own radius of a better-scored rise is dropped. Scores do not change; only the repeat leaves the list, which frees its slot for the next rise.
 - **Not merged:** a small rise and a large rise are never treated as one, so mounds standing on a platform stay listed beside it. Ridges are untouched.
 - **Tests:** `tests/scan/pipeline.test.ts` (Spiro tile, platform with mounds, the rule itself).
-- **On the benchmark:** not yet run. Run it on the Mac before merging. Expect background per km2 to fall slightly and no labelled mound to lose its standing; a labelled mound that does would mean two real mounds sit closer than half the smaller one's width.
+- **On the benchmark** (0.10.2 and 0.10.3 together against 0.10.1, run 2026-12-16): mounds at 70+ 60 to 58, at 50+ unchanged at 75; background per km2 4.7 to 4.4 at 50+ and 1.3 to 1.2 at 70+. Two labelled mounds lost their 70+ standing (74 to 66 and 70 to 68) and two that scored under 50 are now missed. Both regain 70+ in 0.11.0.
 
 ## Score fixes, D1 (engine 0.11.0, built 2026-12-15, benchmark run 2026-12-16)
 
@@ -337,9 +337,11 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
   | Engine | Mounds at 50+ | at 70+ | at 80+ | Background per km2 at 50+ | at 70+ | Separation |
   | --- | --- | --- | --- | --- | --- | --- |
   | 0.10.1 | 75 | 60 | 26 | 4.7 | 1.3 | 70% |
-  | 0.11.0 (fixes 1, 2 and 4) | 79 | 69 | 42 | 6.4 | 2.6 | 70% |
+  | 0.10.3 (main before this) | 75 | 58 | 26 | 4.4 | 1.2 | 69% |
+  | 0.11.0 (fixes 1, 2 and 4, on 0.10.3) | 78 | 69 | 42 | 6.3 | 2.6 | 70% |
 
-  No labelled mound loses its 50+ or 70+ standing; two that scored under 50 are now missed. Background at 70+ rises by 1.3 per km2, past the design's 0.2 gate; Colin accepted that for the nine extra mounds at 70+ (2026-12-16). Almost all of it comes from the scale fix.
+  Against 0.10.3 no labelled mound loses its 50+ or 70+ standing; one that scored 38 is now missed. Background at 70+ rises by 1.4 per km2, past the design's 0.2 gate; Colin accepted that for the extra mounds at 70+ (2026-12-16). Almost all of it comes from the scale fix.
+- **Two duplicate rules:** 0.10.3's `dropRepeats` (centre inside the smaller rise, within one pass) still runs after the shared-footprint rule, which works across passes.
 - **The cost:** a small mound standing on a large platform shares all its cells with the platform, so only the higher-scoring of the two is listed.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
