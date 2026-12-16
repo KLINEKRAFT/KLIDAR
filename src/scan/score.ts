@@ -30,6 +30,8 @@ export const ALT: Record<PenaltyKind, string> = {
   roadside: 'Roadside fill or spoil',
   hollow: 'Rise in a pit or hollow',
   'rough-ground': 'Pitted or broken ground',
+  'pond-near': 'Spoil near a pond',
+  'pad-beside': 'Beside a pad',
 };
 
 /**
