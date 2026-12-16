@@ -18,11 +18,11 @@ import { pickId } from '../pickId.js';
 import { CSP, type PageRoute, type RouteCtx } from '../live/server.js';
 import type { Survey, SurveyManager } from '../surveys.js';
 import { POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull } from '../tools.js';
-import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type HeightPatch, type ReportData } from './data.js';
+import { designate, factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type HeightPatch, type ReportData } from './data.js';
 import { reportPage } from './page.js';
 import { aerialOf, keepPoints, keptPoints as readKeptPoints, panelPngs, pickAerialUrl, pickDetail, readPickLidar, PANEL_KEYS, type PanelKey } from './pick.js';
 import { composeSurveyMap, surveyFacts, surveySummaries } from './surveyData.js';
-import { AERIAL_BUDGET_MS, SHOWCASE_EMPTY, SURVEY_SHOWCASE_EMPTY, pngSize, writeShowcase, writeSurveyShowcase, type ReportDeps, type ShowcaseOutcome } from './tools.js';
+import { AERIAL_BUDGET_MS, SHOWCASE_EMPTY, SURVEY_SHOWCASE_EMPTY, klssOf, pngSize, writeShowcase, writeSurveyShowcase, type ReportDeps, type ShowcaseOutcome } from './tools.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const PICK = /^[0-9a-f]{12}$/;
@@ -260,6 +260,7 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
         kind: 'survey', id: s.id, facts: surveyFacts(s, jobs, surveys, decisions), overview: `/report/${s.id}/overview.png${q}`, aspect: h / w,
         picks, details: {}, reasons: REJECT_REASONS, coordinates: false, written: new Date().toISOString(), counts: surveyCounts(s),
       };
+      designate(data, klssOf(jobs, surveys), (id) => jobOf.get(id));
       return json(res, 200, data);
     }
     if (sub === 'overview.png') return send(res, 200, surveyMap(s), PNG);
@@ -296,6 +297,7 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
         picks, details: {}, reasons: REJECT_REASONS, coordinates: false, written: new Date().toISOString(),
         counts: decisions.counts(job.id, picks.map((x) => x.id)),
       };
+      designate(data, klssOf(jobs, surveys));
       return json(res, 200, data);
     }
     if (sub === 'overview.png') return send(res, 200, overview(job, cands), PNG);
@@ -427,7 +429,7 @@ export function reportRoutes(d: { jobs: JobManager; surveys: SurveyManager; deci
     };
     const out = 'job' in t
       ? await once(`${t.job.id}/showcase`, () => thenOpen(writeShowcase(t.job, jobs.candidates(t.job.id), jobs.folder(t.job.id), deps, {
-        decisions: decisions.all(t.job.id), rule: 'kept', coordinates: false,
+        decisions: decisions.all(t.job.id), rule: 'kept', coordinates: false, klss: klssOf(jobs, surveys),
       })))
       : await once(`${t.survey.id}/showcase`, () => thenOpen(writeSurveyShowcase(t.survey, jobs, surveys, decisions, deps, {
         rule: 'kept', coordinates: false, map: surveyMap(t.survey),

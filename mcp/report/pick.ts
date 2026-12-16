@@ -12,6 +12,7 @@ import { aerialUrlForWindow, cachedAerial } from '../aerial.js';
 import { orNull } from '../tools.js';
 import type { PickDetail, HeightPatch } from './data.js';
 import type { ReportDeps } from './tools.js';
+import { alternativesFor, criteriaFor } from '../klss.js';
 
 export const PANEL_KEYS = ['hillshade', 'open', 'contours'] as const;
 export type PanelKey = (typeof PANEL_KEYS)[number];
@@ -90,6 +91,9 @@ export interface PickParts {
 export function pickDetail(id: string, x: JobCandidate, g: PickParts): PickDetail {
   const d: PickDetail = { id, evidence: x.evidence };
   if (x.components) d.parts = x.components;
+  const criteria = criteriaFor(x.components, x.height_m);
+  if (criteria.length) d.criteria = criteria;
+  d.alts = alternativesFor(x.components, x.alt);
   if (g.panels) {
     if (g.ringFrac !== undefined) d.ringFrac = g.ringFrac;
     d.panels = g.panels;

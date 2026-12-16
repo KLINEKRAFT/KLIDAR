@@ -7,6 +7,7 @@
 // is plain script with no template strings. Coordinates and the point dataset name appear only when they are
 // in the data; the data builder leaves them out when coordinates are off.
 import { STRONG_SCORE } from '../live/snapshot.js';
+import { CLASS_RULE, FORM_NAMES, KLSS_FOOTER, KLSS_VERSION, formFor, type Alternative, type Criterion } from '../klss.js';
 import { POINT_VIEW_CSS, POINT_VIEW_JS } from './page.js';
 import { esc, safeJson } from './html.js';
 import type { Chapter, ShowcaseData } from './showcase.js';
@@ -41,17 +42,36 @@ function square(cap: string, inner: string): string {
 
 const missing = '<p class="cap miss">NOT AVAILABLE</p>';
 
+function criteriaHtml(list: Criterion[] | undefined): string {
+  if (!list || !list.length) return '<p class="note">Too large to measure against the criteria; classed by score.</p>';
+  return `<ul class="crit">${list.map((k) => `<li><span class="code">${esc(k.code)}</span><span class="cl">${esc(k.label)}</span>`
+    + `<span class="cm">${esc(k.measured)}</span><span class="${k.pass ? 'pass' : 'fail'}">${k.pass ? 'PASS' : 'FAIL'}</span></li>`).join('')}</ul>`;
+}
+
+function altsHtml(list: Alternative[] | undefined): string {
+  if (!list || !list.length) return '<p class="note">None flagged by the engine.</p>';
+  return `<ul class="alts">${list.map((a) => `<li><span class="code">${esc(a.code)}</span><span class="cl">${esc(a.label)}</span><span class="cm">${esc(a.weight)}</span></li>`).join('')}</ul>`;
+}
+
 function chapterHtml(c: Chapter, i: number): string {
   const ev = c.evidence.map((e) => `<li>${esc(e)}</li>`).join('');
+  const form = formFor();
   return `<section class="chapter ${i % 2 ? 'right' : 'left'}" aria-label="Chapter ${c.n}">
   <div class="cmain">
     ${swipe(c)}
     <div class="ctext">
-      <span class="num">${esc(c.n)}</span>
+      <span class="eb">CHAPTER ${esc(c.n)}${c.cls ? ` · CLASS ${c.cls}` : ''}</span>
+      <span class="num">${esc(c.kla ?? c.n)}</span>
+      <p class="chips"><span class="chip">FORM ${form} · ${esc(FORM_NAMES[form].toUpperCase())}</span>${c.cls ? `<span class="chip on">CLASS ${c.cls}</span>` : ''}<span class="chip">SCORE ${c.score} / 100</span></p>
       <h2 class="size">${esc(size(c))}</h2>
       <p class="line">${esc(line(c))}</p>
       ${c.coords ? `<p class="ll">${esc(ll(c.coords))}</p>` : ''}
       ${ev ? `<ul class="ev">${ev}</ul>` : ''}
+      ${c.cls ? `<p class="rule">${esc(CLASS_RULE[c.cls])}</p>` : ''}
+      <p class="eb ice">DIAGNOSTIC CRITERIA</p>
+      ${criteriaHtml(c.criteria)}
+      <p class="eb">ALTERNATIVE INTERPRETATIONS</p>
+      ${altsHtml(c.alts)}
       <p class="cap doubtcap">THE MAIN DOUBT</p>
       <p class="doubt">${esc(c.doubt)}</p>
     </div>
@@ -73,7 +93,20 @@ function rest(d: ShowcaseData): string {
 }
 
 function fig(v: string | number, cap: string, cls = ''): string {
-  return `<div class="fig${cls}"><span class="fv">${esc(String(v))}</span><span class="cap">${cap}</span></div>`;
+  const n = typeof v === 'number' ? ` data-count="${v}"` : '';
+  return `<div class="fig${cls}"><span class="cap">${cap}</span><span class="fv"${n}>${esc(typeof v === 'number' ? v.toLocaleString('en-US') : v)}</span></div>`;
+}
+
+/** What survived each cut, as bars that grow: every rise measured, then score 60+, class A or B, and the chapters shown. */
+function funnel(d: ShowcaseData): string {
+  const all = Math.max(1, d.band.possibilities);
+  const rows: [string, number, boolean][] = [['Rises measured', d.band.possibilities, false], [`Score ${STRONG_SCORE} or more`, d.band.strong, false]];
+  if (d.band.classAB !== undefined) rows.push(['Class A or B', d.band.classAB, false]);
+  rows.push([d.reviewed ? 'Kept on review' : 'Shown here, not reviewed yet', d.chapters.length, true]);
+  // A square-root scale, so the last cut still shows on a long scan; never under 1%.
+  const w = (n: number) => Math.max(n > 0 ? 1 : 0, Math.round(Math.sqrt(n / all) * 1000) / 10);
+  return `<section class="funnel" aria-label="What survived each cut"><p class="eb ice">WHAT SURVIVED EACH CUT</p>${rows.map(([k, n, hot]) =>
+    `<div class="fr"><div class="frl"><span>${esc(k)}</span><span class="frn">${n.toLocaleString('en-US')}</span></div><div class="frt"><i class="${hot ? 'hot' : ''}" style="--w:${w(n)}%"></i></div></div>`).join('')}</section>`;
 }
 
 function folio(d: ShowcaseData): string {
@@ -93,7 +126,7 @@ function folio(d: ShowcaseData): string {
 </section>`;
   }).join('\n');
   return `<div class="folio">
-<section class="ftitle"><p class="fcap">KLIDAR · SHOWCASE</p><h2 class="fh">${esc(d.title)}</h2><p class="fs">${esc(d.sentence)}</p><p class="fs muted">${OPENING}</p></section>
+<section class="ftitle"><p class="fcap">KLSS ${KLSS_VERSION}${d.klss ? ` · ${esc(d.klss)}` : ''} · SHOWCASE</p><h2 class="fh">${esc(d.title)}</h2><p class="fs">${esc(d.sentence)}</p><p class="fs muted">${OPENING}</p></section>
 <table class="facts"><tbody>${facts.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
 <section class="plate plate0"><h3 class="pn">Plate 0</h3><div class="p0">${img(d.plate0.image, 'Overview of the scanned ground')}${marks}</div></section>
 <table class="ledger"><thead><tr><th>Rank</th><th>Score</th><th>Across</th><th>High</th><th>Look-alike</th></tr></thead><tbody>${ledger}</tbody></table>
@@ -119,18 +152,21 @@ export function showcasePage(data: ShowcaseData): string {
 <main class="screen">
   <header class="hero">
     ${img(d.hero, 'Overview of the scanned ground', 'drift')}
+    <span class="sweep" aria-hidden="true"></span>
     <div class="htext">
+      <p class="eb">KLSS ${KLSS_VERSION}${d.klss ? ` · ${esc(d.klss)}` : ''} · SHOWCASE</p>
       <h1>${esc(d.title)}</h1>
-      <p class="sentence">${esc(d.sentence)}</p>
-      <p class="lede">${OPENING}</p>
+      <p class="lede">${d.reviewed ? 'Every rise was measured against the KLSS diagnostic criteria. These are the ones that held up and were kept on review.' : 'Every rise was measured against the KLSS diagnostic criteria. These are the top by score; none has been reviewed yet.'}</p>
     </div>
   </header>
   <section class="band" aria-label="The numbers">
-    ${fig(d.band.possibilities, 'POSSIBILITIES')}${fig(d.band.strong, `SCORE ${STRONG_SCORE}+`, ' strong')}${fig(d.band.top, 'TOP SCORE')}${fig(`${d.band.tallest} m`, 'TALLEST')}${fig(`${d.band.widest} m`, 'WIDEST')}
+    ${fig(d.band.possibilities, 'RISES MEASURED')}${fig(d.band.strong, `SCORE ${STRONG_SCORE}+`)}${d.band.classAB !== undefined ? fig(d.band.classAB, 'CLASS A OR B') : fig(d.band.top, 'TOP SCORE')}${fig(d.chapters.length, d.reviewed ? 'KEPT' : 'SHOWN', ' strong')}
     ${d.reviewed ? '' : '<p class="cap unrev">NOT REVIEWED YET</p>'}
   </section>
+  ${funnel(d)}
   ${d.chapters.map(chapterHtml).join('\n')}
   ${rest(d)}
+  <footer class="kfoot"><span>${KLSS_FOOTER}</span><span>KLSS ${KLSS_VERSION} · ENGINE ${esc(d.engine)}</span></footer>
 </main>
 ${folio(d)}
 <script id="views" type="application/json">${safeJson(views)}</script>
@@ -142,7 +178,7 @@ ${folio(d)}
 
 // Gunmetal on screen; ground, ink and muted on the folio. Chamfered cuts, hairlines, Geist and Geist Mono.
 const CSS = `
-:root{--bg:#0B0F14;--panel:rgba(14,19,26,.9);--text:#E6ECF3;--dim:#93A1B3;--line:rgba(214,226,240,0.13);--accent:#D9E8FF;--cand:#FFDC78;
+:root{--bg:#0B0F14;--panel:rgba(14,19,26,.9);--text:#E6ECF3;--dim:#93A1B3;--line:rgba(214,226,240,0.13);--accent:#D9E8FF;--cand:#FF8C3C;--hot:#FF8C3C;--ice:#D9E8FF;--panel2:#111823;
 --ground:#EEF1F4;--ink:#10161D;--muted:#4A5563;
 --sans:Geist,-apple-system,"Helvetica Neue",Arial,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace;
 --cut9:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);
@@ -172,10 +208,40 @@ body[data-view=folio] .outline{background:var(--ground);color:var(--ink);border-
 h1{margin:0;font:200 clamp(64px,11vw,152px)/.9 var(--sans);letter-spacing:-.03em;overflow-wrap:anywhere}
 .sentence{margin:22px 0 0;font-size:clamp(17px,2vw,22px);max-width:46ch}
 .lede{margin:12px 0 0;color:var(--dim);font-size:13px;max-width:72ch}
-.band{display:flex;flex-wrap:wrap;align-items:flex-end;gap:28px clamp(28px,5vw,72px);padding:44px clamp(20px,5vw,72px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.fig .fv{display:block;font:300 clamp(32px,4.4vw,56px)/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.fig .cap{display:block;margin-top:10px}
-.fig.strong .fv{color:var(--cand)}
+.eb{display:block;margin:0;font:11px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--hot)}
+.eb.ice{color:var(--ice)}
+.sweep{position:absolute;top:0;bottom:0;left:0;width:2px;z-index:1;background:linear-gradient(rgba(217,232,255,0),rgba(217,232,255,.6),rgba(217,232,255,0));animation:sweep 7s linear infinite;pointer-events:none}
+@keyframes sweep{from{left:0}to{left:100%}}
+.htext .eb{margin-bottom:18px}
+.band{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:44px clamp(20px,5vw,72px) 0;max-width:1480px;margin:0 auto}
+.fig{background:var(--panel2);border-top:6px solid var(--ice);padding:18px 20px 22px;display:flex;flex-direction:column;gap:18px;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+.fig.strong{border-top-color:var(--hot)}
+.fig .fv{display:block;font:500 clamp(40px,5vw,64px)/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:#fff}
+.unrev{grid-column:1/-1;justify-self:start}
+.funnel{max-width:1480px;margin:0 auto;padding:40px clamp(20px,5vw,72px) 8px;display:flex;flex-direction:column;gap:16px}
+.fr{display:flex;flex-direction:column;gap:8px;max-width:820px}
+.frl{display:flex;justify-content:space-between;font-size:15px}
+.frn{font-family:var(--mono);color:var(--ice);font-variant-numeric:tabular-nums}
+.frt{height:14px;background:var(--panel2)}
+.frt i{display:block;height:14px;width:var(--w);background:var(--ice);animation:grow 1.2s cubic-bezier(.2,.7,.2,1) both}
+.frt i.hot{background:var(--hot)}
+@keyframes grow{from{width:0}to{width:var(--w)}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.chip{font:12px/1 var(--mono);letter-spacing:.08em;padding:7px 10px;border:1px solid rgba(214,226,240,.25);color:var(--ice);clip-path:var(--cut5)}
+.chip.on{background:var(--ice);color:#0B0F14;border-color:var(--ice);font-weight:600}
+.rule{margin:14px 0 0;color:var(--dim);font-size:13px;max-width:52ch}
+.ctext>.eb{margin-top:24px}
+.ctext>.eb:first-child{margin-top:0}
+.crit,.alts{list-style:none;margin:10px 0 0;padding:0}
+.crit li,.alts li{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.alts li{grid-template-columns:34px minmax(0,1fr) auto}
+.code{font-family:var(--mono);color:var(--ice)}
+.alts .code{color:var(--hot)}
+.cm{font:12px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums;text-align:right}
+.pass{font:12px var(--mono);color:var(--ice)}
+.fail{font:12px var(--mono);color:var(--hot)}
+.note{margin:8px 0 0;color:var(--dim);font-size:13px}
+.kfoot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;max-width:1480px;margin:0 auto;padding:22px clamp(20px,5vw,72px) 48px;border-top:1px solid var(--line);font:11px var(--mono);letter-spacing:.1em;color:var(--dim)}
 .unrev{margin-left:auto;align-self:center;color:var(--cand);border:1px solid rgba(255,220,120,.4);padding:8px 12px;clip-path:var(--cut5)}
 
 .chapter{padding:clamp(48px,9vh,120px) clamp(20px,5vw,72px) 0;max-width:1480px;margin:0 auto}
@@ -194,7 +260,7 @@ h1{margin:0;font:200 clamp(64px,11vw,152px)/.9 var(--sans);letter-spacing:-.03em
 .swipe:focus-within{outline:1px solid var(--accent);outline-offset:3px}
 .swipe.none{display:flex;align-items:center;justify-content:center;line-height:1.4;padding:24px}
 .ctext{min-width:0}
-.num{display:block;font:200 clamp(64px,9vw,128px)/.85 var(--mono);color:var(--cand);letter-spacing:-.04em}
+.num{display:block;margin-top:10px;font:500 clamp(30px,3.6vw,52px)/1 var(--mono);color:#fff;letter-spacing:-.02em;overflow-wrap:anywhere}
 .size{margin:18px 0 0;font:300 clamp(26px,3vw,38px)/1.1 var(--sans)}
 .line{margin:12px 0 0;font:13px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums}
 .ll{margin:8px 0 0;font:13px var(--mono);font-variant-numeric:tabular-nums}
@@ -218,7 +284,7 @@ h1{margin:0;font:200 clamp(64px,11vw,152px)/.9 var(--sans);letter-spacing:-.03em
 .rs{display:block;margin-top:8px;font:300 22px/1 var(--mono);font-variant-numeric:tabular-nums}
 .rs.strong{color:var(--cand)}
 .ri .cap{display:block;margin-top:6px}
-@media (max-width:760px){.cmain{grid-template-columns:1fr}.chapter.right .swipe{order:0}.squares{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.unrev{margin-left:0}.hero{min-height:88vh}}
+@media (max-width:760px){.band{grid-template-columns:repeat(2,minmax(0,1fr))}.cmain{grid-template-columns:1fr}.chapter.right .swipe{order:0}.squares{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.unrev{margin-left:0}.hero{min-height:88vh}}
 
 .folio{max-width:960px;margin:0 auto;padding:72px 40px 56px;color:var(--ink);font:13px/1.45 var(--sans)}
 .folio .fcap{font:10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0}
@@ -267,6 +333,20 @@ const JS = `
     function set() { var v = Math.max(0, Math.min(100, Number(r.value) || 0)); aerial.style.clipPath = 'inset(0px 0px 0px ' + v + '%)'; handle.style.left = v + '%'; }
     r.addEventListener('input', set); r.addEventListener('change', set); set();
   })(swipes[i]);
+
+  // The numbers count up once, unless motion is reduced.
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var counts = document.querySelectorAll('[data-count]');
+  if (!still && counts.length && window.requestAnimationFrame) {
+    var t0 = 0;
+    var tick = function (now) {
+      if (!t0) t0 = now;
+      var e = Math.min(1, (now - t0) / 1400), f = 1 - Math.pow(1 - e, 3);
+      for (var c = 0; c < counts.length; c++) counts[c].textContent = Math.round(Number(counts[c].getAttribute('data-count')) * f).toLocaleString('en-US');
+      if (e < 1) window.requestAnimationFrame(tick);
+    };
+    window.requestAnimationFrame(tick);
+  }
 
   var body = document.body, toggle = document.getElementById('view-toggle');
   toggle.addEventListener('click', function () {

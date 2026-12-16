@@ -9,11 +9,12 @@ import { STRONG_SCORE } from '../live/snapshot.js';
 import { POINT_VIEW_CSS, POINT_VIEW_JS } from './view3d.js';
 import type { PickDetail, ReportData } from './data.js';
 import { esc, safeJson } from './html.js';
+import { CLASS_RULE, FORM_NAMES, KLSS_FOOTER, KLSS_VERSION } from '../klss.js';
 
 export type ReportPageInput = { mode: 'file'; data: ReportData } | { mode: 'served'; id: string; token: string; name: string; kind?: ReportData['kind'] };
 
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
-const OPENING = 'Every item here is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.';
+const OPENING = 'Every item here is an anomaly picked out of 1 m lidar by shape and measured against the KLSS diagnostic criteria. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.';
 
 // The small figures before the data comes; the page script fills them in (a survey's are drawn again by renderSurveyTop).
 const SCAN_FIGS = `      <div class="fig cand"><b id="f-strong">-</b><span class="cap">SCORE ${STRONG_SCORE}+</span></div>
@@ -60,7 +61,7 @@ ${file ? `<meta http-equiv="Content-Security-Policy" content="${POLICY}">\n` : '
 <body ${attrs}>
 <main>
   <header class="bar">
-    <span class="brand">KLIDAR</span><span class="sep"></span><span id="name">${esc(name)}</span>
+    <span class="brand">KLSS ${KLSS_VERSION}</span><span id="klss" class="klss">${survey ? 'SURVEY REPORT' : 'SCAN REPORT'}</span><span class="sep"></span><span id="name">${esc(name)}</span>
     <span id="meta" class="meta"></span>${file ? '' : '\n    <button type="button" id="build" class="build">BUILD SHOWCASE</button>'}
   </header>${file ? '' : '\n  <p id="built" class="status" role="status" hidden></p>'}
   <p class="lede">${OPENING}</p>
@@ -93,6 +94,7 @@ ${survey ? SURVEY_FIGS : SCAN_FIGS}
     </div>
   </section>
   <section id="pick" class="pick" aria-label="Selected pick" hidden></section>
+  <footer class="kfoot"><span>${KLSS_FOOTER}</span><span id="kfoot-r">KLSS ${KLSS_VERSION}</span></footer>
 </main>
 ${file ? `<script id="data" type="application/json">${safeJson(withoutCoords(o.data))}</script>\n` : ''}<script>${POINT_VIEW_JS}${JS}</script>
 </body>
@@ -102,7 +104,7 @@ ${file ? `<script id="data" type="application/json">${safeJson(withoutCoords(o.d
 
 // Gunmetal, hairlines, chamfered cuts, Geist and Geist Mono with system fallbacks: the live view's family.
 const CSS = `
-:root{--bg:#0B0F14;--panel:rgba(14,19,26,.9);--text:#E6ECF3;--dim:#93A1B3;--line:rgba(214,226,240,0.13);--accent:#D9E8FF;--cand:#FFDC78;
+:root{--bg:#0B0F14;--panel:rgba(14,19,26,.9);--text:#E6ECF3;--dim:#93A1B3;--line:rgba(214,226,240,0.13);--accent:#D9E8FF;--cand:#FF8C3C;--hot:#FF8C3C;--ice:#D9E8FF;--panel2:#111823;
 --sans:Geist,-apple-system,"Helvetica Neue",Arial,sans-serif;--mono:"Geist Mono",ui-monospace,Menlo,monospace;
 --cut9:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);
 --cut5:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
@@ -113,6 +115,10 @@ main{max-width:1240px;margin:0 auto;padding:28px 40px 56px}
 .cap{font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0}
 .bar{display:flex;align-items:center;gap:16px;min-height:38px;flex-wrap:wrap;row-gap:6px}
 .brand{font-family:var(--mono);font-size:12px;letter-spacing:.24em}
+.klss{font:11px var(--mono);letter-spacing:.16em;color:var(--dim);text-transform:uppercase;white-space:nowrap}
+.eb{display:block;margin:0;font:11px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--hot)}
+.eb.ice{color:var(--ice)}
+.kfoot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font:11px var(--mono);letter-spacing:.1em;color:var(--dim)}
 .sep{width:1px;height:14px;background:var(--line);flex:none}
 #name{font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .meta{margin-left:auto;font:12px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums;letter-spacing:.04em}
@@ -121,13 +127,12 @@ main{max-width:1240px;margin:0 auto;padding:28px 40px 56px}
 .build{flex:none;height:32px;padding:0 14px;font:500 11px/1 var(--mono);letter-spacing:.16em;color:var(--text);background:transparent;border:1px solid var(--line);clip-path:var(--cut9);cursor:pointer}
 .build:hover,.build:focus-visible{border-color:var(--accent);outline:none}
 .build:disabled{color:var(--dim);cursor:default;border-color:var(--line)}
-.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin:36px 0 26px}
-.big b{display:block;font:300 112px/.86 var(--mono);letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--cand)}
-.big .cap{display:block;margin-top:16px}
-.figs{display:flex;gap:52px;padding-bottom:2px}
-.fig b{display:block;font:300 36px/1 var(--mono);font-variant-numeric:tabular-nums}
-.fig .cap{display:block;margin-top:10px}
-.fig.cand b{color:var(--cand)}
+.hero{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:32px 0 28px}
+.figs{display:contents}
+.big,.fig{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:16px;background:var(--panel2);border-top:6px solid var(--ice);padding:16px 18px 20px;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);min-width:0}
+.big b,.fig b{display:block;font:500 56px/1 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#fff}
+.big .cap,.fig .cap{display:block}
+.fig.cand{border-top-color:var(--hot)}
 .rule{height:1px;background:var(--line);margin:0 0 28px}
 .areas{margin:-12px 0 34px}
 .area{display:grid;grid-template-columns:minmax(0,240px) 150px minmax(0,1fr);gap:0 22px;align-items:center;min-height:34px;border-bottom:1px solid var(--line)}
@@ -218,11 +223,32 @@ select option{background:#0E131A;color:var(--text)}
 .stood .why{font-size:13px;color:var(--dim)}
 .pnote{margin:0;font-size:13px}
 .saveerr{margin:0;font:12px var(--mono);color:var(--cand);letter-spacing:.04em}
-.phead b{font:300 40px/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.phead .psc.strong b{color:var(--cand)}
-.phead .cap{margin-left:8px}
-.phead .pwhat{font:13px var(--mono);color:var(--text);font-variant-numeric:tabular-nums}
+.phead{flex-direction:column;align-items:flex-start;gap:12px}
+.phead .kla{margin:0;font:500 clamp(30px,5vw,60px)/1 var(--mono);letter-spacing:-.02em;color:#fff;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips .k{font:12px/1 var(--mono);letter-spacing:.08em;padding:7px 10px;border:1px solid rgba(214,226,240,.25);color:var(--ice);clip-path:var(--cut5)}
+.chips .k.on{background:var(--ice);color:#0B0F14;border-color:var(--ice);font-weight:600}
 .phead .pal{color:var(--dim);font-size:13px}
+.crule{margin:0;color:var(--dim);font-size:13px;max-width:60ch}
+.ptiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ptile{background:var(--panel2);border-top:6px solid var(--ice);padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+.ptile.hot{border-top-color:var(--hot)}
+.ptile b{font:500 40px/1 var(--mono);color:#fff;font-variant-numeric:tabular-nums}
+.ptile b small{font-size:16px;color:var(--dim);font-weight:400}
+.crit{width:100%;border-collapse:collapse;font-size:13px}
+.crit th{font:10px var(--mono);letter-spacing:.1em;color:var(--dim);font-weight:400;text-align:left;padding:6px 0;border-bottom:1px solid rgba(214,226,240,.25)}
+.crit td{padding:8px 0;border-bottom:1px solid var(--line)}
+.crit .n{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:10px}
+.crit th.n{text-align:right}
+.crit .code{font-family:var(--mono);color:var(--ice);width:34px}
+.crit .need{color:var(--dim)}
+.pass{color:var(--ice)}.fail{color:var(--hot)}
+.alts{list-style:none;margin:0;padding:0}
+.alts li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.alts .code{font-family:var(--mono);color:var(--hot)}
+.alts .w{font:11px var(--mono);color:var(--dim);letter-spacing:.06em}
+.pcols h3,.pcols .eb{margin:0 0 12px}
+.pcols .eb.next{margin-top:26px}
 .panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .panel{margin:0;min-width:0}
 .frame{position:relative;line-height:0;border:1px solid var(--line);background:#06090d;overflow:hidden}
@@ -253,8 +279,8 @@ select option{background:#0E131A;color:var(--text)}
 .chip{color:var(--text)}
 .opennote{margin:0;color:var(--dim);font-size:14px}
 .pick .pv3{max-width:1180px}
-@media (max-width:760px){.ptop{grid-template-columns:1fr}.panels{gap:6px}.panels.four{grid-template-columns:repeat(2,minmax(0,1fr))}.pcols{grid-template-columns:1fr;gap:26px}.phead b{font-size:32px}}
-@media (max-width:760px){main{padding:20px 18px 40px}.bar{column-gap:12px}#name{flex:1 1 0}.meta{margin-left:0;width:100%;order:3}.build{padding:0 10px;letter-spacing:.12em}.hero{flex-direction:column;align-items:flex-start;gap:24px;margin:28px 0 22px}.big b{font-size:88px}.figs{gap:28px;flex-wrap:wrap}.fig b{font-size:28px}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}.area{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.abar{grid-column:1/-1}}
+@media (max-width:760px){.ptiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ptile b{font-size:30px}.ptop{grid-template-columns:1fr}.panels{gap:6px}.panels.four{grid-template-columns:repeat(2,minmax(0,1fr))}.pcols{grid-template-columns:1fr;gap:26px}}
+@media (max-width:760px){.bar .sep{display:none}.bar #name{flex:1 1 100%;order:2}.hero{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.crit .need,.crit th.need{display:none}.big b,.fig b{font-size:36px}main{padding:20px 18px 40px}.bar{column-gap:12px}#name{flex:1 1 0}.meta{margin-left:0;width:100%;order:3}.build{padding:0 10px;letter-spacing:.12em}.work{grid-template-columns:1fr;gap:22px}.rows{height:420px}.area{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:8px 0}.abar{grid-column:1/-1}}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;
 
@@ -265,6 +291,7 @@ const JS = `
 (function () {
   'use strict';
   var STRONG = ${STRONG_SCORE}, ROW = 48, SPARE = 8, VIEW = 600;
+  var KLSS = ${JSON.stringify(KLSS_VERSION)}, CLASS_RULE = ${JSON.stringify(CLASS_RULE)}, FORM = 'MD', FORM_NAME = ${JSON.stringify(FORM_NAMES.MD.toUpperCase())};
   // Served: a pick's points and aerial photo may still be on their way when its detail first arrives. It is
   // asked for again every POLL ms, at most POLLS times: longer than the server waits for either.
   var POLL = 3000, POLLS = 16;
@@ -392,8 +419,25 @@ const JS = `
     box.hidden = !list.length;
   }
 
+  /** The opening numbers count up once from zero, unless motion is reduced; the final value is set at once. */
+  function countUp() {
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still || !window.requestAnimationFrame) return;
+    var els = document.querySelectorAll('.hero b'), goal = [], t0 = 0;
+    for (var i = 0; i < els.length; i++) goal.push(Number(String(els[i].textContent).replace(/,/g, '')));
+    function tick(now) {
+      if (!t0) t0 = now;
+      var e = Math.min(1, (now - t0) / 1200), f = 1 - Math.pow(1 - e, 3);
+      for (var k = 0; k < els.length; k++) if (isFinite(goal[k])) els[k].textContent = fmt(Math.round(goal[k] * f));
+      if (e < 1) window.requestAnimationFrame(tick);
+    }
+    window.requestAnimationFrame(function (now) { t0 = now; tick(now); });
+  }
+
   function renderTop() {
     var f = state.data.facts;
+    $('klss').textContent = (isSurvey() ? 'SURVEY REPORT' : 'SCAN REPORT') + (f.klss ? ' \u00b7 ' + f.klss : '');
+    $('kfoot-r').textContent = 'KLSS ' + KLSS + ' \u00b7 ENGINE ' + f.engine;
     $('name').textContent = f.name;
     document.title = 'KLIDAR report: ' + f.name;
     var bits = [f.date, fmt(f.read) + ' of ' + fmt(f.tiles) + ' tiles'];
@@ -474,6 +518,7 @@ const JS = `
     r.appendChild(h('span', 'rk', '#' + p.rank));
     var mid = h('span', 'mid');
     var sz = h('span', 'sz', p.d + ' m \\u00b7 ' + p.h + ' m high');
+    if (p.cls) sz.appendChild(h('span', 'dm', 'CLASS ' + p.cls));
     if (DMARK[p.decision]) sz.appendChild(h('span', 'dm', DMARK[p.decision]));
     mid.appendChild(sz);
     mid.appendChild(h('span', 'al', where ? where + ' \\u00b7 ' + p.alt : p.alt));
@@ -602,33 +647,50 @@ const JS = `
     return row;
   }
 
-  function part(label, v, right, off) {
-    var r = h('div', 'part' + (off ? ' off' : ''));
-    r.appendChild(h('span', 'k', label));
-    var t = h('span', 'track'), f = h('i');
-    f.style.width = pct(v) + '%';
-    t.appendChild(f);
-    r.appendChild(t);
-    r.appendChild(h('span', 'v', right));
-    return r;
-  }
-
-  function partsFor(d) {
+  /** The diagnostic criteria as a table: code, criterion, measured, needs, result. */
+  function criteriaFor(d) {
     var box = h('div');
-    box.appendChild(h('h3', 'cap', 'SCORE PARTS'));
-    var c = d.parts;
-    if (!c) {
-      box.appendChild(h('p', 'note', 'Scored as a large rise: on steep sides, height, compact shape and dome match. See the evidence.'));
+    box.appendChild(h('p', 'eb ice', 'DIAGNOSTIC CRITERIA'));
+    var list = d.criteria || [];
+    if (!list.length) {
+      box.appendChild(h('p', 'note', 'Too large to measure against the criteria; classed by its score. See the evidence.'));
       return box;
     }
-    function whole(v) { return Math.round(Math.max(0, Math.min(1, v)) * 100) + '%'; }
-    box.appendChild(part('Scales', c.persistence, whole(c.persistence)));
-    box.appendChild(part('Dome', c.match, whole(c.match)));
-    box.appendChild(part('Roundness', c.roundness, whole(c.roundness)));
-    box.appendChild(part('Height', c.height, whole(c.height)));
-    if (c.ditch) box.appendChild(part('Ring ditch', c.ditch, whole(c.ditch)));
-    (c.penalties || []).forEach(function (q) { box.appendChild(part(q.label, q.weight, '-' + Math.round(q.weight * 100), true)); });
+    var t = h('table', 'crit'), head = h('tr');
+    [['CODE', ''], ['CRITERION', ''], ['MEASURED', 'n'], ['NEEDS', 'n'], ['RESULT', 'n']].forEach(function (c) { head.appendChild(h('th', c[0] === 'NEEDS' ? 'n need' : c[1], c[0])); });
+    var th = h('thead');
+    th.appendChild(head);
+    t.appendChild(th);
+    var tb = h('tbody');
+    list.forEach(function (c) {
+      var r = h('tr');
+      r.appendChild(h('td', 'code', c.code));
+      r.appendChild(h('td', '', c.label));
+      r.appendChild(h('td', 'n', c.measured));
+      r.appendChild(h('td', 'n need', c.needs));
+      r.appendChild(h('td', 'n ' + (c.pass ? 'pass' : 'fail'), c.pass ? 'PASS' : 'FAIL'));
+      tb.appendChild(r);
+    });
+    t.appendChild(tb);
+    box.appendChild(t);
+    box.appendChild(h('p', 'cap keys', 'THRESHOLDS ARE PROVISIONAL'));
     return box;
+  }
+
+  /** Alternative interpretations: the look-alikes the engine flagged, with what each cost the score. */
+  function altsFor(d, box) {
+    box.appendChild(h('p', 'eb next', 'ALTERNATIVE INTERPRETATIONS'));
+    var list = d.alts || [];
+    if (!list.length) { box.appendChild(h('p', 'note', 'None flagged by the engine.')); return; }
+    var ul = h('ul', 'alts');
+    list.forEach(function (a) {
+      var li = h('li');
+      li.appendChild(h('span', 'code', a.code));
+      li.appendChild(h('span', '', a.label));
+      li.appendChild(h('span', 'w', a.weight));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
   }
 
   function copyText(btn, t) {
@@ -681,7 +743,8 @@ const JS = `
 
   function evidenceFor(p, d) {
     var box = h('div');
-    box.appendChild(h('h3', 'cap', 'EVIDENCE'));
+    altsFor(d, box);
+    box.appendChild(h('p', 'eb ice next', 'ENGINE EVIDENCE'));
     var ul = h('ul', 'ev'), lines = d.evidence && d.evidence.length ? d.evidence : ['None listed'];
     lines.forEach(function (t) { ul.appendChild(h('li', '', t)); });
     box.appendChild(ul);
@@ -887,16 +950,30 @@ const JS = `
     sec.hidden = false;
     var d = (state.data.details || {})[p.id];
     var head = h('div', 'phead');
-    var rk = h('span', 'prk');
-    rk.appendChild(h('b', '', '#' + p.rank));
-    head.appendChild(rk);
-    var sc = h('span', 'psc' + (p.score >= STRONG ? ' strong' : ''));
-    sc.appendChild(h('b', '', String(p.score)));
-    sc.appendChild(h('span', 'cap', 'SCORE'));
-    head.appendChild(sc);
-    head.appendChild(h('span', 'pwhat', p.d + ' m across · ' + p.h + ' m high'));
-    head.appendChild(h('span', 'pal', p.alt));
-    if (areaName(p)) head.appendChild(h('span', 'pal', areaName(p)));
+    var where = areaName(p);
+    head.appendChild(h('p', 'eb', 'ANOMALY ' + p.rank + ' OF ' + fmt(state.picks.length) + (where ? ' \u00b7 ' + where : '')));
+    head.appendChild(h('h2', 'kla', p.kla || ('#' + p.rank)));
+    var chips = h('p', 'chips');
+    chips.appendChild(h('span', 'k', 'FORM ' + FORM + ' \u00b7 ' + FORM_NAME));
+    if (p.cls) chips.appendChild(h('span', 'k on', 'CLASS ' + p.cls));
+    chips.appendChild(h('span', 'k', 'SCORE ' + p.score + ' / 100'));
+    head.appendChild(chips);
+    if (p.cls && CLASS_RULE[p.cls]) head.appendChild(h('p', 'crule', CLASS_RULE[p.cls] + ' Unverified until seen on the ground.'));
+    var tiles = h('div', 'ptiles');
+    function tile(cap, v, unit, hot) {
+      var t = h('div', 'ptile' + (hot ? ' hot' : ''));
+      t.appendChild(h('span', 'cap', cap));
+      var b = h('b', '', v);
+      if (unit) b.appendChild(h('small', '', ' ' + unit));
+      t.appendChild(b);
+      return t;
+    }
+    tiles.appendChild(tile('ACROSS', String(p.d), 'm'));
+    tiles.appendChild(tile('HIGH', String(p.h), 'm'));
+    tiles.appendChild(tile('SCORE', String(p.score), '', p.score >= STRONG));
+    tiles.appendChild(tile('CLASS', p.cls || '-', ''));
+    head.appendChild(tiles);
+    head.appendChild(h('span', 'pal', 'Engine look-alike: ' + p.alt));
     // The head and the pictures on the left, the review beside them.
     var top = h('div', 'ptop'), main = h('div', 'pmain');
     main.appendChild(head);
@@ -917,7 +994,7 @@ const JS = `
     if (d.panels) main.appendChild(panelsFor(p, d));
     if (isSurvey() && d.panels && d.aerial) { main.appendChild(FADEBAR); FADEBAR.hidden = false; }
     var cols = h('div', 'pcols');
-    cols.appendChild(partsFor(d));
+    cols.appendChild(criteriaFor(d));
     if (d.pending && d.pending.length) {
       var what = d.pending.map(function (k) { return k === 'points' ? 'lidar points' : 'aerial photo'; });
       sec.appendChild(h('p', 'note pending', 'Still loading the ' + what.join(' and the ') + '.'));
@@ -978,6 +1055,7 @@ const JS = `
     state.counts = d.counts || null;
     $('status').hidden = true;
     renderTop();
+    countUp();
     renderAlts();
     renderMap();
     var oa = $('ov-aerial');

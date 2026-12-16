@@ -188,7 +188,7 @@ describe('buildShowcaseData', () => {
     const points = vi.fn(async () => null);
     const data = await buildShowcaseData(JOB, list, f, baseDeps({ panels: goodPanels, aerial, points }), { decisions, coordinates: false });
     expect(data.sentence).toBe(`Thirteen rises picked by shape from 1 m lidar. ${list.filter((c) => c.score >= 60).length} score 60 or more.`);
-    expect(data.band).toEqual({ possibilities: 13, strong: 13, top: 99, tallest: 2.3, widest: 62 });
+    expect(data.band).toEqual({ possibilities: 13, strong: 13, top: 99, tallest: 2.3, widest: 62, classAB: 13 });
     expect(data.reviewed).toBe(true);
     expect(data.engine).toBe('0.8.1');
     expect(data.date).toBe(DATE);
