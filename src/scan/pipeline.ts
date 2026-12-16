@@ -59,7 +59,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.10.3';
+export const ENGINE_VERSION = '0.11.0';
 
 /** Fixed relief radii, read by the penalties. "Seen at scales" uses radii tied to each rise's size (scales.ts). */
 export const RELIEF_RADII = [5, 15, 36] as const;
@@ -111,6 +111,35 @@ export function sharedCells(a: Uint32Array, b: Uint32Array): number {
     if (a[i] === b[j]) { n++; i++; j++; } else if (a[i] < b[j]) i++; else j++;
   }
   return n;
+}
+
+/**
+ * Keep one listing per rise: footprints sharing more than half of the smaller one's cells are the
+ * same rise, and the better score stays (on a tie, the larger footprint). Returns the kept items,
+ * best first.
+ */
+export function dropOverlaps<T extends { score: number; cells: Uint32Array }>(items: T[]): T[] {
+  const sorted = [...items].sort((a, b) => b.score - a.score || b.cells.length - a.cells.length);
+  const kept: T[] = [];
+  for (const c of sorted) if (!kept.some((k) => sameRise(k.cells, c.cells))) kept.push(c);
+  return kept;
+}
+
+/** A large footprint up to this many times a small one's area can be the same rise traced at two sizes. */
+export const ACROSS_MAX_RATIO = 2;
+
+/**
+ * The same, across the small and large lists, but only between footprints of similar size. A small
+ * mound standing on a large platform shares all its cells with the platform and is still a mound of
+ * its own (engine 0.10.3), so a pair more than ACROSS_MAX_RATIO apart in area is never merged.
+ */
+export function dropAcross<T extends { score: number; cells: Uint32Array }>(small: T[], big: T[]): [T[], T[]] {
+  const same = (a: T, b: T) => Math.max(a.cells.length, b.cells.length) <= ACROSS_MAX_RATIO * Math.min(a.cells.length, b.cells.length) && sameRise(a.cells, b.cells);
+  const better = (a: T, b: T) => a.score > b.score || (a.score === b.score && a.cells.length >= b.cells.length);
+  return [
+    small.filter((s) => !big.some((b) => same(s, b) && better(b, s))),
+    big.filter((b) => !small.some((s) => same(s, b) && better(s, b))),
+  ];
 }
 
 /** Two footprints are one rise when they share more than half of the smaller one's cells. */
@@ -205,7 +234,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   out.sort((a, b) => b.score - a.score);
   // Large rises are few and are judged on their own scale, so they are added after the cut
   // and never take a small rise's place in the list.
-  const big: ScanCandidate[] = [];
+  const big: (ScanCandidate & { cells: Uint32Array })[] = [];
   for (const b of large) {
     if (claimed(b)) continue;
     const slope = flankSlope(g, rise, b);
@@ -213,7 +242,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, []));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    big.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded });
+    big.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, cells: sortedCells(b.cells) });
   }
   big.sort((a, b) => b.score - a.score);
   // A ridge is judged on its length and bends, and like a large rise never takes a small rise's place.
@@ -225,6 +254,10 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     winding.push({ x: r.cx, y: r.cy, outline: r.outline, score, heightM: r.reliefM, diameterM: r.lengthM, evidence, alt, recorded });
   }
   onStep('rank', 100);
-  const small = dropRepeats(out).map(({ cells: _cells, ...c }) => c);
-  return [...small.slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...dropRepeats(big).slice(0, MAX_LARGE), ...winding].sort((a, b) => b.score - a.score);
+  // One listing per rise: within each pass by centre (dropRepeats) and by shared footprint, then
+  // across the two passes for rises traced at similar sizes. All before the lists are cut to length,
+  // so a copy never takes a place.
+  const [small, large2] = dropAcross(dropOverlaps(dropRepeats(out)), dropOverlaps(dropRepeats(big)));
+  const bare = (c: ScanCandidate & { cells: Uint32Array }): ScanCandidate => { const { cells: _cells, ...rest } = c; return rest; };
+  return [...small.slice(0, opts.maxCandidates ?? MAX_CANDIDATES).map(bare), ...large2.slice(0, MAX_LARGE).map(bare), ...winding].sort((a, b) => b.score - a.score);
 }
