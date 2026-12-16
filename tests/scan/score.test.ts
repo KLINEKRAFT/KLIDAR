@@ -1,4 +1,4 @@
-import { domeMatch, flowAccumulation, penalties, scoreBlob } from '../../src/scan/score';
+import { domeMatch, flowAccumulation, penalties, scoreBlob, heightFit } from '../../src/scan/score';
 import { findBlobs } from '../../src/scan/blobs';
 import { riseHeight } from '../../src/scan/relief';
 import { flat, tilted, dome, pad, ridge, bumpField, pitMound, damAcrossValley } from './synth';
@@ -78,4 +78,13 @@ test('height earns full marks from 1 m: a 0.5 m dome scores about 10 points unde
   expect(tall.components.height).toBe(1);
   expect(full.score - low.score).toBeGreaterThanOrEqual(8);
   expect(full.score - low.score).toBeLessThanOrEqual(12);
+});
+
+test('height earns full marks from 1 to 8 m, half at 10 m and none from 12 m', () => {
+  for (const h of [1, 2, 4, 6, 8]) expect(heightFit(h)).toBe(1);
+  expect(heightFit(10)).toBeCloseTo(0.5, 6);
+  for (const h of [12, 15, 30]) expect(heightFit(h)).toBe(0);
+  // Below 1 m the ramp is unchanged.
+  expect(heightFit(0.5)).toBeCloseTo(0.5, 6);
+  expect(heightFit(0.8)).toBeCloseTo(0.8, 6);
 });

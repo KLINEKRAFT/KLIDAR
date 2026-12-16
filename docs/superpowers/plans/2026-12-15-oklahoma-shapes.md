@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- **Order and versions:** milestone 1 = engine `0.11.0`, milestone 2 = `0.12.0`, milestone 3 = `0.13.0`. One PR per milestone, each off `main` after the one before is merged. Merge only when Colin says so.
-- **Benchmark gate (from the spec, measured against the `0.10.1` run):** no labelled mound loses its 50+ or 70+ standing; background at 70+ rises by no more than 0.2 per km2 for all three milestones together; rings on background stay under 0.1 per km2 and groups under 0.05 per km2. Both runs go in the PR description. The labels live on Colin's Mac in `bench/data/` (git-ignored). A session without them writes the code and tests, opens the PR as a draft, and says the benchmark is still to run; it never reports the gate as met.
+- **Order and versions:** milestone 1 = engine `0.12.0`, milestone 2 = `0.13.0`, milestone 3 = `0.14.0`. One PR per milestone, each off `main` after the one before is merged. Merge only when Colin says so.
+- **Benchmark gate (from the spec, measured against the D1 `0.11.0` run, the score fixes that land first; see `2026-12-15-score-fixes.md`):** no labelled mound loses its 50+ or 70+ standing; background at 70+ rises by no more than 0.2 per km2 for all three milestones together; rings on background stay under 0.1 per km2 and groups under 0.05 per km2. Both runs go in the PR description. The labels live on Colin's Mac in `bench/data/` (git-ignored). A session without them writes the code and tests, opens the PR as a draft, and says the benchmark is still to run; it never reports the gate as met.
 - **Every threshold and weight below is a starting value.** Change one only to meet a test or the gate, and record the final value in the ROADMAP entry. Never loosen a negative test (a pad that must stay a pad, a bend that must not be a ring) to make a positive one pass.
-- **Time and memory:** `npm run bench -- measure` (Task 1) must stay within 1.25 times its `0.10.1` time after each milestone. No new full-size `Float32Array` or `Float64Array` outlives the pass that makes it.
+- **Time and memory:** `npm run bench -- measure` (Task 1) must stay within 1.25 times its `0.11.0` (D1) time after each milestone. No new full-size `Float32Array` or `Float64Array` outlives the pass that makes it.
 - **No positions in git:** tests use synthetic ground from `tests/scan/synth.ts` and the four fixtures already saved. No new real-ground fixture. No coordinates in docs, tests or commit messages.
 - **Labels describe the shape only:** never "fort", "Wichita", "Caddo" or "temple". No emojis anywhere. No copy that encourages visiting, digging or sharing.
 - **No database change and no migration.** `finds` and `hunt_candidates` keep their columns. `hunt_submit` reads named keys, so an extra `kind` key in a submitted row is ignored.
@@ -48,7 +48,7 @@
 
 ---
 
-## Milestone 1: kind, pad rule and platforms (engine 0.11.0)
+## Milestone 1: kind, pad rule and platforms (engine 0.12.0)
 
 ### Task 1: Baseline numbers and the candidate kind
 
@@ -72,7 +72,7 @@
 - Produces: `ScanCandidate.kind: CandidateKind` (required); `Candidate.kind?: CandidateKind` in `src/state/store.ts`; `HuntCandidateRow.kind?: CandidateKind` in `src/hunt/scanTile.ts`.
 - Produces (`bench/metrics.ts`): `export function backgroundByKind(areas: { kind: string; km2: number; candidates: { score: number; kind?: string }[] }[], minScore = 50): Record<string, number>`: possibilities per km2 at `minScore` or more in `background` areas, keyed by kind (`'mound'` when a saved candidate has none).
 
-- [ ] **Step 1: Record the baseline before any engine change.** Add a `measure` command to `bench/cli.ts`: it builds a fixed 2000 x 2000 synthetic grid (rolling ground from summed sines, 200 cosine domes from a small local function, nothing imported from `tests/`, no file input), runs `runPipeline` on it once with `maxCandidates: 400`, and prints the wall time in ms and `process.resourceUsage().maxRSS`. It takes `--no-rings` (passes `rings: false`; ignored until Task 11). Run `npm run bench -- measure` three times and note the middle time and the peak memory in the PR description as the `0.10.1` baseline. Where `bench/data/labels.json` exists, also run `npm run bench -- fetch` and `npm run bench -- run e0101`.
+- [x] **Step 1: Record the baseline before any engine change.** (The `measure` command was added by D1, the score fixes, which record the `0.10.1` and `0.11.0` numbers in their PR; this milestone records its own baseline on `0.11.0` and wires `--no-rings` only.) Add a `measure` command to `bench/cli.ts`: it builds a fixed 2000 x 2000 synthetic grid (rolling ground from summed sines, 200 cosine domes from a small local function, nothing imported from `tests/`, no file input), runs `runPipeline` on it once with `maxCandidates: 400`, and prints the wall time in ms and `process.resourceUsage().maxRSS`. It takes `--no-rings` (passes `rings: false`; ignored until Task 11). Run `npm run bench -- measure` three times and note the middle time and the peak memory in the PR description as the `0.11.0` baseline. Where `bench/data/labels.json` exists, also run `npm run bench -- fetch` and `npm run bench -- run e0110`.
 - [ ] **Step 2: Write the failing tests.**
   - `tests/scan/altText.test.ts`: `kindOf({ alt: RIDGE_ALT })` is `'ridge'`, `{ alt: RING_ALT }` is `'ring'`, `{ alt: GROUP_ALT }` is `'group'`, `{ alt: 'Pond dam' }` is `'mound'`, `{ kind: 'platform', alt: 'Unknown' }` is `'platform'`, `{ kind: null, alt: null }` is `'mound'`. `titleFor('House or well pad', 'platform')` is `'Possible platform mound'`; `titleFor(RING_ALT)` is `RING_ALT`; `titleFor(GROUP_ALT)` is `GROUP_ALT`; `titleFor('Unknown', 'large')` is `'Possible mound'`. `measureLine(RING_ALT, 76, 0.6)` is `'76 m across · ditch 0.6 m'`; `measureLine(GROUP_ALT, 250, 3)` is `'250 m across · tallest 3 m'`; `measureLine('Unknown', 49, 1.8, 'platform')` is `'49 m across · rise 1.8 m'`. `altLine(RING_ALT)` and `altLine(GROUP_ALT)` do not match `/Could also be/`. `lookAlikeText('Unknown')` and `lookAlikeText(RING_ALT)` are `''`; `lookAlikeText('Pond dam')` is `'Pond dam'`. Add `kind: 'ridge'` to the existing `sc` literal.
   - `tests/scan/pipeline.test.ts`: every candidate from the three-dome scan has `kind: 'mound'`; `toCandidates` passes `kind` through and titles a `kind: 'platform'` candidate `'Possible platform mound'`.
@@ -186,13 +186,13 @@
   - The live page's `lookAlike` gives `''` for the ring, group and ridge labels.
 - [ ] **Step 2: Run and see them fail.** `npx vitest run tests/mcp`
 - [ ] **Step 3: Implement.** Every place that words `alt` as a look-alike goes through `lookAlikeText`. The pages are plain strings of script, so the three own-name labels are passed in with the page data.
-- [ ] **Step 4: Bump and document.** `ENGINE_VERSION = '0.11.0'`. Add a "Since engine 0.11.0" line to the engine notes in `docs/mcp.md` (platform kind; the pad rule's four reasons). In `docs/ROADMAP.md`, under "Oklahoma shapes", replace "Not built yet" with the milestone 1 entry in the house form (what changed, on the benchmark, the cost, not done), with the final constants.
+- [ ] **Step 4: Bump and document.** `ENGINE_VERSION = '0.12.0'`. Add a "Since engine 0.12.0" line to the engine notes in `docs/mcp.md` (platform kind; the pad rule's four reasons). In `docs/ROADMAP.md`, under "Oklahoma shapes", replace "Not built yet" with the milestone 1 entry in the house form (what changed, on the benchmark, the cost, not done), with the final constants.
 - [ ] **Step 5: Benchmark and time.** `npm run bench -- run e0110`, `npm run bench -- compare e0101 e0110`, `npm run bench -- measure`. Check the gate and the 1.25 times limit. If background at 70+ rose, list the rises that gained (the saved runs hold each candidate's `alt` and `kind`) and narrow the rule that let them in before anything else.
-- [ ] **Step 6: Suite, commit, PR.** `npm test`, `npx tsc --noEmit`, `npm run mcp:build`. `git commit -m "Engine 0.11.0: platform mounds and a pad rule that needs a reason"`. Open the PR with both benchmark tables and the measure numbers. Do not merge.
+- [ ] **Step 6: Suite, commit, PR.** `npm test`, `npx tsc --noEmit`, `npm run mcp:build`. `git commit -m "Engine 0.12.0: platform mounds and a pad rule that needs a reason"`. Open the PR with both benchmark tables and the measure numbers. Do not merge.
 
 ---
 
-## Milestone 2: sameness and groups (engine 0.12.0)
+## Milestone 2: sameness and groups (engine 0.13.0)
 
 ### Task 6: Sameness over 300 m
 
@@ -264,13 +264,13 @@
   - A group near a known point is `recorded`.
 - [ ] **Step 2: Run and see them fail.** `npx vitest run tests/scan/groupsPipeline.test.ts`
 - [ ] **Step 3: Implement.** Keep the small and large loops' scoring in one local function each so their results can be collected before the list is cut.
-- [ ] **Step 4: Bump and document.** `ENGINE_VERSION = '0.12.0'`; a "Since engine 0.12.0" line in `docs/mcp.md`; the milestone 2 entry in `docs/ROADMAP.md`.
+- [ ] **Step 4: Bump and document.** `ENGINE_VERSION = '0.13.0'`; a "Since engine 0.13.0" line in `docs/mcp.md`; the milestone 2 entry in `docs/ROADMAP.md`.
 - [ ] **Step 5: Benchmark and time.** `npm run bench -- run e0120`, compare with `e0110` and `e0101`, `npm run bench -- measure`. The by-kind line must show groups under 0.05 per km2 on background. If it does not, raise `GROUP_ANCHOR_RISE_M` or `GROUP_MIN` before touching anything else, and look at what the background groups are made of.
-- [ ] **Step 6: Suite, commit, PR.** `npm test`, `npx tsc --noEmit`, `npm run mcp:build`. `git commit -m "Engine 0.12.0: mound groups"`. Open the PR with the tables. Do not merge.
+- [ ] **Step 6: Suite, commit, PR.** `npm test`, `npx tsc --noEmit`, `npm run mcp:build`. `git commit -m "Engine 0.13.0: mound groups"`. Open the PR with the tables. Do not merge.
 
 ---
 
-## Milestone 3: rings (engine 0.13.0)
+## Milestone 3: rings (engine 0.14.0)
 
 ### Task 9: Shared ribbon tracer
 
@@ -369,8 +369,8 @@
 - Test: `tests/scan/worker.test.ts` (only if the worker changes)
 
 - [ ] **Step 1: Measure.** Run `npm run bench -- measure` and `npm run bench -- measure --no-rings` three times each, in separate processes. Note the middle time and peak memory of both.
-- [ ] **Step 2: Apply the memory rule.** If peak memory with rings is more than 15 MB above the run without, `src/scan/worker.ts` passes `rings: false` to `runPipeline` for the on-screen scan (with a test that it does), and the ROADMAP entry says rings run in hunts and on the Mac only. `src/hunt/scanTile.ts` always keeps rings. If the time with rings is over 1.25 times the `0.10.1` baseline, find the cost (most likely the circle fit over too many seeds) and cut it; do not ship over the limit.
-- [ ] **Step 3: Bump and document.** `ENGINE_VERSION = '0.13.0'`; a "Since engine 0.13.0" line in `docs/mcp.md`; the milestone 3 entry in `docs/ROADMAP.md`, with the final constants, what the wide-ring test decided about the scale, and the list from the spec's "What this does not solve".
+- [ ] **Step 2: Apply the memory rule.** If peak memory with rings is more than 15 MB above the run without, `src/scan/worker.ts` passes `rings: false` to `runPipeline` for the on-screen scan (with a test that it does), and the ROADMAP entry says rings run in hunts and on the Mac only. `src/hunt/scanTile.ts` always keeps rings. If the time with rings is over 1.25 times the `0.11.0` baseline, find the cost (most likely the circle fit over too many seeds) and cut it; do not ship over the limit.
+- [ ] **Step 3: Bump and document.** `ENGINE_VERSION = '0.14.0'`; a "Since engine 0.14.0" line in `docs/mcp.md`; the milestone 3 entry in `docs/ROADMAP.md`, with the final constants, what the wide-ring test decided about the scale, and the list from the spec's "What this does not solve".
 - [ ] **Step 4: Benchmark.** `npm run bench -- run e0130`, compare with `e0120` and `e0101`. The by-kind line must show rings under 0.1 per km2 on background, and the whole gate must hold against `e0101`. For every ring on background, note what it is (the saved run has its position on the Mac only) and tighten the matching look-alike drop.
 - [ ] **Step 5: Real rings, on the Mac only, with Colin.** The spec leaves the choice of public ring earthworks for the Mac's labels file to the builder, each with its public status confirmed. Ask Colin before adding any area; nothing about them goes in git. Deer Creek stays out unless Colin obtains its location himself.
-- [ ] **Step 6: Suite, commit, PR.** `npm test`, `npx tsc --noEmit`, `npm run mcp:build`. `git commit -m "Engine 0.13.0: ring earthworks"`. Open the PR with the tables and the measure numbers. Do not merge.
+- [ ] **Step 6: Suite, commit, PR.** `npm test`, `npx tsc --noEmit`, `npm run mcp:build`. `git commit -m "Engine 0.14.0: ring earthworks"`. Open the PR with the tables and the measure numbers. Do not merge.

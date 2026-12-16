@@ -79,3 +79,7 @@ This needs two changes, because a dome on a slope is today neither traced nor me
 3. Slopes: yes, detrend at 50 m. If background at 70+ rises past the gate, raise the bar for rises found only by the detrended trace rather than drop the trace.
 4. Height: full marks 1 to 8 m, zero at 12 m.
 5. Order: D1 first as engine `0.11.0`; the Oklahoma shapes milestones move to `0.12.0`, `0.13.0` and `0.14.0`, and their gate is measured against the D1 run.
+
+## Outcome (2026-12-16)
+
+The benchmark ran on 96 labelled mounds at 18 public parks and 60.8 km2 of background. Fix 3 failed the gate on its own: its second trace found hundreds of natural knolls (background at 70+ from 2.6 to 9.4 per km2) and it dropped one tall mound from 96 to 51. Colin chose to ship fixes 1, 2 and 4 as 0.11.0 and drop fix 3. Merged onto main's 0.10.3, those three give 69 mounds at 70+ (0.10.3: 58) and 2.6 background per km2 at 70+ (0.10.3: 1.2); Colin accepted that rise past the 0.2 gate. The Oklahoma shapes gate is measured against this 0.11.0 run.

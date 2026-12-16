@@ -35,12 +35,16 @@ export const ALT: Record<PenaltyKind, string> = {
 };
 
 /**
- * Full marks from HEIGHT_FULL_M to 4 m, fading outside it. Until engine 0.9.1 full marks began at 0.5 m.
+ * Full marks from HEIGHT_FULL_M to HEIGHT_TOP_M, fading outside it. Until engine 0.9.1 full marks began at 0.5 m.
  * On the benchmark, background rises sit mostly at 0.4 to 0.7 m and labelled mounds at 0.8 m and up, so the
- * ramp now runs to 1 m: a 0.5 m rise loses 10 points and a 0.7 m rise 6.
+ * ramp now runs to 1 m: a 0.5 m rise loses 10 points and a 0.7 m rise 6. Until engine 0.11.0 full marks
+ * stopped at 4 m and fell to none at 8 m, which marked down real mounds 4 to 8 m tall; they now run to 8 m
+ * and fall to none at HEIGHT_ZERO_M. Large rises (scoreLarge) keep their own height rule.
  */
 export const HEIGHT_FULL_M = 1;
-const heightFit = (h: number) => (h < HEIGHT_FULL_M ? h / HEIGHT_FULL_M : h <= 4 ? 1 : Math.max(0, 1 - (h - 4) / 4));
+export const HEIGHT_TOP_M = 8;
+export const HEIGHT_ZERO_M = 12;
+export const heightFit = (h: number) => (h < HEIGHT_FULL_M ? h / HEIGHT_FULL_M : h <= HEIGHT_TOP_M ? 1 : Math.max(0, 1 - (h - HEIGHT_TOP_M) / (HEIGHT_ZERO_M - HEIGHT_TOP_M)));
 
 /**
  * Score 0 to 100 from persistence (scales seen, 0 to 3), the dome match (0 to 1),

@@ -311,7 +311,7 @@ A hand review of a long area scan (engine 0.8.1) found that pond-shore spoil and
 - **Spoil near a pond (`pond-near`):** level water in the lidar, or a mapped NHD pond or reservoir, 8 to 80 m from a rise's foot takes up to 15 points (`POND_NEAR_WEIGHT` 0.15), falling to nothing at 80 m (`POND_NEAR_REACH_M`). It uses the same roundness scale as the pond check, so a round rise loses nothing, and it never adds to the pond check's own penalty.
 - **Beside a pad (`pad-beside`):** a rise that is not pad-shaped itself loses 25 points (`PAD_BESIDE_WEIGHT` 0.25) when a flat square rise under 1 m high and at least 10 m across lies within 30 m of its foot. Pads 1 m or taller are left alone, so a platform mound in a group is not taken for one.
 - **Tests:** `tests/scan/nearby.test.ts`, on made-up ground.
-- **On the benchmark:** not yet run. It must be run on the Mac before merging (`npm run bench`, before and after). Watch for labelled mounds that lose their 50+ or 70+ standing, especially oblong ones near borrow pits.
+- **On the benchmark** (run 2026-12-16 with 0.10.3, against 0.10.1): see the 0.10.3 entry below.
 - **Not done:** round tank batteries and cattle feeders are not pads to this check. A well record within reach is still handled only by the well check.
 
 ## One rise, one listing (engine 0.10.3, 2026-12-15)
@@ -321,7 +321,29 @@ The engine review found rises listed twice (four at Moundville). The whole-rise 
 - **Change (`dropRepeats`):** within each pass (small rises, large rises), a rise whose centre lies inside the smaller one's own radius of a better-scored rise is dropped. Scores do not change; only the repeat leaves the list, which frees its slot for the next rise.
 - **Not merged:** a small rise and a large rise are never treated as one, so mounds standing on a platform stay listed beside it. Ridges are untouched.
 - **Tests:** `tests/scan/pipeline.test.ts` (Spiro tile, platform with mounds, the rule itself).
-- **On the benchmark:** not yet run. Run it on the Mac before merging. Expect background per km2 to fall slightly and no labelled mound to lose its standing; a labelled mound that does would mean two real mounds sit closer than half the smaller one's width.
+- **On the benchmark** (0.10.2 and 0.10.3 together against 0.10.1, run 2026-12-16): mounds at 70+ 60 to 58, at 50+ unchanged at 75; background per km2 4.7 to 4.4 at 50+ and 1.3 to 1.2 at 70+. Two labelled mounds lost their 70+ standing (74 to 66 and 70 to 68) and two that scored under 50 are now missed. Both regain 70+ in 0.11.0.
+
+## Score fixes, D1 (engine 0.11.0, built 2026-12-15, benchmark run 2026-12-16)
+
+Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/superpowers/plans/2026-12-15-score-fixes.md`. From the engine review of 2026-12-15.
+
+- **Duplicates:** two listed rises sharing more than half of the smaller one's footprint are one rise; the higher score is kept (on a tie, the larger footprint), across the small and large lists, before either is cut.
+- **Seen at scales:** read at R, 2R and 4R (R half the rise's width, at least 5 m), as the mean over the rise's core of ground minus the box mean, still against 0.25 m. Made-up 1 m domes 6 to 60 m across read 3 of 3; level and gently rolling ground read 0.
+- **Slopes: dropped.** A second trace on ground minus its 50 m mean, with heights measured above a fitted plane, was built and benchmarked, then taken out (Colin, 2026-12-16). It found hundreds of natural knolls (background at 70+ went from 2.6 to 9.4 per km2), gained only 3 labelled mounds at 70+ and dropped one tall mound from 96 to 51. A slope fix needs a stricter test for knolls and is left for later.
+- **Height marks:** full from 1 to 8 m, none from 12 m. The large pass is unchanged.
+- **Speed:** `npm run bench -- measure` (new; a fixed 2000 x 2000 grid of made-up ground) runs at about the 0.10.1 time, because the flipped-terrain fill now uses reconstruction by erosion instead of a heap (same results) and the flow flood a leaner heap. Peak memory is about 15% higher.
+- **Benchmark against the labels** (96 labelled mounds at 18 public parks, 60.8 km2 of background, labels rebuilt from the mound list on 2026-12-16 and kept off git):
+
+  | Engine | Mounds at 50+ | at 70+ | at 80+ | Background per km2 at 50+ | at 70+ | Separation |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 0.10.1 | 75 | 60 | 26 | 4.7 | 1.3 | 70% |
+  | 0.10.3 (main before this) | 75 | 58 | 26 | 4.4 | 1.2 | 69% |
+  | 0.11.0 (fixes 1, 2 and 4, on 0.10.3) | 78 | 69 | 42 | 6.3 | 2.6 | 70% |
+
+  Against 0.10.3 no labelled mound loses its 50+ or 70+ standing; one that scored 38 is now missed. Background at 70+ rises by 1.4 per km2, past the design's 0.2 gate; Colin accepted that for the extra mounds at 70+ (2026-12-16). Almost all of it comes from the scale fix.
+- **Two duplicate rules:** 0.10.3's `dropRepeats` (centre inside the smaller rise, within one pass) still runs after the shared-footprint rule, which works across passes.
+- **The cost:** a small mound standing on a large platform shares all its cells with the platform, so only the higher-scoring of the two is listed.
+- **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
 ## Survey folders (built 2026-12-15, Mac connector)
 
@@ -469,7 +491,7 @@ Design: `docs/superpowers/specs/2026-12-15-oklahoma-shapes-design.md` (approved 
 
 - **What:** three new kinds of possibility beside the mound and the winding ridge. A flat-topped rise of 1 m or more is a "Possible platform mound" and is no longer called a house pad without a stated reason (a road, a well record, a bank beside it, or under 1 m high). Several rises of mixed sizes on one level become one "Group of rises". A ditch that follows a circle, closed or U-shaped, becomes a "Possible ring or enclosure".
 - **Why:** on clean shapes at published Oklahoma sizes, engine 0.10.1 labels both a 69 by 27 m and a 61 m square platform "House or well pad" (scores 32 and 63), lists none of three ring forms, and gives 1.2 m pimple mounds 90 m apart 97 with no flag.
-- **Order:** three milestones, a PR each: kind, pad rule and platforms (engine 0.11.0); sameness and groups (0.12.0); rings (0.13.0).
-- **Gate:** the benchmark against the 0.10.1 run. No labelled mound loses its 50+ or 70+ standing; background at 70+ rises by no more than 0.2 per km2; rings stay under 0.1 and groups under 0.05 per km2 on background. Scan time stays within 1.25 times today's.
+- **Order:** after the score fixes (engine 0.11.0), three milestones, a PR each: kind, pad rule and platforms (engine 0.12.0); sameness and groups (0.13.0); rings (0.14.0).
+- **Gate:** the benchmark against the 0.11.0 run (the score fixes). No labelled mound loses its 50+ or 70+ standing; background at 70+ rises by no more than 0.2 per km2; rings stay under 0.1 and groups under 0.05 per km2 on background. Scan time stays within 1.25 times today's.
 - **No database change:** the kind travels with scan results and the connector's files. A saved find or phone hunt row is recognised by its label, so a saved platform reads as "Possible mound".
-- **Not in it:** rings ploughed flat (old aerial photos), the engine-review fixes (duplicates, scale-fair "seen at scales", slope-proof height), groups across two tiles.
+- **Not in it:** rings ploughed flat (old aerial photos), the slope-proof height dropped from the score fixes, groups across two tiles.
