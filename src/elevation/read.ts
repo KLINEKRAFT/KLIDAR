@@ -32,6 +32,14 @@ const zoneOf = (keys: Record<string, number> | null): number | null => {
   return null;
 };
 
+/**
+ * Lowest elevation taken as real ground, metres. North America's lowest land is about -86 m, so anything
+ * below this is a fill value: -999999 in some USGS files, whose no-data tag does not always say so.
+ * Such cells stay empty and an older survey under them fills them in.
+ */
+export const MIN_ELEVATION_M = -500;
+const isNoData = (v: number, nd: number | null) => Number.isNaN(v) || v < MIN_ELEVATION_M || (nd !== null && v === nd);
+
 /** Wait before the one retry of a failed tile, ms. */
 const RETRY_MS = 400;
 
@@ -95,7 +103,7 @@ async function fillFrom(t: TileRef, win: UtmWindow, data: Float32Array, open: Op
       const gi = gy * win.w + gx;
       if (!Number.isNaN(data[gi])) continue;
       const v = band[(r - r0) * bw + (c - c0)];
-      if (Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd)) continue;
+      if (isNoData(v, nd)) continue;
       data[gi] = v;
       filled++;
     }
@@ -152,7 +160,7 @@ async function resample(img: Image, win: UtmWindow, data: Float32Array, tileCrs:
   const val = (c: number, r: number): number => {
     if (c < 0 || r < 0 || c >= bw || r >= bh) return NaN;
     const v = band[r * bw + c];
-    return Number.isNaN(v) || v < -1e30 || (nd !== null && v === nd) ? NaN : v;
+    return isNoData(v, nd) ? NaN : v;
   };
   let filled = 0;
   for (let gy = 0; gy < win.h; gy++) {

@@ -345,6 +345,14 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 - **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does. On the benchmark nothing else moved at 70+; one labelled mound on a platform, missed in 0.11.0, came back at 48.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
+## Pond spoil, ring hollows and scan files (engine 0.12.2, 2026-12-16)
+
+- **Pond check:** reach from 8 to 12 m, and a rise under 1.5 m tall beside a pond is marked however round it is. The water-further-out check still fades from 8 m.
+- **Ring hollow:** a ring with no gap scores 6 points again, with the flag `ring-hollow`, since cattle wear the same ring round a feeder or bale.
+- **Scan files:** candidates.json saved best first with its rank; tiles still unread at the end get one more pass after a minute; elevation below -500 m is no-data, so an older survey fills it.
+- **Benchmark against 0.12.1** (96 labelled mounds, 60.8 km2 background): no labelled mound's score changes; background per km2 at 50+ 5.7 to 5.6, at 70+ 2.2 to 2.1, at 90+ 0.2 to 0.1; separation 76% both.
+- **Tried and not adopted:** straight edges, square corners and edge squareness near pads; mapped-road distance and alignment for corridors; a width-aware height ramp; a rough-surface flag for interpolated lidar. Each hit known mounds about as often as look-alikes.
+
 ## Scales mark and large rises (engine 0.12.1, 2026-12-16)
 
 Follows D1 (0.11.0) and milestone 1 of the Oklahoma shapes (0.12.0). Two pieces of the closed PR 95 that `main` did not have.

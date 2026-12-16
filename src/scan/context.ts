@@ -16,8 +16,12 @@ export const WELL_WEIGHT = 0.5;
 
 /** Pond surfaces (from the lidar mask) or mapped outlines (UTM rings) for the pond check. */
 export interface WaterContext { mask?: Uint8Array; ponds?: [number, number][][] }
-/** Lidar water within this far of a rise's foot, and at least this much of it, marks a likely pond dam or spoil. */
-export const POND_REACH_M = 8;
+/**
+ * Lidar water within this far of a rise's foot, and at least this much of it, marks a likely pond dam or spoil.
+ * 12 m, not 8: in a reviewed scan, the spoil heaps beside two farm ponds stood 9 and 10 m from the water the
+ * mask found. The nearest known mound to lidar water in the benchmark parks is 15 m out.
+ */
+export const POND_REACH_M = 12;
 export const POND_MIN_M2 = 20;
 /** Mapped outlines are often 5 to 15 m off, so they get a wider margin. */
 export const MAPPED_POND_REACH_M = 15;
@@ -29,6 +33,12 @@ export const POND_WEIGHT = 0.5;
  */
 export const POND_ROUND_LO = 0.45;
 export const POND_ROUND_HI = 0.65;
+/**
+ * The round-rise allowance is for built mounds, which stand taller than the spoil from digging a farm pond.
+ * Pond spoil in a reviewed scan was round (0.80) and 1.0 to 1.2 m high; every round mound near water in the
+ * benchmark parks is 1.9 m or more, those beside water-filled borrow pits 3.4 to 7 m.
+ */
+export const POND_ROUND_MIN_HEIGHT_M = 1.5;
 
 /**
  * Water further out. Pond-shore spoil and dams were the most common reject in a hand review of a long area scan,
@@ -37,6 +47,8 @@ export const POND_ROUND_HI = 0.65;
  * mounds were often built near water, so a round rise is not marked.
  */
 export const POND_NEAR_REACH_M = 80;
+/** Where that fade starts: 8 m, the pond check's reach before engine 0.12.2, so widening that check does not weigh farther water more. */
+export const POND_NEAR_FROM_M = 8;
 export const POND_NEAR_WEIGHT = 0.15;
 /**
  * A low flat square pad near a rise: oil-field or building ground (well pads, tank batteries, house sites).
@@ -154,12 +166,14 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
   // A dam or a spoil bank follows the water's edge; a built mound beside a water-filled borrow pit is round.
   const oblong = Math.max(0, Math.min(1, (POND_ROUND_HI - b.circularity) / (POND_ROUND_HI - POND_ROUND_LO)));
   if (pond) {
-    if (oblong > 0) out.push({ kind: 'pond', weight: POND_WEIGHT * oblong, note: oblong < 1 ? `${pond} (counted for less: the rise is round)` : pond });
+    // Close by, round only spares a rise taller than a heap of spoil, which can be round too.
+    const share = b.heightM < POND_ROUND_MIN_HEIGHT_M ? 1 : oblong;
+    if (share > 0) out.push({ kind: 'pond', weight: POND_WEIGHT * share, note: share < 1 ? `${pond} (counted for less: the rise is round)` : pond });
   } else if (oblong > 0) {
     // Water further out: likely spoil from digging the pond, counted for less the further it is.
     const near = waterNearNote(g, b, water);
     if (near) {
-      const fade = Math.max(0, Math.min(1, 1 - (near.gapM - POND_REACH_M) / (POND_NEAR_REACH_M - POND_REACH_M)));
+      const fade = Math.max(0, Math.min(1, 1 - (near.gapM - POND_NEAR_FROM_M) / (POND_NEAR_REACH_M - POND_NEAR_FROM_M)));
       const weight = Math.round(POND_NEAR_WEIGHT * fade * oblong * 1000) / 1000;
       if (weight > 0) out.push({ kind: 'pond-near', weight, note: near.note });
     }

@@ -47,6 +47,27 @@ describe('JobManager', () => {
     expect(JSON.parse(readFileSync(join(d, r.data.id, 'candidates.json'), 'utf8'))).toHaveLength(9);
   });
 
+  it('saves candidates.json best first and numbered, in the same order as candidates(), ties broken by position', async () => {
+    const d = dir();
+    const level: TileRunner = async (tile) => {
+      const [lng, lat] = centre(tile);
+      const row = { outline: [] as [number, number][], height_m: 1, diameter_m: 15, evidence: [], alt: 'Unknown' };
+      // Every tile gives two rises of the same score, so the order rests on the tie-break alone.
+      return { candidates: [{ ...row, lat, lng, score: 70 }, { ...row, lat, lng: lng + 0.001, score: 70 }], sources: [] };
+    };
+    const jobs = new JobManager(d, level, { concurrency: 3, retries: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const saved = JSON.parse(readFileSync(join(d, r.data.id, 'candidates.json'), 'utf8')) as { rank: number; lat: number; lng: number }[];
+    expect(saved.map((c) => c.rank)).toEqual(saved.map((_, i) => i + 1));
+    expect(saved.map((c) => [c.lat, c.lng])).toEqual(jobs.candidates(r.data.id).map((c) => [c.lat, c.lng]));
+    for (let i = 1; i < saved.length; i++) {
+      const [a, b] = [saved[i - 1], saved[i]];
+      expect(a.lat > b.lat || (a.lat === b.lat && a.lng < b.lng)).toBe(true);
+    }
+  });
+
   it('counts candidates, all or at a minimum score, without ranking them', async () => {
     const jobs = new JobManager(dir(), fakeRunner(), { concurrency: 3, retries: 0 });
     const r = jobs.start(AREA);
@@ -80,7 +101,7 @@ describe('JobManager', () => {
 
   it('retries a failed tile, then records it as failed', async () => {
     const run = fakeRunner(new Set([4]));
-    const jobs = new JobManager(dir(), run, { concurrency: 2, retries: 2, retryDelayMs: 0 });
+    const jobs = new JobManager(dir(), run, { concurrency: 2, retries: 2, retryDelayMs: 0, lateRetries: 0 });
     const r = jobs.start(AREA);
     if ('error' in r) throw new Error(r.error);
     await jobs.idle(r.data.id);
@@ -93,6 +114,48 @@ describe('JobManager', () => {
     expect(jobs.resume(r.data.id)).toEqual({ data: true });
     await jobs.idle(r.data.id);
     expect(run.calls.slice(before)).toEqual([4, 4, 4]);
+  });
+
+  it('tries tiles that failed once more after the rest, so an outage of a few minutes does not leave holes', async () => {
+    let left = 3;
+    const inner = fakeRunner();
+    const flaky: TileRunner = async (tile, o) => (tile.idx === 4 && left-- > 0 ? { error: 'read-failed' } : inner(tile, o));
+    const lines: string[] = [];
+    const jobs = new JobManager(dir(), flaky, { concurrency: 2, retries: 2, retryDelayMs: 0, lateRetries: 1, lateRetryDelayMs: 0, log: (l) => lines.push(l) });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    const job = jobs.get(r.data.id)!;
+    expect(job.failed).toEqual([]);
+    expect([...job.done].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(jobs.candidates(r.data.id)).toHaveLength(9);
+    expect(lines.some((l) => /trying 1 unread tile again/.test(l))).toBe(true);
+  });
+
+  it('records a tile that still fails on the late pass as unread, once', async () => {
+    const run = fakeRunner(new Set([4]));
+    const jobs = new JobManager(dir(), run, { concurrency: 2, retries: 1, retryDelayMs: 0, lateRetries: 1, lateRetryDelayMs: 0 });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await jobs.idle(r.data.id);
+    expect(run.calls.filter((i) => i === 4)).toHaveLength(4);
+    expect(jobs.get(r.data.id)!.failed).toEqual([{ idx: 4, error: 'read-failed' }]);
+  });
+
+  it('stops at once when cancelled during the wait before the late pass, and keeps the tile unread', async () => {
+    const run = fakeRunner(new Set([4]));
+    let waiting!: () => void;
+    const reached = new Promise<void>((r) => { waiting = r; });
+    const jobs = new JobManager(dir(), run, { concurrency: 2, retries: 1, retryDelayMs: 0, lateRetries: 1, lateRetryDelayMs: 60_000, log: (l) => { if (/again/.test(l)) waiting(); } });
+    const r = jobs.start(AREA);
+    if ('error' in r) throw new Error(r.error);
+    await reached;
+    const t0 = Date.now();
+    expect(jobs.cancel(r.data.id)).toEqual({ data: true });
+    await jobs.idle(r.data.id);
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(run.calls.filter((i) => i === 4)).toHaveLength(2);
+    expect(jobs.get(r.data.id)!.failed).toEqual([{ idx: 4, error: 'read-failed' }]);
   });
 
   it('picks up an unfinished job after a restart without scanning done tiles again', async () => {
