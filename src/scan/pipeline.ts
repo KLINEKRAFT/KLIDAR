@@ -165,7 +165,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     if (claimed(b)) continue;
     const slope = flankSlope(g, rise, b);
     if (slope < LARGE_MIN_SLOPE) continue;
-    const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, []));
+    const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, [], roads));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: 'large' }, fp: footprint(b.cells, g.w), large: true });

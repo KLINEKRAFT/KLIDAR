@@ -1,5 +1,5 @@
 import type { Blob } from './blobs.js';
-import type { Penalty, PenaltyKind } from './context.js';
+import { padShaped, PAD_UNSURE, type Penalty, type PenaltyKind } from './context.js';
 
 export { domeMatch } from './template.js';
 export { flowAccumulation, penalties } from './context.js';
@@ -78,6 +78,7 @@ export function scoreBlob(b: Blob, persistence: number, match: number, pens: Pen
   else if (b.ditch > b.heightM && b.ditchRing >= DITCH_MIN_RING) evidence.push(`Sits in a hollow ${b.ditch.toFixed(1)} m deep`);
   else if (b.ditch > DITCH_MIN_M) evidence.push(`Dip beside it on some sides, ${b.ditch.toFixed(1)} m`);
   for (const p of pens) if (p.note) evidence.push(p.note);
+  if (padShaped(b) && !pens.some((p) => p.kind === 'flat-pad')) evidence.push(PAD_UNSURE);
   const top = [...pens].sort((a, c) => c.weight - a.weight)[0];
   const components: ScoreComponents = {
     persistence: Math.min(3, persistence) / 3,

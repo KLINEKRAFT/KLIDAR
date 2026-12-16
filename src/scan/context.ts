@@ -264,8 +264,10 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
     ...(crowdWeight ? { note: `${crowd} similar low rises within ${FIELD_RADIUS_M} m` } : {}),
   });
 
-  // House or well pad: square sides and a flat top.
-  if (padShaped(b)) out.push({ kind: 'flat-pad', weight: 0.35 });
+  // House or well pad: square sides and a flat top, and a reason to think it modern. A clean,
+  // free-standing flat-topped rise 1 m or taller is as likely a platform mound, so it is left unmarked.
+  const padWhy = padShaped(b) ? padReason(b, out.some((p) => p.kind === 'mapped-well'), roads) : null;
+  if (padWhy) out.push({ kind: 'flat-pad', weight: 0.35, note: padWhy });
 
   // Terrace or berm: long and narrow.
   if (b.elongation > 3) out.push({ kind: 'linear-ridge', weight: 0.4 });
@@ -285,7 +287,31 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
 }
 
 /** Square sides and a flat top: a house or well pad, or a platform. */
-export const padShaped = (b: Pick<Blob, 'rectangularity' | 'flatTop'>): boolean => b.rectangularity > 0.85 && b.flatTop > 0.5;
+export const PAD_RECT = 0.85;
+export const PAD_FLAT = 0.5;
+/** A pad-shaped rise lower than this is taken for a modern pad. */
+export const PAD_LOW_M = 1;
+/** A pad-shaped rise clear on this many of eight sides or fewer is set against a bank or cut into a slope. */
+export const PAD_MAX_CLEAR = 6;
+/** A mapped road this close to a pad-shaped rise's edge marks it as a modern pad. */
+export const PAD_ROAD_REACH_M = 40;
+export const padShaped = (b: Pick<Blob, 'rectangularity' | 'flatTop'>): boolean => b.rectangularity > PAD_RECT && b.flatTop > PAD_FLAT;
+/** Evidence for a pad-shaped rise with none of the reasons: it could be a platform mound or a modern pad. */
+export const PAD_UNSURE = 'Flat top and square sides: a platform mound and a modern pad look alike here, so check the aerial photo';
+
+/** Why a pad-shaped rise is taken for a modern pad, or null when nothing says so. The first reason that holds is given. */
+function padReason(b: Blob, wellHit: boolean, roads: RoadUtm[]): string | null {
+  if (wellHit) return 'Flat top and square sides beside a state well record';
+  let road: RoadUtm | null = null, roadGap = Infinity;
+  for (const r of roads) {
+    const d = distanceToLine(b.cx, b.cy, r.line) - b.diameterM / 2;
+    if (d < roadGap) { road = r; roadGap = d; }
+  }
+  if (road && roadGap <= PAD_ROAD_REACH_M) return `Flat top and square sides, mapped road ${Math.max(0, Math.round(roadGap))} m away${road.name ? ` (${road.name})` : ''}`;
+  if (b.clearSides <= PAD_MAX_CLEAR) return 'Flat top and square sides, set against a bank or cut into a slope';
+  if (b.heightM < PAD_LOW_M) return 'Flat top and square sides, under 1 m high';
+  return null;
+}
 
 /**
  * Water within POND_NEAR_REACH_M of a rise's foot, from the lidar or the map: the gap to the nearest and a line
