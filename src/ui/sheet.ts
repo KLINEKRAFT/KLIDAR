@@ -1,6 +1,7 @@
 import type { AppState, Store } from '../state/store';
 import { el } from './dom';
 import { isWide, onWideChange } from './wide';
+import { attachSwipeDismiss } from './swipeDismiss';
 
 /** The control that had focus before the first sheet opened; focus goes back to it when the last sheet closes. */
 let opener: HTMLElement | null = null;
@@ -66,6 +67,8 @@ export function mountSheet(
       const body = el('div', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': isWide() ? 'false' : 'true', 'data-sheet': name, tabindex: '-1' } }, handle);
       handle.style.minHeight = '44px';
       handle.style.minWidth = '44px';
+      // Pull down to close, as on every phone sheet; a docked side panel has no handle to pull.
+      closers.push(attachSwipeDismiss(body, handle, () => store.set({ sheet: 'none' }), () => !isWide()));
       update = build(body, (fn) => closers.push(fn));
       // A docked panel is not modal: follow the window if it crosses the breakpoint while open.
       closers.push(onWideChange((w) => body.setAttribute('aria-modal', w ? 'false' : 'true')));
