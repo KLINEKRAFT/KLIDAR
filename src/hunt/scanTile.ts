@@ -43,16 +43,28 @@ export interface TileDeps {
 }
 
 /**
+ * The look-alike lookups never throw: a failed one answers "none", the same as ground with nothing on it.
+ * Rejecting here when one says it missed lets scanTile record the check as skipped, so a job can report
+ * that its pond or stream check did not run rather than score those tiles as if the ground were clear.
+ */
+async function orMissed<T>(run: (onMiss: () => void) => Promise<T>): Promise<T> {
+  let missed = false;
+  const v = await run(() => { missed = true; });
+  if (missed) throw new Error('look-alike lookup failed');
+  return v;
+}
+
+/**
  * Every outside request has a time limit, as on the phone: the lidar index and the lidar files can accept a
  * request and never answer, which held connector scans at 0 tiles until Claude Desktop was restarted.
  */
 export const defaultTileDeps: TileDeps = {
   findTiles: (b) => usgsTiles(b, timedFetch(LOOKUP_TIMEOUT_MS)),
   readWindow: (t, w) => withDeadline(readCog(t, w), READ_TIMEOUT_MS, () => new ElevationError('unavailable', 'Elevation download timed out')),
-  flowlines: (b) => fetchFlowlines(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) })),
-  wells: (b) => fetchWells(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(WELLS_TIMEOUT_MS) })),
-  ponds: (b) => fetchWaterbodies(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) })),
-  roads: (b) => fetchRoads(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(ROADS_TIMEOUT_MS) })),
+  flowlines: (b) => orMissed((m) => fetchFlowlines(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) }), m)),
+  wells: (b) => orMissed((m) => fetchWells(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(WELLS_TIMEOUT_MS) }), m)),
+  ponds: (b) => orMissed((m) => fetchWaterbodies(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(NHD_TIMEOUT_MS) }), m)),
+  roads: (b) => orMissed((m) => fetchRoads(b, (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(ROADS_TIMEOUT_MS) }), m)),
 };
 
 /** A look-alike check whose service could not be reached; the scan carries on without it. */

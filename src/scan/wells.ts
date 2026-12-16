@@ -36,9 +36,9 @@ export const inOklahoma = (b: [number, number, number, number]) => overlaps(b, O
 
 /**
  * Well records inside a lng/lat box. Only the box is sent, the same way the
- * stream lookup works. Never throws: a failed lookup gives no wells.
+ * stream lookup works. Never throws: a failed lookup gives the wells read so far and calls onMiss.
  */
-export async function fetchWells(bounds: [number, number, number, number], fetcher: typeof fetch = fetch): Promise<Well[]> {
+export async function fetchWells(bounds: [number, number, number, number], fetcher: typeof fetch = fetch, onMiss: () => void = () => {}): Promise<Well[]> {
   if (!overlaps(bounds, OKLAHOMA)) return [];
   const out: Well[] = [];
   try {
@@ -49,8 +49,9 @@ export async function fetchWells(bounds: [number, number, number, number], fetch
         resultOffset: String(out.length), resultRecordCount: String(PAGE), f: 'json',
       });
       const res = await fetcher(`${OCC_WELLS_URL}/query?${q}`);
-      if (!res.ok) return out;
-      const j = (await res.json()) as { features?: { attributes?: Record<string, unknown>; geometry?: { x?: number; y?: number } }[]; exceededTransferLimit?: boolean };
+      if (!res.ok) { onMiss(); return out; }
+      const j = (await res.json()) as { features?: { attributes?: Record<string, unknown>; geometry?: { x?: number; y?: number } }[]; exceededTransferLimit?: boolean; error?: unknown };
+      if (j.error) { onMiss(); return out; }
       for (const f of j.features ?? []) {
         const x = f.geometry?.x, y = f.geometry?.y;
         if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -59,7 +60,9 @@ export async function fetchWells(bounds: [number, number, number, number], fetch
       }
       if (!j.exceededTransferLimit || !j.features?.length) break;
     }
-  } catch { /* offline or refused: the scan goes on without wells */ }
+  } catch {
+    onMiss(); // offline or refused: the scan goes on without wells
+  }
   return out;
 }
 
