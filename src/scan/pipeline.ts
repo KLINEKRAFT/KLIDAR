@@ -76,6 +76,8 @@ export const FIELD_RISE_M = 0.25;
 const OPEN_WATER_MAX_M2 = 1e9;
 /** A small rise this near a ridge (plus half its own width, up to a quarter of its diameter) is a piece of that ridge, not a possibility of its own. */
 export const RIDGE_CLAIM_M = 10;
+/** Most the ring round a rise may depart from its fitted plane (root mean square) for the plane height to be used. */
+export const RING_FIT_M = 0.1;
 /** How much taller the detrended trace must read a rise before its reading replaces the first trace's. */
 export const SECOND_TALLER_M = 0.1;
 /** Share of a footprint allowed to sit on filled no-data. */
@@ -202,22 +204,28 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   // Every small rise is measured above the ground round it. The scales are read first, on the
   // raster the rise was traced from, because its core is defined there.
   type Traced = { b: Blob; persistence: number; cells: Uint32Array };
-  const measured = (b: Blob, src: Float32Array, keepTraced: boolean): Traced => {
+  // The plane is trusted only where the ground round the rise really is a plane. Beside a bank, a
+  // pit or broken ground the ring is uneven and a plane through it reads the rise far too tall (a
+  // 0.6 m rise on a river bank read 2.9 m), so there the traced height stands.
+  const measured = (b: Blob, src: Float32Array, firstTrace: boolean): Traced | null => {
     const persistence = scalesSeen(sums, g, b, src);
-    const h = planeHeight(g, b, src);
+    const p = planeHeight(g, b, src);
+    const fits = p !== null && p.ringRmsM <= RING_FIT_M;
     // A first-trace rise never reads lower than its traced height, so no rise listed before 0.11.0
-    // loses height marks; on a slope the plane reads it taller and it gains them.
-    const heightM = h === null ? b.heightM : keepTraced ? Math.max(h, b.heightM) : h;
+    // loses height marks; on a slope the plane reads it taller and it gains them. A second-trace
+    // rise has no other height, so without a good plane it is not listed.
+    if (!firstTrace && !fits) return null;
+    const heightM = !fits ? b.heightM : firstTrace ? Math.max(p.heightM, b.heightM) : p.heightM;
     return { b: heightM === b.heightM ? b : { ...b, heightM }, persistence, cells: sortedCells(b.cells) };
   };
-  const first = blobs.map((b) => measured(b, rise, true));
+  const first = blobs.map((b) => measured(b, rise, true)!);
   const firstBlobs = first.map((t) => t.b);
   // A rise found only on detrended ground must still stand MIN_RISE_M clear of the ground round it.
   // It replaces a first-trace reading of the same rise only where it reads the rise taller: that is
   // the slope case it is for. Where the first trace reads it as tall or taller (a rise in its own
   // ditch is measured from the ditch floor by both), the first reading stands, so a dip round a rise
   // still never adds to its score.
-  const second = onSlope.map((b) => measured(b, flatGround.rise, false)).filter((t) => t.b.heightM >= MIN_RISE_M
+  const second = onSlope.map((b) => measured(b, flatGround.rise, false)).filter((t): t is Traced => t !== null && t.b.heightM >= MIN_RISE_M
     && !first.some((f) => f.b.heightM >= t.b.heightM - SECOND_TALLER_M && sameRise(f.cells, t.cells)));
   const out: (ScanCandidate & { cells: Uint32Array })[] = [];
   for (const t of [...first, ...second]) {

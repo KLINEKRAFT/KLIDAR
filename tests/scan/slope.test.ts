@@ -15,7 +15,7 @@ test('height above the plane matches the traced height on level ground', () => {
   const g = smooth3(dome(flat(300, 300), 150, 150, 15, 1));
   const rise = riseHeight(g);
   const [b] = findBlobs(g, rise, 0.4, 8, 60, true);
-  expect(planeHeight(g, b, rise)!).toBeCloseTo(b.heightM, 1);
+  expect(planeHeight(g, b, rise)!.heightM).toBeCloseTo(b.heightM, 1);
 });
 
 test('a 1 m dome 30 m across on 8% ground is listed at 0.8 m or more', () => {
@@ -57,4 +57,18 @@ test('a convex shoulder over level ground gives nothing at 70 or more', () => {
 test('detrended ground is level over a steady slope, away from the edge', () => {
   const { ground } = detrended(sloped(flat(300, 300), 0.08));
   expect(Math.abs(ground.data[150 * 300 + 150])).toBeLessThan(0.01);
+});
+
+test('beside a bank the plane is not trusted, so a low rise is not read as tall', () => {
+  // A 0.6 m rise on level ground with a 3 m drop just past one side: the ring is partly on the low
+  // ground, a plane through it reads the rise at about 1.6 m, and the traced height must stand.
+  const g = flat(400, 400);
+  for (let r = 0; r < 400; r++) for (let c = 211; c < 400; c++) g.data[r * 400 + c] -= Math.min(3, c - 211);
+  dome(g, 200, 200, 10, 0.6);
+  const s = smooth3(g), rise = riseHeight(s);
+  const [b] = findBlobs(s, rise, 0.4, 8, 60, true).filter((k) => Math.hypot(k.cx - 200, k.cy - 200) < 10);
+  expect(planeHeight(s, b, rise)!.heightM).toBeGreaterThan(1.2);
+  expect(planeHeight(s, b, rise)!.ringRmsM).toBeGreaterThan(0.1);
+  const [c] = at(runPipeline(g, { minScore: 0 }), 200, 200);
+  expect(c.heightM).toBeLessThan(0.7);
 });

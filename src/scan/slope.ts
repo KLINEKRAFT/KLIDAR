@@ -66,7 +66,14 @@ function fitPlane(xs: number[], ys: number[], zs: number[], keep?: boolean[]): [
  * HEIGHT_PERCENTILE of its core above that plane. Returns null where the ring is too thin to fit
  * (cut by the tile edge), and the traced height should stand.
  */
-export function planeHeight(g: Grid, b: Pick<Blob, 'cells' | 'heightM' | 'baseM' | 'diameterM' | 'cx' | 'cy'>, rise: Float32Array): number | null {
+export interface PlaneReading {
+  /** Height of the core above the plane. */
+  heightM: number;
+  /** Root mean square of the kept ring cells about the plane: how well the ground round the rise is a plane. */
+  ringRmsM: number;
+}
+
+export function planeHeight(g: Grid, b: Pick<Blob, 'cells' | 'heightM' | 'baseM' | 'diameterM' | 'cx' | 'cy'>, rise: Float32Array): PlaneReading | null {
   const { w, h, cell } = g;
   const mx = (b.cx - g.x0) / cell - 0.5, my = (g.y0 - b.cy) / cell - 0.5;
   const half = b.diameterM / 2 / cell;
@@ -86,11 +93,17 @@ export function planeHeight(g: Grid, b: Pick<Blob, 'cells' | 'heightM' | 'baseM'
   const first = p;
   const keep = zs.map((z, k) => z - (first[0] + first[1] * xs[k] + first[2] * ys[k]) <= RING_TRIM_M);
   p = fitPlane(xs, ys, zs, keep) ?? p;
+  let ss = 0, nk = 0;
+  for (let k = 0; k < zs.length; k++) {
+    if (!keep[k]) continue;
+    const r = zs[k] - (p[0] + p[1] * xs[k] + p[2] * ys[k]);
+    ss += r * r; nk++;
+  }
   const above: number[] = [];
   for (const i of coreCells(b, rise)) {
     const y = (i / w) | 0, x = i - y * w;
     above.push(g.data[i] - (p[0] + p[1] * (x - mx) + p[2] * (y - my)));
   }
   above.sort((a, c) => a - c);
-  return Math.max(0, above[Math.min(above.length - 1, Math.floor(HEIGHT_PERCENTILE * above.length))]);
+  return { heightM: Math.max(0, above[Math.min(above.length - 1, Math.floor(HEIGHT_PERCENTILE * above.length))]), ringRmsM: nk ? Math.sqrt(ss / nk) : 0 };
 }
