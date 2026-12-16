@@ -1,3 +1,5 @@
+import type { Terrain } from './terrain';
+
 /** Points around a spot, in metres east and north of it, with absolute elevation. */
 export interface PointSet {
   n: number;
@@ -16,6 +18,8 @@ export interface PointSet {
   boxM: number;
   /** Set for a COPC file: unthinned points per square metre in the box, and the share that is class 2 (ground). */
   stats?: { densityPerM2: number; groundShare: number };
+  /** The ground under the points, worked out after reading (height above ground, ground flags, local relief). */
+  terrain?: Terrain;
 }
 
 export type PointError = 'no-data' | 'offline' | 'unavailable';

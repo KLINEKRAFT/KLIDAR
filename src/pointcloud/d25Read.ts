@@ -4,7 +4,7 @@
 import { crsFromWkt } from './crs';
 import { TILE_FT, type D25Tile } from './d25Index';
 import { keepEvery, readHeader, readRecord } from './ept';
-import { BOX_M, MAX_POINTS, toPointSet, type LazModule } from './read';
+import { BOX_M, MAX_POINTS, capKeepingGround, toPointSet, type LazModule } from './read';
 import type { PointSet } from './types';
 
 export const D25_DATASET = 'USGS_LPC_OK_ArkansasCacheLCimarron_D25';
@@ -84,10 +84,9 @@ export async function readD25PointsInBox(
     opts.onProgress?.(++done, tiles.length);
   }
 
-  // An even pick of exactly `cap` points from the union of the tiles; a whole-number stride would throw away up to half.
-  const total = xs.length;
-  const pick = <T>(a: T[]): T[] => (total <= cap ? a : Array.from({ length: cap }, (_, i) => a[Math.floor((i * total) / cap)]));
-  const set: PointSet = { ...toPointSet(pick(xs), pick(ys), pick(zs), pick(is), pick(cs)), boxM: sizeM };
+  // An even pick of exactly `cap` points from the union of the tiles, the non-ground thinned first.
+  capKeepingGround([xs, ys, zs, is, cs], cap);
+  const set: PointSet = { ...toPointSet(xs, ys, zs, is, cs), boxM: sizeM };
   set.dataset = D25_DATASET;
   set.year = D25_YEAR;
   set.stats = { densityPerM2: seen / (sizeM * sizeM), groundShare: seen ? ground / seen : 0 };
