@@ -91,9 +91,9 @@ export interface PickParts {
 export function pickDetail(id: string, x: JobCandidate, g: PickParts): PickDetail {
   const d: PickDetail = { id, evidence: x.evidence };
   if (x.components) d.parts = x.components;
-  const criteria = criteriaFor(x.components, x.height_m);
+  const criteria = criteriaFor(x.components, x.height_m, x.kind);
   if (criteria.length) d.criteria = criteria;
-  d.alts = alternativesFor(x.components, x.alt);
+  d.alts = alternativesFor(x.components, x.alt, x.kind);
   if (g.panels) {
     if (g.ringFrac !== undefined) d.ringFrac = g.ringFrac;
     d.panels = g.panels;

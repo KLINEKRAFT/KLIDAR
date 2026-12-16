@@ -19,7 +19,7 @@ import { fetchRoads, type Road } from '../src/scan/roads.js';
 import { runPipeline, ENGINE_VERSION } from '../src/scan/pipeline.js';
 import type { Grid } from '../src/scan/grid.js';
 import { toUtm } from '../src/geo/utm.js';
-import { matchLabels, summarize, type AreaResult, type Summary } from './metrics.js';
+import { backgroundByKind, matchLabels, summarize, type AreaResult, type Summary } from './metrics.js';
 
 interface AreaSpec {
   id: string;
@@ -32,7 +32,7 @@ interface AreaSpec {
   note?: string;
 }
 interface Lookups { streams: [number, number][][]; wells: Well[]; ponds: [number, number][][]; roads: Road[]; failed: string[] }
-interface SavedCandidate { x: number; y: number; score: number; d: number; h: number; alt: string; label?: string }
+interface SavedCandidate { x: number; y: number; score: number; d: number; h: number; alt: string; kind?: string; label?: string }
 interface SavedRun { tag: string; engine: string; when: string; minScore: number; areas: (AreaResult & { candidates: SavedCandidate[] })[]; summary: Summary }
 
 const DIR = resolve(process.env.KLIDAR_BENCH_DIR || 'bench/data');
@@ -101,7 +101,7 @@ function run(tag: string): void {
     const near = (c: { x: number; y: number }) => labels.find((l) => Math.hypot(c.x - l.x, c.y - l.y) <= Math.max(l.radiusM, 15))?.name;
     areas.push({
       id: a.id, kind: a.kind, km2: (g.w * g.h * g.cell * g.cell) / 1e6, labels: m.labels, unlabelled: m.unlabelled.map((c) => c.score),
-      candidates: cands.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y), score: c.score, d: Math.round(c.diameterM), h: +c.heightM.toFixed(2), alt: c.alt, ...(near(c) ? { label: near(c) } : {}) })),
+      candidates: cands.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y), score: c.score, d: Math.round(c.diameterM), h: +c.heightM.toFixed(2), alt: c.alt, kind: c.kind, ...(near(c) ? { label: near(c) } : {}) })),
     });
   }
   const saved: SavedRun = { tag, engine: ENGINE_VERSION, when: new Date().toISOString(), minScore: MIN_SCORE, areas, summary: summarize(areas) };
@@ -127,7 +127,15 @@ function print(r: SavedRun): void {
   console.log(`\n  ${s.labels} labelled mounds, ${s.backgroundKm2.toFixed(1)} km2 of background`);
   console.log('  Score  Mounds kept      Background per km2');
   for (const row of s.rows) console.log(`  ${String(row.score).padStart(4)}+  ${String(row.kept).padStart(3)} (${pct(row.recall).padStart(4)})      ${row.backgroundPerKm2.toFixed(1)}`);
-  console.log(`  Separation: ${s.separation === null ? 'n/a' : pct(s.separation)} (chance a labelled mound outscores a background possibility)\n`);
+  console.log(`  Separation: ${s.separation === null ? 'n/a' : pct(s.separation)} (chance a labelled mound outscores a background possibility)`);
+  console.log(`  ${byKindLine(r.areas)}\n`);
+}
+
+/** Background possibilities per km2 at 50+ and 70+ by kind, so a new kind's false alarms are seen on their own. */
+function byKindLine(areas: SavedRun['areas']): string {
+  const at50 = backgroundByKind(areas), at70 = backgroundByKind(areas, 70);
+  const kinds = Object.keys(at50).sort();
+  return kinds.length ? `Background per km2 by kind (50+ / 70+): ${kinds.map((k) => `${k} ${at50[k].toFixed(2)} / ${(at70[k] ?? 0).toFixed(2)}`).join(', ')}` : 'Background per km2 by kind: none at 50+';
 }
 
 function compare(aTag: string, bTag: string): void {
@@ -141,6 +149,8 @@ function compare(aTag: string, bTag: string): void {
   });
   const sep = (s: Summary) => (s.separation === null ? 'n/a' : pct(s.separation));
   console.log(`  Separation: ${sep(a.summary)} -> ${sep(b.summary)}`);
+  console.log(`  Before: ${byKindLine(a.areas)}`);
+  console.log(`  After:  ${byKindLine(b.areas)}`);
   console.log('\n  Labelled mounds whose score changed:');
   let any = false;
   for (const area of a.areas) {

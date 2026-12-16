@@ -10,7 +10,7 @@ import { raster, type Raster, type Rgb } from '../png.js';
 import { fmtKm2 } from '../report.js';
 import { buildSnapshot, liveCandidate, projectionFor, STRONG_SCORE, type LiveTarget } from '../live/snapshot.js';
 import { coreRaster } from '../live/tileImage.js';
-import { classOf, type PickSummary, type ReportFacts } from './data.js';
+import { classOf, kindFields, type PickSummary, type ReportFacts } from './data.js';
 
 /** Longest side of the survey map, in pixels. */
 export const SURVEY_MAP_PX = 1800;
@@ -108,7 +108,7 @@ export function surveySummaries(s: Survey, jobs: JobManager, surveys: SurveyMana
     const id = pickId(c.jobId, c);
     jobOf.set(id, c.jobId);
     const p: PickSummary = {
-      id, rank: c.overall, score: c.score, d: Math.round(c.diameter_m), h: Math.round(c.height_m * 10) / 10, alt: c.alt,
+      id, rank: c.overall, score: c.score, d: Math.round(c.diameter_m), h: Math.round(c.height_m * 10) / 10, alt: c.alt, ...kindFields(c),
       fx: at.x, fy: aspect > 0 ? at.y / aspect : 0, area, sr: c.rank, cls: classOf(c),
     };
     const d = decisionsOf(c.jobId)[id];

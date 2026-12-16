@@ -8,6 +8,9 @@ import { composeOverview } from '../overview.js';
 import { encodePng } from '../png.js';
 import { pickId } from '../pickId.js';
 import { scrubEvidence } from '../review.js';
+import { lookAlikeCell } from '../report.js';
+import { kindOf, type CandidateKind } from '../../src/scan/kinds.js';
+import { lookAlikeText } from '../../src/scan/altText.js';
 import { STRONG_SCORE } from '../live/snapshot.js';
 import type { Survey, SurveyCandidate } from '../surveys.js';
 import { ENGINE_VERSION } from '../../src/scan/pipeline.js';
@@ -54,11 +57,16 @@ const percent = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 100);
 export function mainDoubt(c: JobCandidate, d: Decision | undefined, given: string | undefined): string {
   if (d?.note) return d.note;
   if (given) return given;
-  if (c.alt && c.alt !== 'Unknown') return `Flagged as a possible ${c.alt.toLowerCase()}.`;
+  const kind = kindOf(c);
+  const like = lookAlikeText(c.alt, kind);
+  if (like) return `Flagged as a possible ${like.toLowerCase()}.`;
+  // A ridge, ring or group says what it is; its doubt is in its own lines, not a weak score part.
+  if (kind === 'ridge' || kind === 'ring' || kind === 'group') return '';
   const k = c.components;
   if (k) {
     // The parts are fractions of their maxima, as the report page's score bars draw them.
-    const parts: [string, number][] = [['Scales', k.persistence], ['Dome match', k.match], ['Roundness', k.roundness], ['Height', k.height]];
+    const platform = kind === 'platform';
+    const parts: [string, number][] = [['Scales', k.persistence], [platform ? 'Flat-top match' : 'Dome match', k.match], [platform ? 'Solid footprint' : 'Roundness', k.roundness], ['Height', k.height]];
     let low = parts[0];
     for (const p of parts) if (p[1] < low[1]) low = p;
     return `${low[0]} is the weak part, at ${percent(low[1])}%.`;
@@ -80,7 +88,7 @@ export function wordsFor(n: number): string {
 export interface Chapter {
   /** KLSS: the pick's number (when known), class, diagnostic criteria and alternative interpretations. */
   kla?: string; cls?: KlssClass; criteria?: Criterion[]; alts?: Alternative[];
-  n: string; rank: number; score: number; held: boolean; d: number; h: number; alt: string; evidence: string[]; doubt: string;
+  n: string; rank: number; score: number; held: boolean; d: number; h: number; alt: string; kind?: CandidateKind; evidence: string[]; doubt: string;
   ringFrac?: number; hillshade?: string; open?: string; contours?: string; aerial?: string; surface?: HeightPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; coords?: [number, number];
 }
 
@@ -139,9 +147,9 @@ async function assemble<T extends JobCandidate>(
     const id = g.idOf(c), folder = g.folderOf(c);
     const ch: Chapter = {
       n: String(i + 1).padStart(2, '0'), rank: c.rank, score: c.score, held: c.evidence.some((l) => l.includes(HELD)),
-      d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: c.alt, evidence: c.evidence.slice(0, MAX_EVIDENCE).map(scrubEvidence),
+      d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: c.alt, ...(c.kind ? { kind: c.kind } : {}), evidence: c.evidence.slice(0, MAX_EVIDENCE).map(scrubEvidence),
       doubt: mainDoubt(c, o.decisionOf(c), o.doubts?.[id]),
-      cls: classOf(c), criteria: criteriaFor(c.components, c.height_m), alts: alternativesFor(c.components, c.alt),
+      cls: classOf(c), criteria: criteriaFor(c.components, c.height_m, c.kind), alts: alternativesFor(c.components, c.alt, c.kind),
     };
     const kla = o.klaOf?.(c);
     if (kla) ch.kla = kla;
@@ -200,7 +208,7 @@ async function assemble<T extends JobCandidate>(
     },
     ...(o.klss ? { klss: o.klss } : {}),
     chapters, rest,
-    ledger: [...cands].sort((x, y) => x.rank - y.rank).map((c) => ({ rank: c.rank, score: c.score, d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: c.alt })),
+    ledger: [...cands].sort((x, y) => x.rank - y.rank).map((c) => ({ rank: c.rank, score: c.score, d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: lookAlikeCell(c) })),
     plate0: { image: o.hero, marks: picks.map((c, i) => ({ n: i + 1, ...g.place(c) })) },
     reviewed, coordinates: o.coordinates,
   };

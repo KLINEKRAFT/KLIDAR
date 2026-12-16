@@ -1,6 +1,7 @@
 // What the live survey page is shown: a scan or survey as tiles and candidates in page units.
 // Latitude and longitude stop here. Every position leaves this module projected into 0..1 across,
 // so the page, the feed and anything between hold no coordinates.
+import type { CandidateKind } from '../../src/scan/kinds.js';
 import { tilesOf, type Area, type Job, type JobManager } from '../jobs.js';
 import type { HuntTile } from '../../src/hunt/tiles.js';
 import type { SurveyManager } from '../surveys.js';
@@ -9,7 +10,7 @@ export type LiveTarget = { kind: 'survey' | 'job'; id: string };
 export type TileState = 'waiting' | 'scanning' | 'done' | 'no-lidar' | 'unread';
 
 export interface LiveTile { area: number; idx: number; x: number; y: number; w: number; h: number; state: TileState }
-export interface LiveCandidate { area: number; tile: number; x: number; y: number; score: number; diameter_m: number; height_m: number; alt: string }
+export interface LiveCandidate { area: number; tile: number; x: number; y: number; score: number; diameter_m: number; height_m: number; alt: string; kind?: CandidateKind }
 export interface LiveArea { name: string; tiles: number; read: number; state: 'waiting' | 'running' | 'done' | 'stopped' | 'failed' | 'no-lidar' }
 export interface LiveProgress {
   state: 'running' | 'done' | 'cancelled';
@@ -82,9 +83,9 @@ export function projectionFor(t: LiveTarget, jobs: JobManager, surveys: SurveyMa
 }
 
 /** One candidate as the page gets it: projected, with no latitude or longitude. */
-export function liveCandidate(area: number, c: { tile: number; lng: number; lat: number; score: number; diameter_m: number; height_m: number; alt: string }, proj: Projection): LiveCandidate {
+export function liveCandidate(area: number, c: { tile: number; lng: number; lat: number; score: number; diameter_m: number; height_m: number; alt: string; kind?: CandidateKind }, proj: Projection): LiveCandidate {
   const at = proj.at(c.lng, c.lat);
-  return { area, tile: c.tile, x: round(at.x), y: round(at.y), score: c.score, diameter_m: c.diameter_m, height_m: c.height_m, alt: c.alt };
+  return { area, tile: c.tile, x: round(at.x), y: round(at.y), score: c.score, diameter_m: c.diameter_m, height_m: c.height_m, alt: c.alt, ...(c.kind ? { kind: c.kind } : {}) };
 }
 
 /** The index of the survey area a job belongs to: 0 for a lone job, -1 when the job is not part of the survey. */
@@ -113,7 +114,7 @@ function partsOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): Part[
   }));
 }
 
-function candidatesOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): { jobId: string; area: number; tile: number; lng: number; lat: number; score: number; diameter_m: number; height_m: number; alt: string }[] {
+function candidatesOf(t: LiveTarget, jobs: JobManager, surveys: SurveyManager): { jobId: string; area: number; tile: number; lng: number; lat: number; score: number; diameter_m: number; height_m: number; alt: string; kind?: CandidateKind }[] {
   if (t.kind === 'job') return jobs.candidates(t.id).map((c) => ({ ...c, jobId: t.id, area: 0 }));
   const s = surveys.get(t.id);
   if (!s) return [];

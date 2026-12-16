@@ -7,6 +7,7 @@ A repeatable check of the scan engine against saved lidar. Use it before and aft
 - **Mounds kept:** how many labelled mounds the engine finds at each score cut-off (50, 60, 70, 80, 90). A possibility within 15 m of a label, or within the label's radius if that is larger, counts as finding it.
 - **Background per km2:** how many possibilities at each cut-off turn up in areas marked as background.
 - **Separation:** the chance that a labelled mound outscores a background possibility. 100% is perfect; 50% is no better than chance. A missed mound counts as a score of zero.
+- **Background by kind:** under the summary, background possibilities per km2 at 50+ and 70+ for each kind of possibility (mound, platform, large, ridge, ring, group), so a new kind's false alarms are seen on their own. A run saved before kinds existed counts everything as a mound.
 
 Background areas are assumed to hold no mounds. That is an assumption, not a fact: nobody has checked them on the ground. They measure how much the engine returns on ordinary ground, not proven false alarms.
 

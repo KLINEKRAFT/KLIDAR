@@ -342,7 +342,7 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 
   Against 0.10.3 no labelled mound loses its 50+ or 70+ standing; one that scored 38 is now missed. Background at 70+ rises by 1.4 per km2, past the design's 0.2 gate; Colin accepted that for the extra mounds at 70+ (2026-12-16). Almost all of it comes from the scale fix.
 - **Two duplicate rules:** 0.10.3's `dropRepeats` (centre inside the smaller rise, within one pass) still runs after the shared-footprint rule, which works across passes.
-- **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does.
+- **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does. On the benchmark nothing else moved at 70+; one labelled mound on a platform, missed in 0.11.0, came back at 48.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
 ## Survey folders (built 2026-12-15, Mac connector)
@@ -487,7 +487,16 @@ Handoff tasks A1 to A3. The old "Relief in 3D" (a 56 by 56 grid of flat-shaded q
 
 ## Oklahoma shapes: platforms, groups and rings (planned 2026-12-15, scan engine)
 
-Design: `docs/superpowers/specs/2026-12-15-oklahoma-shapes-design.md` (approved by Colin 2026-12-15). Plan: `docs/superpowers/plans/2026-12-15-oklahoma-shapes.md`. Not built yet.
+Design: `docs/superpowers/specs/2026-12-15-oklahoma-shapes-design.md` (approved by Colin 2026-12-15). Plan: `docs/superpowers/plans/2026-12-15-oklahoma-shapes.md`. Milestone 1 built 2026-12-16 as engine 0.12.0; milestones 2 and 3 not built yet.
+
+- **Milestone 1, kind, pad rule and platforms (engine 0.12.0, built and benchmarked 2026-12-16):**
+  - Every candidate carries a `kind` (`mound`, `platform`, `large`, `ridge`; `ring` and `group` are named for later milestones), through the scan results, hunt rows, the connector's files and the report. The benchmark prints background per km2 by kind.
+  - A rise now measures its length and width on its own axis, its level top, its solidity and how many of eight sides stand clear (`CLEAR_NEAR_M = 2`, `CLEAR_FAR_M = 10`, `CLEAR_SHARE = 0.6`).
+  - The pad rule needs a reason: a pad-shaped rise (`PAD_RECT = 0.85`, `PAD_FLAT = 0.5`) is "House or well pad" only beside a state well record, within `PAD_ROAD_REACH_M = 40` of a mapped road, against a bank (`PAD_MAX_CLEAR = 6` clear sides or fewer) or under `PAD_LOW_M = 1` high. Without a reason it says a platform mound and a modern pad look alike there.
+  - Platforms: `PLATFORM_MIN_TOP = 0.3`, `PLATFORM_MIN_RISE_M = 1`, `PLATFORM_MIN_CLEAR = 7`, `PLATFORM_MIN_SOLIDITY = 0.85`, `PLATFORM_MIN_SLOPE = 0.15`. A small platform is scored on a flat-top template on its own axes and its solidity; a large one keeps the large-rise score and gains the kind and its level-top line. On the made-up shapes the 69 by 27 by 1.8 m platform scores 100 (flat ground and tilted) and the 61 m square 5 m platform 70 (the large-rise limit), neither called a pad. No threshold moved from the plan's starting values, and no scale fallback was needed.
+  - **Cost:** `npm run bench -- measure`, three runs each, alternating: 0.11.0 4153 ms, 0.12.0 4278 ms (middle values; about 1.03 times), peak memory about the same (308 to 360 MB across runs).
+  - **Benchmark** (96 labelled mounds, 60.8 km2 of background, against 0.11.1): mounds at 50+ 78 to 79, at 70+ 69 to 70, at 80+ 42 to 43, at 90+ 24 to 28; background per km2 unchanged at 70+ (2.6) and at 50+ (6.4), 0.1 to 0.2 at 90+; separation 70% to 71%. No labelled mound lost ground; 14 gained, most of them platform mounds (up to 12 points). By kind on background (50+ / 70+): mound 5.86 / 2.49, large 0.35 / 0.13, ridge 0.18 / 0.00, platform 0.03 / 0.03. The gate is met.
+  - **Not done:** groups and sameness (milestone 2), rings (milestone 3).
 
 - **What:** three new kinds of possibility beside the mound and the winding ridge. A flat-topped rise of 1 m or more is a "Possible platform mound" and is no longer called a house pad without a stated reason (a road, a well record, a bank beside it, or under 1 m high). Several rises of mixed sizes on one level become one "Group of rises". A ditch that follows a circle, closed or U-shaped, becomes a "Possible ring or enclosure".
 - **Why:** on clean shapes at published Oklahoma sizes, engine 0.10.1 labels both a 69 by 27 m and a 61 m square platform "House or well pad" (scores 32 and 63), lists none of three ring forms, and gives 1.2 m pimple mounds 90 m apart 97 with no flag.

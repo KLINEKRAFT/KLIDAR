@@ -1,3 +1,4 @@
+import type { CandidateKind } from '../scan/kinds.js';
 // One hunt tile through the same scan the phone runs (src/scan/pipeline.ts), for the server worker.
 import { findTiles as usgsTiles, type TileRef } from '../elevation/tiles.js';
 import { assertCoverage, ElevationError, readWindow as readCog, windowBounds, windowForView, type UtmWindow } from '../elevation/read.js';
@@ -29,6 +30,7 @@ export interface HuntCandidateRow {
   evidence: string[];
   alt: string;
   components?: ScoreComponents;
+  kind?: CandidateKind;
 }
 
 export interface TileDeps {
@@ -75,7 +77,7 @@ export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: 
     const found = toCandidates(runPipeline(grid, { minScore, streams, wells, ponds, roads, maxCandidates: TILE_MAX_CANDIDATES }), win.zone);
     const candidates = found.filter((c) => inCore(c.lng, c.lat, tile.core)).map((c) => ({
       lat: c.lat, lng: c.lng, outline: c.outline, score: c.score, height_m: c.riseM, diameter_m: c.diameterM,
-      evidence: c.evidence, alt: c.alt, components: c.components,
+      evidence: c.evidence, alt: c.alt, components: c.components, kind: c.kind,
     }));
     return { candidates, sources: [...new Set(tiles.map((t) => t.project))], skipped };
   } catch (e) {

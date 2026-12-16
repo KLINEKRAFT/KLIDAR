@@ -73,3 +73,20 @@ describe('alternativesFor', () => {
     expect(alternativesFor(parts(), 'Unknown')).toEqual([]);
   });
 });
+
+describe('kinds', () => {
+  it('a platform is form PL and is measured on its flat top and solid footprint', async () => {
+    const { formFor } = await import('../../mcp/klss.js');
+    expect(formFor()).toBe('MD');
+    expect(formFor('mound')).toBe('MD');
+    expect(formFor('large')).toBe('MD');
+    expect(formFor('platform')).toBe('PL');
+    expect(formFor('ring')).toBe('RG');
+    expect(formFor('ridge')).toBe('LN');
+    const c = criteriaFor(parts(), 1.8, 'platform');
+    expect(c.map((x) => x.code)).toEqual(['R1', 'S3', 'M1', 'C1', 'X1']);
+    expect(c.find((x) => x.code === 'M1')?.label).toBe('Flat-top match');
+    expect(c.find((x) => x.code === 'C1')?.label).toBe('Solid footprint');
+    expect(criteriaFor(parts(), 1.8).find((x) => x.code === 'M1')?.label).toBe('Dome match');
+  });
+});

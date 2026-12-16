@@ -1,4 +1,6 @@
 import { domeMatch, flowAccumulation, penalties, scoreBlob, heightFit } from '../../src/scan/score';
+import { PAD_UNSURE } from '../../src/scan/context';
+import { runPipeline } from '../../src/scan/pipeline';
 import { findBlobs } from '../../src/scan/blobs';
 import { riseHeight } from '../../src/scan/relief';
 import { flat, tilted, dome, pad, ridge, bumpField, pitMound, damAcrossValley } from './synth';
@@ -12,6 +14,9 @@ function judge(g: Grid) {
     return { b, pens, kinds: pens.map((p) => p.kind), ...scoreBlob(b, 3, domeMatch(g, b), pens) };
   });
 }
+
+const nearestTo = <T extends { b: { cx: number; cy: number } }>(rs: T[], x: number, y: number): T =>
+  rs.reduce((a, c) => (Math.hypot(c.b.cx - x, c.b.cy - y) < Math.hypot(a.b.cx - x, a.b.cy - y) ? c : a));
 
 test('an isolated dome on a slope scores well with no penalties', () => {
   const [r] = judge(dome(tilted(), 150, 150, 15, 1.5));
@@ -46,10 +51,53 @@ test('an evenly spaced field of small bumps is flagged', () => {
   expect(rs[4].alt).toBe('Pimple mound field');
 });
 
-test('a flat rectangular pad is flagged', () => {
-  const [r] = judge(pad(flat(200, 200), 100, 100, 40, 30, 1));
+test('a low flat rectangular pad is flagged, and says why', () => {
+  const [r] = judge(pad(flat(200, 200), 100, 100, 40, 30, 0.8));
   expect(r.kinds).toContain('flat-pad');
   expect(r.alt).toBe('House or well pad');
+  expect(r.evidence.join('\n')).toMatch(/under 1 m high/);
+});
+
+test('a clean 1.5 m pad with no reason is not called a pad, and says it could be either', () => {
+  const [r] = judge(pad(flat(200, 200), 100, 100, 40, 30, 1.5));
+  expect(r.kinds).not.toContain('flat-pad');
+  expect(r.alt).toBe('Unknown');
+  expect(r.evidence).toContain(PAD_UNSURE);
+});
+
+test('a pad set against a bank is flagged', () => {
+  const g = pad(flat(200, 200), 100, 100, 40, 30, 1.5);
+  for (let row = 0; row <= 81; row++) for (let c = 0; c < 200; c++) g.data[row * 200 + c] += 2;
+  const r = nearestTo(judge(g), 100, 100);
+  expect(r.kinds).toContain('flat-pad');
+  expect(r.evidence.join('\n')).toMatch(/against a bank/);
+});
+
+test('a pad near a mapped road is flagged and names the road', () => {
+  const g = pad(flat(200, 200), 100, 100, 40, 30, 1.5);
+  const blobs = findBlobs(g, riseHeight(g));
+  const b = blobs.reduce((a, c) => (Math.hypot(c.cx - 100, c.cy - 100) < Math.hypot(a.cx - 100, a.cy - 100) ? c : a));
+  const pens = penalties(g, b, blobs, flowAccumulation(g), [], {}, blobs, [{ name: 'Test Rd', line: [[0, 55], [200, 55]] }]);
+  expect(pens.map((p) => p.kind)).toContain('flat-pad');
+  expect(pens.map((p) => p.note).join('\n')).toMatch(/mapped road \d+ m away \(Test Rd\)/);
+});
+
+test('a pad on a state well record is flagged as both', () => {
+  const g = pad(flat(200, 200), 100, 100, 40, 30, 1.5);
+  const blobs = findBlobs(g, riseHeight(g));
+  const b = blobs.reduce((a, c) => (Math.hypot(c.cx - 100, c.cy - 100) < Math.hypot(a.cx - 100, a.cy - 100) ? c : a));
+  const pens = penalties(g, b, blobs, flowAccumulation(g), [{ x: 100, y: 100, label: 'Oil well', name: '' }]);
+  const kinds = pens.map((p) => p.kind);
+  expect(kinds).toContain('mapped-well');
+  expect(kinds).toContain('flat-pad');
+  expect(pens.map((p) => p.note).join('\n')).toMatch(/beside a state well record/);
+});
+
+test('a large tall square pad is not called a house or well pad', () => {
+  const c = runPipeline(pad(flat(400, 400), 200, 200, 61, 61, 5), { minScore: 0 });
+  const k = c.reduce((a, b) => (Math.hypot(b.x - 200, b.y - 200) < Math.hypot(a.x - 200, a.y - 200) ? b : a));
+  expect(k.alt).not.toBe('House or well pad');
+  expect(k.evidence).toContain(PAD_UNSURE);
 });
 
 test('a long ridge is flagged', () => {

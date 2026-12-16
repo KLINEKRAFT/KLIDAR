@@ -2,6 +2,7 @@
 // that says where. No coordinates, outlines, area boxes, lidar project names or road and well names.
 import { areaKm2 } from '../src/hunt/tiles.js';
 import type { ScoreComponents } from '../src/scan/score.js';
+import type { CandidateKind } from '../src/scan/kinds.js';
 import type { Job, JobCandidate, JobManager } from './jobs.js';
 import type { Survey, SurveyManager } from './surveys.js';
 import type { DecisionKind } from './report/data.js';
@@ -19,6 +20,8 @@ export function scrubEvidence(line: string): string {
 
 export interface ReviewCandidate {
   rank: number; score: number; diameter_m: number; height_m: number; alt: string;
+  /** What kind of possibility it is; absent on a scan saved before kinds existed. */
+  kind?: CandidateKind;
   evidence: string[]; components?: ScoreComponents;
   /** The decision saved in the report, if any. */
   decision?: DecisionKind;
@@ -71,7 +74,7 @@ export function jobReview(job: Job, cands: JobCandidate[], name: string, o: Revi
     skipped: job.skipped ?? {},
     candidates: cands.map((c) => {
       const r: ReviewCandidate = {
-        rank: c.rank, score: c.score, diameter_m: round(c.diameter_m, 1), height_m: round(c.height_m, 2), alt: c.alt,
+        rank: c.rank, score: c.score, diameter_m: round(c.diameter_m, 1), height_m: round(c.height_m, 2), alt: c.alt, ...(c.kind ? { kind: c.kind } : {}),
         evidence: c.evidence.map(scrubEvidence), ...(c.components ? { components: c.components } : {}),
       };
       const d = o.decisions?.[pickId(job.id, c)];

@@ -1,5 +1,5 @@
 import { titleFor, measureLine } from '../scan/altText.js';
-import { RIDGE_ALT } from '../scan/ridges.js';
+import { kindOf } from '../scan/kinds.js';
 import type { AppState, Store } from '../state/store';
 import { el, listItem, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
@@ -161,7 +161,7 @@ export function mountHuntsPage(root: HTMLElement, store: Store<AppState>, svc: H
             el('span', { className: 'mono find-num', text: c.id }),
             el('span', { className: 'find-mid' },
               el('span', { className: 'cap', text: c.recorded ? 'Recorded site nearby' : c.alt === 'Unknown' ? 'Possible mound' : titleFor(c.alt) !== 'Possible mound' ? titleFor(c.alt) : `Possible mound · or ${c.alt.toLowerCase()}` }),
-              el('span', { className: 'mono hint', text: c.alt === RIDGE_ALT ? measureLine(c.alt, c.diameterM, c.riseM) : `${c.riseM} m rise · ${c.diameterM} m across` })),
+              el('span', { className: 'mono hint', text: kindOf(c) !== 'mound' ? measureLine(c.alt, c.diameterM, c.riseM, c.kind) : `${c.riseM} m rise · ${c.diameterM} m across` })),
             rows[i].seen ? '' : el('i', { className: 'unseen', attrs: { 'aria-label': 'Not reviewed' } }),
             el('span', { className: 'mono cand-score', text: String(c.score) })));
           r.addEventListener('click', () => openCandidate(h, rows, i));

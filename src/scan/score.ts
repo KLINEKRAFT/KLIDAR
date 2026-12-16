@@ -1,5 +1,5 @@
 import type { Blob } from './blobs.js';
-import type { Penalty, PenaltyKind } from './context.js';
+import { padShaped, PAD_UNSURE, type Penalty, type PenaltyKind } from './context.js';
 
 export { domeMatch } from './template.js';
 export { flowAccumulation, penalties } from './context.js';
@@ -61,28 +61,45 @@ export interface ScoreComponents {
   penalties: { label: string; weight: number }[];
 }
 
-export function scoreBlob(b: Blob, persistence: number, match: number, pens: Penalty[]): { score: number; evidence: string[]; alt: string; components: ScoreComponents } {
+/** The size of a platform's level top, as an evidence line. */
+export const flatTopLine = (b: Blob) => `Flat top about ${Math.round(b.topLengthM)} by ${Math.round(b.topWidthM)} m`;
+
+/**
+ * Score 0 to 100 for a small rise, with its evidence lines. With `sideSlope` given the rise is a
+ * platform: `match` is its flat-top match, roundness reads its solidity, and the evidence words it as one.
+ */
+export function scoreBlob(b: Blob, persistence: number, match: number, pens: Penalty[], sideSlope?: number): { score: number; evidence: string[]; alt: string; components: ScoreComponents } {
   // A hollow deeper than the rise is tall is a rise standing in a pit or pond, not a mound with its ditch.
   const ringed = b.ditch >= DITCH_MIN_M && b.ditchRing >= DITCH_MIN_RING && b.ditch <= b.heightM && b.circularity >= DITCH_MIN_ROUND;
-  const pos = W_PERSIST * Math.min(3, persistence) / 3 + W_MATCH * match + W_ROUND * b.circularity + W_HEIGHT * heightFit(b.heightM);
+  const platform = sideSlope !== undefined;
+  const roundness = platform ? b.solidity : b.circularity;
+  const pos = W_PERSIST * Math.min(3, persistence) / 3 + W_MATCH * match + W_ROUND * roundness + W_HEIGHT * heightFit(b.heightM);
   const neg = pens.reduce((s, p) => s + p.weight, 0);
   const score = Math.round(Math.max(0, Math.min(100, 100 * (pos - neg))));
   const evidence = [
     `Rises ${b.heightM.toFixed(1)} m`,
     `${Math.round(b.diameterM)} m across`,
     `Seen at ${Math.min(3, persistence)} of 3 scales`,
-    `Dome match ${Math.round(match * 100)}%`,
-    `Roundness ${Math.round(b.circularity * 100)}%`,
+    ...(platform ? [
+      `Flat-top match ${Math.round(match * 100)}%`,
+      `Footprint ${Math.round(b.lengthM)} by ${Math.round(b.widthM)} m`,
+      flatTopLine(b),
+      `Sides ${Math.round(sideSlope * 100)}% slope, clear on ${b.clearSides} of 8 sides`,
+    ] : [
+      `Dome match ${Math.round(match * 100)}%`,
+      `Roundness ${Math.round(b.circularity * 100)}%`,
+    ]),
   ];
   if (ringed) evidence.push(`Dip all the way round, ${b.ditch.toFixed(1)} m (noted, not scored)`);
   else if (b.ditch > b.heightM && b.ditchRing >= DITCH_MIN_RING) evidence.push(`Sits in a hollow ${b.ditch.toFixed(1)} m deep`);
   else if (b.ditch > DITCH_MIN_M) evidence.push(`Dip beside it on some sides, ${b.ditch.toFixed(1)} m`);
   for (const p of pens) if (p.note) evidence.push(p.note);
+  if (padShaped(b) && !pens.some((p) => p.kind === 'flat-pad')) evidence.push(PAD_UNSURE);
   const top = [...pens].sort((a, c) => c.weight - a.weight)[0];
   const components: ScoreComponents = {
     persistence: Math.min(3, persistence) / 3,
     match,
-    roundness: b.circularity,
+    roundness,
     height: heightFit(b.heightM),
     penalties: pens.map((p) => ({ label: ALT[p.kind], weight: p.weight })),
   };

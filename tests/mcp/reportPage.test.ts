@@ -17,7 +17,7 @@ const GREY = 'data:image/png;base64,iVBORw0KGgo=';
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
 const pick = (i: number, over: Partial<PickSummary> = {}): PickSummary => ({
-  id: (i + 1).toString(16).padStart(12, '0'), rank: i + 1, score: 90 - i, d: 20 + i, h: 1 + i / 10, alt: 'Natural knoll',
+  id: (i + 1).toString(16).padStart(12, '0'), rank: i + 1, score: 90 - i, d: 20 + i, h: 1 + i / 10, alt: 'Natural knoll', kind: 'mound',
   fx: 0.1, fy: 0.1, ...over,
 });
 
@@ -121,6 +121,27 @@ describe('reportPage', () => {
     sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     expect(rows(doc).map((r) => r.getAttribute('data-id'))).toEqual(['000000000002']);
     expect(visibleRings(doc)).toHaveLength(1);
+  });
+
+  it('the kind filter lists only the kinds present and hides the other picks', () => {
+    const { dom, doc } = load(data([
+      pick(0, { kind: 'mound' }), pick(1, { kind: 'platform', title: 'Possible platform mound', alt: 'Unknown' }),
+      pick(2, { kind: 'ring', title: 'Possible ring or enclosure', alt: 'Possible ring or enclosure' }), pick(3),
+    ]));
+    const sel = doc.getElementById('kind') as HTMLSelectElement;
+    expect(sel.closest('.controls')!.textContent).toMatch(/LOOK-ALIKE[\s\S]*KIND/);
+    expect([...sel.options].map((o) => o.value)).toEqual(['', 'mound', 'platform', 'ring']);
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['All', 'Mound (2)', 'Platform (1)', 'Ring (1)']);
+    expect(rows(doc).find((r) => r.getAttribute('data-id') === '000000000002')!.textContent).toContain('Possible platform mound');
+    expect(rows(doc).find((r) => r.getAttribute('data-id') === '000000000002')!.textContent).not.toContain('Unknown');
+    sel.value = 'platform';
+    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    expect(rows(doc).map((r) => r.getAttribute('data-id'))).toEqual(['000000000002']);
+  });
+
+  it('the look-alike filter leaves out labels that are a pick\'s own name', () => {
+    const { doc } = load(data([pick(0, { alt: 'Pond dam' }), pick(1, { kind: 'ring', title: 'Possible ring or enclosure', alt: 'Possible ring or enclosure' })]));
+    expect([...(doc.getElementById('alt') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['', 'Pond dam']);
   });
 
   it('a list of 5,000 picks renders fewer than 80 rows', () => {

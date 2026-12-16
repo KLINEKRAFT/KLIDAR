@@ -93,3 +93,13 @@ describe('KLSS on the report data', () => {
     expect(data.picks[0].kla).toBe('KLA-26-0001-02');
   });
 });
+
+describe('summarise kinds', () => {
+  it('gives each pick its kind, mound when the saved row has none, and a title for other kinds', () => {
+    const s = summarise(job, [{ ...cand(1, 72, 20.25, 10.5), kind: 'platform' }, cand(2, 55, 20.75, 10.25)]);
+    expect(s[0].kind).toBe('platform');
+    expect(s[0].title).toBe('Possible platform mound');
+    expect(s[1].kind).toBe('mound');
+    expect(s[1].title).toBeUndefined();
+  });
+});

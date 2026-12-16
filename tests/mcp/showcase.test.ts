@@ -84,6 +84,16 @@ describe('mainDoubt', () => {
   });
 });
 
+describe('mainDoubt for other kinds', () => {
+  it('is empty for a ring, group or ridge, and names flat-top match for a platform', async () => {
+    const { RING_ALT, GROUP_ALT } = await import('../../src/scan/kinds');
+    const { RIDGE_ALT } = await import('../../src/scan/ridges');
+    for (const alt of [RING_ALT, GROUP_ALT, RIDGE_ALT]) expect(mainDoubt(cand(1, 70, { alt, components: undefined }), undefined, undefined)).toBe('');
+    expect(mainDoubt(cand(1, 70, { kind: 'platform', components: parts(1, 0.2, 0.9, 0.9) }), undefined, undefined)).toBe('Flat-top match is the weak part, at 20%.');
+    expect(mainDoubt(cand(1, 70, { kind: 'platform', components: parts(1, 0.9, 0.43, 0.9) }), undefined, undefined)).toBe('Solid footprint is the weak part, at 43%.');
+  });
+});
+
 describe('wordsFor', () => {
   it('writes small counts in words and larger ones in digits', () => {
     expect(wordsFor(0)).toBe('Zero');
@@ -208,7 +218,7 @@ describe('buildShowcaseData', () => {
     expect(data.rest.find((r) => r.rank === 7)!.thumb).toMatch(/^data:image\/png;base64,/);
     expect(data.rest.find((r) => r.rank === 8)!.thumb).toBeUndefined();
     expect(data.ledger).toHaveLength(13);
-    expect(data.ledger[0]).toEqual({ rank: 1, score: 99, d: 40, h: 2.3, alt: 'Unknown' });
+    expect(data.ledger[0]).toEqual({ rank: 1, score: 99, d: 40, h: 2.3, alt: 'none' });
   });
 
   it('puts one rise in words as One and caps the rest at 24', async () => {

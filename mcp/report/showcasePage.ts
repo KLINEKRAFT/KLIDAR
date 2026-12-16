@@ -10,6 +10,7 @@ import { STRONG_SCORE } from '../live/snapshot.js';
 import { CLASS_RULE, FORM_NAMES, KLSS_FOOTER, KLSS_VERSION, formFor, type Alternative, type Criterion } from '../klss.js';
 import { POINT_VIEW_CSS, POINT_VIEW_JS } from './page.js';
 import { esc, safeJson } from './html.js';
+import { lookAlikeCell, lookAlikeWord, ownName } from '../report.js';
 import type { Chapter, ShowcaseData } from './showcase.js';
 
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
@@ -18,7 +19,8 @@ const OPENING = 'Every item here is a possibility picked out of 1 m lidar by sha
 const TURN_MS = 80_000;
 
 const size = (c: { d: number; h: number }) => `${c.d} m across, ${c.h} m high`;
-const line = (c: Chapter) => `rank ${c.rank} · score ${c.score}${c.held ? ', held' : ''} · look-alike: ${c.alt}`;
+/** A ridge, ring or group is named by its label; anything else gives its look-alike, or none. */
+const line = (c: Chapter) => `rank ${c.rank} · score ${c.score}${c.held ? ', held' : ''} · ${ownName(c) ? lookAlikeCell(c) : `look-alike: ${lookAlikeWord(c)}`}`;
 const ll = (p: [number, number]) => `${p[0].toFixed(5)}, ${p[1].toFixed(5)}`;
 const img = (src: string, alt: string, cls = '') => `<img${cls ? ` class="${cls}"` : ''} src="${esc(src)}" alt="${esc(alt)}">`;
 
@@ -55,7 +57,7 @@ function altsHtml(list: Alternative[] | undefined): string {
 
 function chapterHtml(c: Chapter, i: number): string {
   const ev = c.evidence.map((e) => `<li>${esc(e)}</li>`).join('');
-  const form = formFor();
+  const form = formFor(c.kind);
   return `<section class="chapter ${i % 2 ? 'right' : 'left'}" aria-label="Chapter ${c.n}">
   <div class="cmain">
     ${swipe(c)}

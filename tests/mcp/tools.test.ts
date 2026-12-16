@@ -275,3 +275,30 @@ describe('small report details', () => {
     expect(edge).toBeGreaterThanOrEqual(middle * 0.97);
   });
 });
+
+describe('candidate lines by kind', () => {
+  const base = { rank: 3, tile: 0, lat: 30.1, lng: -100.1, score: 60, outline: [] as [number, number][], height_m: 0.6, diameter_m: 40, evidence: [] };
+  it('a ring says what it is and its size, with no look-alike', async () => {
+    const { candidateLine } = await import('../../mcp/report');
+    const { surveyLine } = await import('../../mcp/surveyTools');
+    const { RING_ALT } = await import('../../src/scan/kinds');
+    const ring = { ...base, alt: RING_ALT };
+    for (const l of [candidateLine(ring), surveyLine({ ...ring, area: 'A', jobId: 'j', overall: 1 })]) {
+      expect(l).toContain('Possible ring or enclosure, 40 m across \u00b7 ditch 0.6 m');
+      expect(l).not.toContain('look-alike: Possible ring');
+    }
+  });
+  it('a mound names its look-alike, or none', async () => {
+    const { candidateLine } = await import('../../mcp/report');
+    const { surveyLine } = await import('../../mcp/surveyTools');
+    expect(candidateLine({ ...base, alt: 'Pond dam' })).toContain('look-alike: Pond dam');
+    expect(candidateLine({ ...base, alt: 'Unknown' })).toContain('look-alike: none');
+    expect(surveyLine({ ...base, alt: 'Unknown', area: 'A', jobId: 'j', overall: 1 })).toContain('look-alike: none');
+  });
+  it('a platform gives its title and keeps its look-alike line', async () => {
+    const { candidateLine } = await import('../../mcp/report');
+    const l = candidateLine({ ...base, alt: 'Unknown', kind: 'platform', height_m: 1.8, diameter_m: 50 });
+    expect(l).toContain('Possible platform mound, 50 m across \u00b7 rise 1.8 m');
+    expect(l).toContain('look-alike: none');
+  });
+});

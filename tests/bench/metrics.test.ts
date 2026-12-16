@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { matchLabels, summarize, type AreaResult } from '../../bench/metrics';
+import { backgroundByKind, matchLabels, summarize, type AreaResult } from '../../bench/metrics';
 
 const label = (name: string, x: number, y: number, radiusM = 10) => ({ name, x, y, radiusM });
 const cand = (x: number, y: number, score: number) => ({ x, y, score });
@@ -46,5 +46,19 @@ describe('summarize', () => {
 
   it('has no separation figure without both sides', () => {
     expect(summarize([areas[0]], [50]).separation).toBeNull();
+  });
+});
+
+describe('backgroundByKind', () => {
+  it('counts background possibilities per km2 by kind at the cut', () => {
+    const areas = [
+      { kind: 'background', km2: 1, candidates: [{ score: 60, kind: 'ring' }, { score: 40, kind: 'group' }] },
+      { kind: 'background', km2: 3, candidates: [{ score: 60, kind: 'ring' }] },
+      { kind: 'sites', km2: 2, candidates: [{ score: 90, kind: 'ring' }] },
+    ];
+    expect(backgroundByKind(areas)).toEqual({ ring: 0.5 });
+  });
+  it('counts a saved candidate with no kind as a mound', () => {
+    expect(backgroundByKind([{ kind: 'background', km2: 2, candidates: [{ score: 70 }] }])).toEqual({ mound: 0.5 });
   });
 });

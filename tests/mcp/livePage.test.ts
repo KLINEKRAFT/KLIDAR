@@ -132,10 +132,20 @@ describe('livePage', () => {
     const c = (score: number, alt: string) => ({ area: 0, tile: 2, x: 0.8, y: 0.2, score, diameter_m: 20, height_m: 1, alt });
     source().emit('snapshot', snapshot({ candidates: [c(90, 'Unknown'), c(80, 'Possible effigy or linear earthwork'), c(70, '')] }));
     expect([...doc.querySelectorAll('#best .ba')].map((e) => e.textContent)).toEqual([
-      'Area one', 'Area one \u00b7 or possible effigy or linear earthwork', 'Area one',
+      'Area one', 'Area one', 'Area one',
     ]);
     expect(doc.getElementById('best')!.textContent).not.toContain('Unknown');
     expect(doc.getElementById('best')!.textContent).not.toContain('like ');
+  });
+
+  it('gives no look-alike for a ridge, ring or group, which carry their own name, and words a platform', () => {
+    const { doc, source } = load();
+    const c = (score: number, alt: string, kind?: string) => ({ area: 0, tile: 2, x: 0.8, y: 0.2, score, diameter_m: 20, height_m: 1, alt, ...(kind ? { kind } : {}) });
+    source().emit('snapshot', snapshot({ candidates: [c(90, 'Possible ring or enclosure'), c(80, 'Group of rises'), c(70, 'Possible effigy or linear earthwork'), c(60, 'Pond dam', 'platform')] as never }));
+    expect([...doc.querySelectorAll('#best .ba')].map((e) => e.textContent)).toEqual(['Area one', 'Area one', 'Area one']);
+    expect([...doc.querySelectorAll('#best .bd')].map((e) => e.textContent)).toEqual([
+      'Possible ring or enclosure, 20 m across', 'Group of rises, 20 m across', 'Possible effigy or linear earthwork, 20 m across',
+    ]);
   });
 
   it('says it is pausing from the moment Pause is pressed until the state changes', async () => {

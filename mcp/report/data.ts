@@ -3,6 +3,8 @@
 import { areaKm2 } from '../../src/hunt/tiles.js';
 import type { ScoreComponents } from '../../src/scan/score.js';
 import { fmtKm2 } from '../report.js';
+import { kindOf, type CandidateKind } from '../../src/scan/kinds.js';
+import { titleFor } from '../../src/scan/altText.js';
 import type { Job, JobCandidate } from '../jobs.js';
 import { STRONG_SCORE } from '../live/snapshot.js';
 import type { PointPatch } from '../lidarPoints.js';
@@ -42,7 +44,8 @@ export const REJECT_REASONS: { key: string; label: string }[] = [
 ];
 
 /** kla is the pick's KLSS number and cls its class; sr is its rank within its own scan, on a survey's picks. */
-export interface PickSummary { id: string; rank: number; score: number; d: number; h: number; alt: string; fx: number; fy: number; area?: number; decision?: DecisionKind; reason?: string; cls?: KlssClass; kla?: string; sr?: number }
+/** `kind` is what the pick is; `title` names a pick that is not a plain rise (a platform, ridge, ring or group). */
+export interface PickSummary { id: string; rank: number; score: number; d: number; h: number; alt: string; kind: CandidateKind; title?: string; fx: number; fy: number; area?: number; decision?: DecisionKind; reason?: string; cls?: KlssClass; kla?: string; sr?: number }
 
 export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; surface?: HeightPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; note?: string; coords?: [number, number]; pending?: ('points' | 'aerial')[]; criteria?: Criterion[]; alts?: Alternative[] }
 
@@ -54,12 +57,18 @@ export interface DecisionCounts { reviewed: number; keep: number; unsure: number
 /** A scan's facts, or a survey's with its review count and one line per area. */
 export interface ReportData { kind: 'scan' | 'survey'; id: string; facts: ReportFacts | SurveyFacts; overview: string; overviewAerial?: string; aspect: number; picks: PickSummary[]; details: Record<string, PickDetail>; reasons: { key: string; label: string }[]; coordinates: boolean; written: string; counts?: DecisionCounts }
 
+/** A pick's kind, and its title when it is not a plain rise or large rise. */
+export function kindFields(c: { alt: string; kind?: CandidateKind }): { kind: CandidateKind; title?: string } {
+  const kind = kindOf(c);
+  return kind === 'mound' || kind === 'large' ? { kind } : { kind, title: titleFor(c.alt, kind) };
+}
+
 export function summarise(job: Job, cands: JobCandidate[], decisions?: Record<string, { decision: DecisionKind; reason?: string }>): PickSummary[] {
   const a = job.area;
   return cands.map((c) => {
     const id = pickId(job.id, c);
     const s: PickSummary = {
-      id, rank: c.rank, score: c.score, d: Math.round(c.diameter_m), h: Math.round(c.height_m * 10) / 10, alt: c.alt,
+      id, rank: c.rank, score: c.score, d: Math.round(c.diameter_m), h: Math.round(c.height_m * 10) / 10, alt: c.alt, ...kindFields(c),
       fx: (c.lng - a.west) / (a.east - a.west), fy: (a.north - c.lat) / (a.north - a.south),
       cls: classOf(c),
     };

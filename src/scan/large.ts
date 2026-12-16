@@ -2,7 +2,7 @@
 // natural swells around them by being tall and steep-sided, so those two carry most of the score.
 import type { Grid } from './grid.js';
 import type { Blob } from './blobs.js';
-import type { Penalty, PenaltyKind } from './context.js';
+import { padShaped, PAD_UNSURE, type Penalty, type PenaltyKind } from './context.js';
 import { ALT } from './score.js';
 
 /** Widest footprint (equivalent diameter) judged as a large rise. */
@@ -60,6 +60,7 @@ export function scoreLarge(b: Blob, slope: number, match: number, pens: Penalty[
   ];
   if (b.flatTop > 0.3) evidence.push('Flat top');
   for (const p of kept) if (p.note) evidence.push(p.note);
+  if (padShaped(b) && !kept.some((p) => p.kind === 'flat-pad')) evidence.push(PAD_UNSURE);
   const top = [...kept].sort((a, c) => c.weight - a.weight)[0];
   const raw = Math.round(clamp(pos - neg) * 100);
   if (raw > LARGE_MAX_SCORE) evidence.push(`Score held at ${LARGE_MAX_SCORE}: large rises get fewer checks than small ones`);

@@ -116,3 +116,38 @@ describe('core footprint', () => {
     expect(findBlobs(g, rise, 0.4, undefined, undefined, true)[0].diameterM).toBeCloseTo(findBlobs(g, rise, 0.4)[0].diameterM, 5);
   });
 });
+
+const nearest = (bs: ReturnType<typeof blobsOf>, x: number, y: number) =>
+  bs.reduce((a, b) => (Math.hypot(b.cx - x, b.cy - y) < Math.hypot(a.cx - x, a.cy - y) ? b : a));
+
+test('a flat oblong pad: length, width, level top, solidity, clear sides and axis', () => {
+  const b = nearest(blobsOf(pad(flat(200, 200), 100, 100, 69, 27, 1.8)), 100, 100);
+  expect(Math.abs(b.lengthM - 69)).toBeLessThanOrEqual(3);
+  expect(Math.abs(b.widthM - 27)).toBeLessThanOrEqual(3);
+  expect(b.topLengthM).toBeGreaterThan(55);
+  expect(b.topWidthM).toBeGreaterThan(18);
+  expect(b.solidity).toBeGreaterThan(0.9);
+  expect(b.clearSides).toBe(8);
+  expect(Math.abs(Math.sin(b.axisRad))).toBeLessThan(0.1);
+});
+
+test('a dome stands clear all round and has no wide level top', () => {
+  const b = nearest(blobsOf(dome(flat(), 100, 100, 15, 1.5)), 100, 100);
+  expect(b.clearSides).toBe(8);
+  expect(b.solidity).toBeGreaterThan(0.9);
+  expect(b.topLengthM).toBeLessThan(0.6 * b.lengthM);
+});
+
+test('a pad set against a bank is not clear on every side', () => {
+  const g = pad(flat(200, 200), 100, 100, 30, 30, 1.5);
+  for (let r = 0; r <= 81; r++) for (let c = 0; c < 200; c++) g.data[r * 200 + c] += 2;
+  const b = nearest(blobsOf(g), 100, 100);
+  expect(b.clearSides).toBeLessThanOrEqual(6);
+});
+
+test('an L-shaped rise is not solid', () => {
+  const g = pad(flat(200, 200), 100, 80, 40, 12, 1.5);
+  pad(g, 86, 100, 12, 40, 1.5);
+  const b = nearest(blobsOf(g), 95, 110);
+  expect(b.solidity).toBeLessThan(0.8);
+});
