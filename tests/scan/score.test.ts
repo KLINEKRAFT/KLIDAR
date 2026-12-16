@@ -136,3 +136,23 @@ test('height earns full marks from 1 to 8 m, half at 10 m and none from 12 m', (
   expect(heightFit(0.5)).toBeCloseTo(0.5, 6);
   expect(heightFit(0.8)).toBeCloseTo(0.8, 6);
 });
+
+test('a complete ring hollow adds RING_POINTS and a flag; a ring with a gap, or deeper than the rise, adds nothing', async () => {
+  const { RING_POINTS } = await import('../../src/scan/score');
+  const g = dome(flat(), 100, 100, 15, 1.5);
+  const [base] = findBlobs(g, riseHeight(g));
+  const b = { ...base, heightM: 1, circularity: 0.8 };
+  const none = scoreBlob({ ...b, ditch: 0, ditchRing: 0 }, 3, 0.8, []);
+  const full = scoreBlob({ ...b, ditch: 0.3, ditchRing: 1 }, 3, 0.8, []);
+  const gap = scoreBlob({ ...b, ditch: 0.3, ditchRing: 7 / 8 }, 3, 0.8, []);
+  const pit = scoreBlob({ ...b, ditch: 1.4, ditchRing: 1 }, 3, 0.8, []);
+  expect(RING_POINTS).toBeGreaterThan(0);
+  expect(full.score).toBe(Math.min(100, none.score + RING_POINTS));
+  expect(full.components.flags).toEqual(['ring-hollow']);
+  expect(full.components.ditch).toBe(1);
+  expect(gap.score).toBe(none.score);
+  expect(gap.components.flags).toBeUndefined();
+  expect(gap.evidence.some((e) => /noted, not scored/.test(e))).toBe(true);
+  expect(pit.score).toBe(none.score);
+  expect(pit.components.flags).toBeUndefined();
+});

@@ -209,13 +209,14 @@ test('a road does not count against a rise far from it, or against a larger moun
   expect(runPipeline(big, { roadsUtm: [close] })[0].alt).toBe('Unknown');
 });
 
-test('a dip all the way round a rise is noted but never adds to its score; a dip on one side is not noted', () => {
+test('a dip all the way round a rise adds to its score and is flagged as a possible feeder ring; a dip on one side is not noted', () => {
   const base = () => dome(flat(300, 300), 150, 150, 9, 0.5);
   const plain = runPipeline(base())[0];
   const ringed = runPipeline(ditch(base(), 150, 150, 10, 13, 0.4))[0];
-  expect(ringed.score).toBeLessThanOrEqual(plain.score);
-  expect(ringed.evidence.some((e) => /Dip all the way round, 0\.\d m \(noted, not scored\)/.test(e))).toBe(true);
-  expect(ringed.components!.ditch).toBeUndefined();
+  expect(ringed.score).toBeGreaterThan(plain.score);
+  expect(ringed.evidence.some((e) => /Dip all the way round, 0\.\d m; cattle wear the same ring round a feeder/.test(e))).toBe(true);
+  expect(ringed.components!.flags).toEqual(['ring-hollow']);
+  expect(plain.components!.flags).toBeUndefined();
   // The same dip, but only on the west side.
   const half = base();
   for (let r = 0; r < half.h; r++) for (let c = 0; c < 150; c++) {

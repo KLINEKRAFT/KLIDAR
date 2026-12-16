@@ -18,6 +18,12 @@ export const DITCH_MIN_M = 0.15;
 export const DITCH_MIN_RING = 0.75;
 /** The ditch only counts round a rise at least this round; a dip round a ragged shape is usually a pit edge. */
 export const DITCH_MIN_ROUND = 0.4;
+/**
+ * Points for a ring with no gap: dipping in all 8 directions, no deeper than the rise is tall, round a round
+ * rise. Since engine 0.12.2 such a ring is scored again, with flag 'ring-hollow' and a warning in the evidence,
+ * because cattle wear the same ring round a feeder or bale. A ring with any gap is still only noted.
+ */
+export const RING_POINTS = 6;
 
 export const ALT: Record<PenaltyKind, string> = {
   drainage: 'Pond dam',
@@ -56,8 +62,10 @@ export interface ScoreComponents {
   match: number;
   roundness: number;
   height: number;
-  /** Only on scans from engine 0.7.0, which scored a ditch all round. Later engines note it without scoring it. */
+  /** 1 when a ring with no gap was scored (engine 0.7.0, and 0.12.2 on); absent when none was. */
   ditch?: number;
+  /** Warnings that change how to read the score: 'ring-hollow', a ring that may be worn round a feeder. */
+  flags?: string[];
   penalties: { label: string; weight: number }[];
   /** Set on large rises, which are scored on other parts; the four above are 0 there and must not be averaged or drawn. */
   large?: { steep: number; tall: number; compact: number; match: number; platform: number };
@@ -75,7 +83,8 @@ export function scoreBlob(b: Blob, persistence: number, match: number, pens: Pen
   const ringed = b.ditch >= DITCH_MIN_M && b.ditchRing >= DITCH_MIN_RING && b.ditch <= b.heightM && b.circularity >= DITCH_MIN_ROUND;
   const platform = sideSlope !== undefined;
   const roundness = platform ? b.solidity : b.circularity;
-  const pos = W_PERSIST * Math.min(3, persistence) / 3 + W_MATCH * match + W_ROUND * roundness + W_HEIGHT * heightFit(b.heightM);
+  const complete = ringed && b.ditchRing >= 1;
+  const pos = W_PERSIST * Math.min(3, persistence) / 3 + W_MATCH * match + W_ROUND * roundness + W_HEIGHT * heightFit(b.heightM) + (complete ? RING_POINTS / 100 : 0);
   const neg = pens.reduce((s, p) => s + p.weight, 0);
   const score = Math.round(Math.max(0, Math.min(100, 100 * (pos - neg))));
   const evidence = [
@@ -92,7 +101,8 @@ export function scoreBlob(b: Blob, persistence: number, match: number, pens: Pen
       `Roundness ${Math.round(b.circularity * 100)}%`,
     ]),
   ];
-  if (ringed) evidence.push(`Dip all the way round, ${b.ditch.toFixed(1)} m (noted, not scored)`);
+  if (complete) evidence.push(`Dip all the way round, ${b.ditch.toFixed(1)} m; cattle wear the same ring round a feeder or bale`);
+  else if (ringed) evidence.push(`Dip all the way round, ${b.ditch.toFixed(1)} m (noted, not scored)`);
   else if (b.ditch > b.heightM && b.ditchRing >= DITCH_MIN_RING) evidence.push(`Sits in a hollow ${b.ditch.toFixed(1)} m deep`);
   else if (b.ditch > DITCH_MIN_M) evidence.push(`Dip beside it on some sides, ${b.ditch.toFixed(1)} m`);
   for (const p of pens) if (p.note) evidence.push(p.note);
@@ -104,6 +114,7 @@ export function scoreBlob(b: Blob, persistence: number, match: number, pens: Pen
     roundness,
     height: heightFit(b.heightM),
     penalties: pens.map((p) => ({ label: ALT[p.kind], weight: p.weight })),
+    ...(complete ? { ditch: 1, flags: ['ring-hollow'] } : {}),
   };
   return { score, evidence, alt: top ? ALT[top.kind] : 'Unknown', components };
 }
