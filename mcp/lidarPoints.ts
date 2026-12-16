@@ -4,6 +4,7 @@ import { coveringDatasets } from '../api/pointclouds.js';
 import { readPointsInBox, type LazModule } from '../src/pointcloud/read.js';
 import { classGroup, LAYER_ORDER, type ClassGroup } from '../src/pointcloud/colors.js';
 import type { PointSet } from '../src/pointcloud/types.js';
+import { terrainOf } from '../src/pointcloud/terrain.js';
 import type { JobCandidate } from './jobs.js';
 import { LOOKUP_TIMEOUT_MS, POINTS_TIMEOUT_MS, timedFetch } from '../src/elevation/deadline.js';
 
@@ -27,6 +28,15 @@ export interface PointPatch {
   cls: string;
   /** Uint8: brightness of the return, 255 at the usual maximum. */
   int: string;
+  /** Uint8: 1 where the point is ground, from the terrain worked out after reading. Absent in older saved points. */
+  gnd?: string;
+  /** Int8: centimetres above (or below) the ground within 15 m, held to plus or minus 1.27 m. */
+  rel?: string;
+  /** The ground's height range, metres above the low end, so the height ramp can leave the canopy out. */
+  gLoM?: number;
+  gHiM?: number;
+  /** Share of 1 m cells where the lidar saw ground, 0 to 1. */
+  seen?: number;
 }
 
 /**
@@ -52,7 +62,11 @@ export function packPoints(p: PointSet): PointPatch {
     cls[i] = LAYER_ORDER.indexOf(classGroup(p.cls[i]));
     int[i] = Math.max(0, Math.min(255, Math.round((p.intensity[i] / (p.iMax || 1)) * 255)));
   }
+  const t = p.terrain && p.terrain.ground.length === p.n ? p.terrain : null;
+  const ground = t ? { gnd: b64(t.ground), rel: b64(Int8Array.from(t.relief, (r) => Math.max(-127, Math.min(127, Math.round(r * 100))))),
+    gLoM: Math.round(Math.max(0, t.gMin - p.zMin) * 100) / 100, gHiM: Math.round(Math.max(0, t.gMax - p.zMin) * 100) / 100, seen: Math.round(t.groundSeen * 1000) / 1000 } : {};
   return {
+    ...ground,
     n: p.n, halfM: Math.round(half * 100) / 100, riseM: Math.round(Math.max(0, p.zMax - p.zMin) * 100) / 100,
     dataset: p.dataset, year: p.year, xy: b64(xy), z: b64(z), cls: b64(cls), int: b64(int),
   };
@@ -88,6 +102,7 @@ export async function lidarPoints(c: Pick<JobCandidate, 'lat' | 'lng'>): Promise
       if (p.n < MIN_POINTS) { fewest = Math.min(fewest, p.n); continue; }
       p.dataset = d.name;
       p.year = d.year;
+      p.terrain = terrainOf(p);
       return packPoints(p);
     }
     why(failed === sets.length ? `the point files could not be read (${failed} dataset${failed === 1 ? '' : 's'} tried)` : `too few points in the box (${fewest})`);

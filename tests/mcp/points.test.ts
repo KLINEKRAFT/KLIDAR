@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { packPoints, CLASS_GROUPS } from '../../mcp/lidarPoints';
 import type { PointSet } from '../../src/pointcloud/types';
+import { terrainOf } from '../../src/pointcloud/terrain';
 
 const set = (over: Partial<PointSet> = {}): PointSet => ({
   n: 4,
@@ -39,4 +40,31 @@ describe('lidar points packed for the report page', () => {
     const p = packPoints(set());
     for (const s of [p.xy, p.z, p.cls, p.int]) expect(s).toMatch(/^[A-Za-z0-9+/=]+$/);
   });
+
+  it('carries no ground fields when the points have no terrain', () => {
+    const p = packPoints(set());
+    expect(p.gnd).toBeUndefined();
+    expect(p.rel).toBeUndefined();
+  });
+
+  it('carries the ground flag, local relief in centimetres and the ground height range when there is terrain', () => {
+    // A flat ground grid at 140 m with a tree standing 9 m over it.
+    const xs: number[] = [], ys: number[] = [], zs: number[] = [], cs: number[] = [];
+    for (let y = -10; y < 10; y++) for (let x = -10; x < 10; x++) { xs.push(x + 0.5); ys.push(y + 0.5); zs.push(140 + (x === 0 && y === 0 ? 0.6 : 0)); cs.push(2); }
+    xs.push(4.5); ys.push(4.5); zs.push(149); cs.push(1);
+    const q = set({ n: xs.length, x: Float32Array.from(xs), y: Float32Array.from(ys), z: Float32Array.from(zs), intensity: new Uint16Array(xs.length), cls: Uint8Array.from(cs), zMin: 140, zMax: 149 });
+    q.terrain = terrainOf(q, { radiusM: 5 });
+    const p = packPoints(q);
+    const g = u8(p.gnd!);
+    expect(g).toHaveLength(q.n);
+    expect(g[0]).toBe(1);
+    expect(g[q.n - 1]).toBe(0);
+    const rel = new Int8Array(Buffer.from(p.rel!, 'base64'));
+    expect(rel[10 * 20 + 10]).toBeGreaterThan(50);
+    expect(Math.abs(rel[0])).toBeLessThan(10);
+    expect(p.gLoM).toBeCloseTo(0, 1);
+    expect(p.gHiM!).toBeLessThan(1);
+    expect(p.seen).toBe(1);
+  });
 });
+
