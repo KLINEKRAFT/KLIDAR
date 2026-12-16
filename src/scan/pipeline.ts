@@ -10,6 +10,7 @@ import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
 import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
+import { boxSums, scalesSeen } from './scales.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -59,9 +60,9 @@ export interface PipelineOptions {
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
 export const ENGINE_VERSION = '0.10.3';
 
+/** Fixed relief radii, read by the penalties. "Seen at scales" uses radii tied to each rise's size (scales.ts). */
 export const RELIEF_RADII = [5, 15, 36] as const;
-/** Relief at a rise's centre that counts as "seen" at a scale. */
-export const PERSIST_M = 0.25;
+export { PERSIST_M } from './scales.js';
 export const MIN_SCORE = 30;
 export const MAX_CANDIDATES = 20;
 /** Most large rises (over 60 m) added to a scan's list. Five cut off real platform mounds at Moundville, where one scan holds more than that. */
@@ -144,13 +145,11 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   check();
 
   onStep('rank', 85);
+  const sums = boxSums(g);
   const out: ScanCandidate[] = [];
   for (const b of blobs) {
     if (claimed(b)) continue;
-    const col = Math.min(g.w - 1, Math.max(0, Math.floor((b.cx - g.x0) / g.cell)));
-    const row = Math.min(g.h - 1, Math.max(0, Math.floor((g.y0 - b.cy) / g.cell)));
-    const ci = row * g.w + col;
-    const persistence = reliefs.filter((r) => r[ci] > PERSIST_M).length;
+    const persistence = scalesSeen(sums, g, b, rise);
     const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads, { r15: reliefs[1], r36: reliefs[2] }));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
