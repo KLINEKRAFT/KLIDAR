@@ -59,7 +59,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.11.0';
+export const ENGINE_VERSION = '0.11.1';
 
 /** Fixed relief radii the penalties read (the crowd and hollow checks). "Seen at scales" uses radii tied to each rise's size (scales.ts). */
 export const RELIEF_RADII = [15, 36] as const;
@@ -167,13 +167,14 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded }, fp: footprint(b.cells, g.w), large: true });
   }
-  // One mound can be traced twice (a core and a split part, or by both passes); copies go before
-  // either list is cut, so a copy never takes a place in it.
-  const unique = dropDuplicates(scored, (s) => s.fp, (s) => s.c.score);
-  const out = unique.filter((s) => !s.large).map((s) => s.c).sort((a, b) => b.score - a.score);
+  // One mound can be traced twice within a pass (a core and a split part); copies go before the
+  // list is cut, so a copy never takes a place in it. Rises from different passes are never merged:
+  // a small mound standing on a large platform is a mound of its own.
+  const unique = (large: boolean) => dropDuplicates(scored.filter((s) => s.large === large), (s) => s.fp, (s) => s.c.score);
+  const out = unique(false).map((s) => s.c).sort((a, b) => b.score - a.score);
   // Large rises are few and are judged on their own scale, so they are added after the cut
   // and never take a small rise's place in the list.
-  const big = unique.filter((s) => s.large).map((s) => s.c).sort((a, b) => b.score - a.score);
+  const big = unique(true).map((s) => s.c).sort((a, b) => b.score - a.score);
   // A ridge is judged on its length and bends, and like a large rise never takes a small rise's place.
   const winding: ScanCandidate[] = [];
   for (const r of ridges) {

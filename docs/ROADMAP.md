@@ -342,7 +342,7 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 
   Against 0.10.3 no labelled mound loses its 50+ or 70+ standing; one that scored 38 is now missed. Background at 70+ rises by 1.4 per km2, past the design's 0.2 gate; Colin accepted that for the extra mounds at 70+ (2026-12-16). Almost all of it comes from the scale fix.
 - **Two duplicate rules:** 0.10.3's `dropRepeats` (centre inside the smaller rise, within one pass) still runs after the shared-footprint rule, which works across passes.
-- **The cost:** a small mound standing on a large platform shares all its cells with the platform, so only the higher-scoring of the two is listed.
+- **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
 ## Survey folders (built 2026-12-15, Mac connector)
