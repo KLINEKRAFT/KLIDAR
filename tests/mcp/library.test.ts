@@ -126,6 +126,9 @@ describe('review export', () => {
     const r = jobReview(jobs.get(lone)!, jobs.candidates(lone), 'Scan');
     expect(r.area_km2).toBeGreaterThan(0);
     expect(r.candidates[0]).toMatchObject({ rank: 1, score: 71, diameter_m: 22, height_m: 1.2, alt: 'Roadside fill or spoil' });
+    expect(r.candidates[0].kind).toBeUndefined();
+    const kinds = jobReview(jobs.get(lone)!, jobs.candidates(lone).map((c) => ({ ...c, kind: 'platform' as const })), 'Scan');
+    expect(kinds.candidates[0].kind).toBe('platform');
   });
 });
 

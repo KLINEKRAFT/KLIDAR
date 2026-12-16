@@ -3,6 +3,12 @@
 // the event feed and tile images of its own survey, by token, and every position it is given is
 // already projected into page units: it never holds latitude or longitude.
 
+import { GROUP_ALT, RING_ALT } from '../../src/scan/kinds.js';
+import { RIDGE_ALT } from '../../src/scan/ridges.js';
+
+/** Labels that name what a pick is, not a look-alike. Saved rows from before kinds carry only the label. Plain words, safe in the script. */
+const OWN_NAMES = [RIDGE_ALT, RING_ALT, GROUP_ALT];
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** Slow contour rings for the background, the same every time. */
@@ -272,8 +278,11 @@ const JS = `
     if ($('note').classList.contains('calm')) note('');
   }
 
-  /** The look-alike, worded as the report words it; nothing for 'Unknown' (no look-alike flagged). */
-  function lookAlike(alt) { return alt && alt !== 'Unknown' ? 'or ' + String(alt).toLowerCase() : ''; }
+  /** The labels a ridge, ring or group carries as its own name: they are not look-alikes. */
+  var OWN = ${JSON.stringify(OWN_NAMES)};
+  function ownName(c) { return c.kind === 'ridge' || c.kind === 'ring' || c.kind === 'group' || OWN.indexOf(c.alt) >= 0; }
+  /** The look-alike, worded as the report words it; nothing for 'Unknown' (no look-alike flagged) or a label that is the pick's own name. */
+  function lookAlike(c) { return c.alt && c.alt !== 'Unknown' && !ownName(c) ? 'or ' + String(c.alt).toLowerCase() : ''; }
 
   function best() {
     var all = [];
@@ -286,8 +295,8 @@ const JS = `
       var li = html('li');
       li.appendChild(html('span', 'bs', String(Math.round(c.score))));
       var d = html('div');
-      d.appendChild(html('div', 'bd', Math.round(c.diameter_m) + ' m across, ' + (Math.round(c.height_m * 10) / 10).toFixed(1) + ' m high'));
-      var where = areaNames[c.area] || '', like = lookAlike(c.alt);
+      d.appendChild(html('div', 'bd', ownName(c) ? c.alt + ', ' + Math.round(c.diameter_m) + ' m across' : Math.round(c.diameter_m) + ' m across, ' + (Math.round(c.height_m * 10) / 10).toFixed(1) + ' m high'));
+      var where = areaNames[c.area] || '', like = lookAlike(c);
       d.appendChild(html('div', 'ba', where + (where && like ? ' \\u00b7 ' : '') + like));
       li.appendChild(d);
       ol.appendChild(li);

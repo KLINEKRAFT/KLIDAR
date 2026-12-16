@@ -4,12 +4,14 @@
 // number and its rank within that scan. Diagnostic criteria and classes come from the engine's own score parts.
 // The criterion thresholds and class rules are placeholders until the score fixes design settles them.
 import type { ScoreComponents } from '../src/scan/score.js';
+import { kindOf, type CandidateKind } from '../src/scan/kinds.js';
+import { lookAlikeText } from '../src/scan/altText.js';
 
 export const KLSS_VERSION = '1.0';
 
 export type KlssClass = 'A' | 'B' | 'C' | 'D';
 
-/** A form code. The engine finds rises only today, so every pick is MD; platforms, rings and the rest come with the Oklahoma shapes work. */
+/** A form code. Rises and large rises are MD, platforms PL, rings RG and winding ridges LN; groups are MD until they have a code of their own. */
 export type FormCode = 'MD' | 'PL' | 'RG' | 'EN' | 'LN' | 'EF';
 export const FORM_NAMES: Record<FormCode, string> = { MD: 'Mound or dome', PL: 'Platform', RG: 'Ring', EN: 'Enclosure', LN: 'Linear', EF: 'Effigy' };
 
@@ -60,17 +62,18 @@ const percent = (v: number) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}
 
 /**
  * The diagnostic criteria for a pick, from the engine's score parts and its height. A large rise has no score
- * parts and so no criteria.
+ * parts and so no criteria. A platform is matched against a flat top, and its roundness part is how solid its footprint is.
  */
-export function criteriaFor(parts: ScoreComponents | undefined, heightM: number): Criterion[] {
+export function criteriaFor(parts: ScoreComponents | undefined, heightM: number, kind?: CandidateKind): Criterion[] {
   if (!parts) return [];
   const scales = Math.round(parts.persistence * 3);
   const flags = (parts.penalties ?? []).length;
+  const platform = kind === 'platform';
   return [
     { code: 'R1', label: 'Relief in the full-marks band', measured: `${(Math.round(heightM * 10) / 10).toFixed(1)} m`, needs: '1.0 to 4.0 m', pass: parts.height >= CRITERIA_RULES.heightFull },
     { code: 'S3', label: 'Seen at three scales', measured: `${scales} of 3`, needs: '3 of 3', pass: scales >= CRITERIA_RULES.scales },
-    { code: 'M1', label: 'Dome match', measured: percent(parts.match), needs: `${CRITERIA_RULES.dome * 100}%+`, pass: parts.match >= CRITERIA_RULES.dome },
-    { code: 'C1', label: 'Roundness of outline', measured: percent(parts.roundness), needs: `${CRITERIA_RULES.round * 100}%+`, pass: parts.roundness >= CRITERIA_RULES.round },
+    { code: 'M1', label: platform ? 'Flat-top match' : 'Dome match', measured: percent(parts.match), needs: `${CRITERIA_RULES.dome * 100}%+`, pass: parts.match >= CRITERIA_RULES.dome },
+    { code: 'C1', label: platform ? 'Solid footprint' : 'Roundness of outline', measured: percent(parts.roundness), needs: `${CRITERIA_RULES.round * 100}%+`, pass: parts.roundness >= CRITERIA_RULES.round },
     { code: 'X1', label: 'Clear of look-alike flags', measured: flags === 1 ? '1 flag' : `${flags} flags`, needs: 'None', pass: flags === 0 },
   ];
 }
@@ -100,9 +103,9 @@ export interface Alternative { code: string; label: string; weight: string }
 
 /**
  * Alternative interpretations: every look-alike the engine flagged, heaviest first, with what it cost the score.
- * When none was flagged the engine's own look-alike is listed, if it named one.
+ * When none was flagged the engine's own look-alike is listed, if it named one (a ridge's, ring's or group's label is its own name, not one).
  */
-export function alternativesFor(parts: ScoreComponents | undefined, alt: string): Alternative[] {
+export function alternativesFor(parts: ScoreComponents | undefined, alt: string, kind?: CandidateKind): Alternative[] {
   const flags = [...(parts?.penalties ?? [])].sort((a, b) => b.weight - a.weight);
   const out: Alternative[] = [];
   const seen = new Set<string>();
@@ -111,12 +114,20 @@ export function alternativesFor(parts: ScoreComponents | undefined, alt: string)
     seen.add(f.label);
     out.push({ code: `A${out.length + 1}`, label: f.label, weight: `FLAGGED · -${Math.round(f.weight * 100)}` });
   }
-  if (!out.length && alt && alt !== 'Unknown') out.push({ code: 'A1', label: alt, weight: 'NAMED BY THE ENGINE' });
+  const named = lookAlikeText(alt, kindOf({ kind, alt }));
+  if (!out.length && named) out.push({ code: 'A1', label: named, weight: 'NAMED BY THE ENGINE' });
   return out;
 }
 
-/** The form of a pick. Rises only for now. */
-export const formFor = (): FormCode => 'MD';
+/** The form of a pick, from its kind. A pick saved before kinds existed is MD. */
+export function formFor(kind?: CandidateKind): FormCode {
+  switch (kind) {
+    case 'platform': return 'PL';
+    case 'ring': return 'RG';
+    case 'ridge': return 'LN';
+    default: return 'MD';
+  }
+}
 
 /** The footer every KLSS page carries. */
 export const KLSS_FOOTER = 'UNVERIFIED ANOMALY. DETECTED BY SHAPE ONLY.';

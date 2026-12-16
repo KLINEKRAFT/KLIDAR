@@ -88,6 +88,7 @@ ${survey ? SURVEY_FIGS : SCAN_FIGS}
         </div></div>
         <label class="fl"><span class="cap">LOWEST SCORE</span><input id="min" type="number" min="0" max="100" step="1" value="0" inputmode="numeric"></label>
         <label class="fl"><span class="cap">LOOK-ALIKE</span><select id="alt"><option value="">All</option></select></label>
+        <label class="fl"><span class="cap">KIND</span><select id="kind"><option value="">All</option></select></label>
         <label class="fl"><span class="cap">DECISION</span><select id="dec"><option value="">All</option><option value="review">To review</option><option value="keep">Kept</option><option value="unsure">Not sure</option><option value="reject">Rejected</option></select></label>
       </div>
       <div id="rows" class="rows" tabindex="-1"><div id="pad-top" class="pad"></div><div id="list" role="list"></div><div id="pad-bot" class="pad"></div></div>
@@ -318,6 +319,7 @@ const JS = `
     sort: 'score',
     min: 0,
     alt: '',
+    kind: '',
     dec: '',
     counts: null,
     notes: {},
@@ -362,7 +364,7 @@ const JS = `
   }
 
   function shown(p) {
-    if (p.score < state.min || (state.alt && p.alt !== state.alt)) return false;
+    if (p.score < state.min || (state.alt && p.alt !== state.alt) || (state.kind && p.kind !== state.kind)) return false;
     if (!state.dec) return true;
     return state.dec === 'review' ? !p.decision : p.decision === state.dec;
   }
@@ -451,10 +453,28 @@ const JS = `
     $('f-large').textContent = fmt(f.tooLarge);
   }
 
+  /** A ridge, ring or group carries its own name as its label: that is not a look-alike. */
+  var OWN = { ridge: 1, ring: 1, group: 1 };
+  var KINDS = [['mound', 'Mound'], ['platform', 'Platform'], ['large', 'Large rise'], ['ridge', 'Ridge'], ['ring', 'Ring'], ['group', 'Group']];
+  /** What a row says after its size: a titled pick's title, then its look-alike when it has one and the title is not its label. */
+  function altText(p) { return p.title ? (OWN[p.kind] || !p.alt || p.alt === 'Unknown' ? p.title : p.title + ' \\u00b7 ' + p.alt) : p.alt; }
+
+  function renderKinds() {
+    var sel = $('kind'), n = {};
+    state.picks.forEach(function (p) { var k = p.kind || 'mound'; n[k] = (n[k] || 0) + 1; });
+    while (sel.options.length > 1) sel.remove(1);
+    KINDS.forEach(function (k) {
+      if (!n[k[0]]) return;
+      var o = h('option', '', k[1] + ' (' + fmt(n[k[0]]) + ')');
+      o.value = k[0];
+      sel.appendChild(o);
+    });
+  }
+
   function renderAlts() {
     var sel = $('alt'), n = {}, order = [];
     state.picks.forEach(function (p) {
-      if (!p.alt) return;
+      if (!p.alt || OWN[p.kind]) return;
       if (!n[p.alt]) { n[p.alt] = 0; order.push(p.alt); }
       n[p.alt]++;
     });
@@ -514,14 +534,14 @@ const JS = `
     r.setAttribute('data-rank', String(p.rank));
     r.setAttribute('aria-pressed', on ? 'true' : 'false');
     var where = areaName(p);
-    r.setAttribute('aria-label', ringLabel(p) + (where ? ', ' + where : '') + ', ' + p.alt + (DMARK[p.decision] ? ', ' + DMARK[p.decision].toLowerCase() : ''));
+    r.setAttribute('aria-label', ringLabel(p) + (where ? ', ' + where : '') + ', ' + altText(p) + (DMARK[p.decision] ? ', ' + DMARK[p.decision].toLowerCase() : ''));
     r.appendChild(h('span', 'rk', '#' + p.rank));
     var mid = h('span', 'mid');
     var sz = h('span', 'sz', p.d + ' m \\u00b7 ' + p.h + ' m high');
     if (p.cls) sz.appendChild(h('span', 'dm', 'CLASS ' + p.cls));
     if (DMARK[p.decision]) sz.appendChild(h('span', 'dm', DMARK[p.decision]));
     mid.appendChild(sz);
-    mid.appendChild(h('span', 'al', where ? where + ' \\u00b7 ' + p.alt : p.alt));
+    mid.appendChild(h('span', 'al', where ? where + ' \\u00b7 ' + altText(p) : altText(p)));
     r.appendChild(mid);
     r.appendChild(h('span', 'sc', String(p.score)));
     var bar = h('i', 'sbar');
@@ -973,7 +993,7 @@ const JS = `
     tiles.appendChild(tile('SCORE', String(p.score), '', p.score >= STRONG));
     tiles.appendChild(tile('CLASS', p.cls || '-', ''));
     head.appendChild(tiles);
-    head.appendChild(h('span', 'pal', 'Engine look-alike: ' + p.alt));
+    head.appendChild(h('span', 'pal', OWN[p.kind] ? p.title : (p.title ? p.title + ' \\u00b7 ' : '') + 'Engine look-alike: ' + p.alt));
     // The head and the pictures on the left, the review beside them.
     var top = h('div', 'ptop'), main = h('div', 'pmain');
     main.appendChild(head);
@@ -1057,6 +1077,7 @@ const JS = `
     renderTop();
     countUp();
     renderAlts();
+    renderKinds();
     renderMap();
     var oa = $('ov-aerial');
     // A served photo may not be had after all: the slider goes with it unless a pick has one.
@@ -1096,6 +1117,10 @@ const JS = `
   });
   $('alt').addEventListener('change', function () {
     state.alt = $('alt').value;
+    if (state.data) apply();
+  });
+  $('kind').addEventListener('change', function () {
+    state.kind = $('kind').value;
     if (state.data) apply();
   });
   $('dec').addEventListener('change', function () {

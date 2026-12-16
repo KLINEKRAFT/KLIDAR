@@ -9,6 +9,7 @@ import type { Tool, ToolResult } from './tools.js';
 import { parseSurvey } from './surveyFile.js';
 import { AREAS_AT_ONCE, type Survey, type SurveyCandidate, type SurveyCounts, type SurveyManager } from './surveys.js';
 import { checksLine, decisionInput } from './tools.js';
+import { describeLine, lookAlikeCell } from './report.js';
 import { decisionText, passes, type Decision, type DecisionStore } from './decisions.js';
 import { pickId } from './pickId.js';
 export { checksLine };
@@ -55,7 +56,7 @@ export function areasLine(state: Survey['state'], c: SurveyCounts): string {
 const text = (t: string) => ({ type: 'text' as const, text: t });
 const fail = (t: string): ToolResult => ({ content: [text(t)], isError: true });
 const f5 = (n: number) => n.toFixed(5);
-const line = (c: SurveyCandidate) => `#${c.overall}  score ${c.score}  ${c.area}  (job ${c.jobId}, #${c.rank} there)  ${f5(c.lat)}, ${f5(c.lng)}  ${Math.round(c.diameter_m)} m across, ${c.height_m.toFixed(1)} m high  look-alike: ${c.alt}`;
+export const surveyLine = (c: SurveyCandidate) => `#${c.overall}  score ${c.score}  ${c.area}  (job ${c.jobId}, #${c.rank} there)  ${f5(c.lat)}, ${f5(c.lng)}  ${describeLine(c)}`;
 
 export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps: SurveyToolDeps = {}): Record<string, Tool> {
   const read = deps.readFile ?? readSurveyFile;
@@ -127,7 +128,7 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
           if (bad.length > REJECTED_SHOWN) lines.push(`- and ${bad.length - REJECTED_SHOWN} more`);
         }
         const top = surveys.candidates(s.id).slice(0, 10);
-        if (top.length) lines.push('', 'Top possibilities so far:', ...top.map(line), '', POSSIBLE);
+        if (top.length) lines.push('', 'Top possibilities so far:', ...top.map(surveyLine), '', POSSIBLE);
         return { content: [text(lines.join('\n'))] };
       },
     },
@@ -152,7 +153,7 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
           'Do not dig at or disturb any of these places. The per-area report (write_report) lists the laws that apply and who to tell.',
           'Keep this file private: it holds locations.', '',
           '| # | Score | Area | Job | # in job | Across | High | Look-alike | Lat | Lng |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-          ...all.map((c) => `| ${c.overall} | ${c.score} | ${c.area.replace(/\|/g, '/')} | ${c.jobId} | ${c.rank} | ${Math.round(c.diameter_m)} m | ${c.height_m.toFixed(1)} m | ${c.alt} | ${f5(c.lat)} | ${f5(c.lng)} |`),
+          ...all.map((c) => `| ${c.overall} | ${c.score} | ${c.area.replace(/\|/g, '/')} | ${c.jobId} | ${c.rank} | ${Math.round(c.diameter_m)} m | ${c.height_m.toFixed(1)} m | ${lookAlikeCell(c)} | ${f5(c.lat)} | ${f5(c.lng)} |`),
           '',
         ].join('\n');
         writeFileSync(file, md);
@@ -168,7 +169,7 @@ export function createSurveyTools(surveys: SurveyManager, jobs: JobManager, deps
         const head = a.decision
           ? `${picked.length} of ${all.length} possibilities across ${s.areas.length} areas of ${s.name} have that decision; showing ${shown.length}.`
           : `${all.length} possibilities across ${s.areas.length} areas of ${s.name}; showing ${shown.length}.`;
-        const lines = shown.map(({ c, d }) => [line(c), decisionText(d)].filter(Boolean).join('  '));
+        const lines = shown.map(({ c, d }) => [surveyLine(c), decisionText(d)].filter(Boolean).join('  '));
         return { content: [text([`${head} ${POSSIBLE}`, `The full list is saved at ${file}.`, '', ...lines].join('\n'))] };
       },
     },

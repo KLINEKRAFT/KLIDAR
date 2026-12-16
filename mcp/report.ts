@@ -1,6 +1,8 @@
 // The written report for a finished (or partly finished) area scan. Every candidate is a possibility.
 import { areaKm2 } from '../src/hunt/tiles.js';
 import type { Job, JobCandidate } from './jobs.js';
+import { kindOf, type CandidateKind } from '../src/scan/kinds.js';
+import { lookAlikeText, measureLine, titleFor } from '../src/scan/altText.js';
 import { lawsFor, stateFor, STATE_NAME } from './laws.js';
 
 const f5 = (n: number) => n.toFixed(5);
@@ -18,9 +20,32 @@ export function partsLine(c: Pick<JobCandidate, 'components'>): string {
 /** Area for people: two decimals under 1 km2, one under 10, whole numbers above. */
 export const fmtKm2 = (k: number): string => (k < 1 ? k.toFixed(2) : k < 10 ? k.toFixed(1) : String(Math.round(k)));
 
+type Described = { alt: string; kind?: CandidateKind; diameter_m: number; height_m: number };
+
+/** True for a ridge, ring or group: its label is its own name, not a look-alike. */
+export const ownName = (c: Pick<Described, 'alt' | 'kind'>): boolean => ['ridge', 'ring', 'group'].includes(kindOf(c));
+
+/** The look-alike as a report words it: the label, or 'none'. */
+export const lookAlikeWord = (c: Pick<Described, 'alt' | 'kind'>): string => lookAlikeText(c.alt, kindOf(c)) || 'none';
+
+/**
+ * What a pick is and its size, then its look-alike. A rise or large rise reads as before; a platform, ridge,
+ * ring or group leads with its title and its own size line, and a ridge, ring or group has no look-alike.
+ */
+/** A table's look-alike cell: the look-alike or 'none', and for a ridge, ring or group its own name. */
+export const lookAlikeCell = (c: Pick<Described, 'alt' | 'kind'>): string => (ownName(c) ? titleFor(c.alt, kindOf(c)) : lookAlikeWord(c));
+
+export function describeLine(c: Described): string {
+  const kind = kindOf(c);
+  const like = `look-alike: ${lookAlikeWord(c)}`;
+  if (kind === 'mound' || kind === 'large') return `${Math.round(c.diameter_m)} m across, ${c.height_m.toFixed(1)} m high  ${like}`;
+  const size = `${titleFor(c.alt, kind)}, ${measureLine(c.alt, Math.round(c.diameter_m), Math.round(c.height_m * 10) / 10, kind)}`;
+  return ownName(c) ? size : `${size}  ${like}`;
+}
+
 export function candidateLine(c: JobCandidate): string {
   const parts = partsLine(c);
-  return `#${c.rank}  score ${c.score}  ${f5(c.lat)}, ${f5(c.lng)}  ${Math.round(c.diameter_m)} m across, ${c.height_m.toFixed(1)} m high  look-alike: ${c.alt}${parts ? `  score parts: ${parts}` : ''}  evidence: ${c.evidence.join('; ') || 'none listed'}`;
+  return `#${c.rank}  score ${c.score}  ${f5(c.lat)}, ${f5(c.lng)}  ${describeLine(c)}${parts ? `  score parts: ${parts}` : ''}  evidence: ${c.evidence.join('; ') || 'none listed'}`;
 }
 
 export function buildReport(job: Job, cands: JobCandidate[], opts: { top: number; sheets: number[] }): string {
@@ -29,7 +54,7 @@ export function buildReport(job: Job, cands: JobCandidate[], opts: { top: number
   const state = stateFor([a.west, a.south, a.east, a.north]);
   const band = (lo: number, hi = 101) => cands.filter((c) => c.score >= lo && c.score < hi).length;
   const alts = new Map<string, number>();
-  for (const c of cands) alts.set(c.alt, (alts.get(c.alt) ?? 0) + 1);
+  for (const c of cands) if (!ownName(c)) alts.set(lookAlikeWord(c), (alts.get(lookAlikeWord(c)) ?? 0) + 1);
   const top = cands.slice(0, opts.top);
   const L: string[] = [];
   L.push(`# KLIDAR area scan: ${job.name}`, '');
@@ -53,7 +78,7 @@ export function buildReport(job: Job, cands: JobCandidate[], opts: { top: number
   if (!top.length) L.push('None scored high enough to list.', '');
   else {
     L.push('| Rank | Score | Lat, lng | Across | High | Look-alike | Score parts | Evidence |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
-    for (const c of top) L.push(`| ${c.rank} | ${c.score} | ${f5(c.lat)}, ${f5(c.lng)} | ${Math.round(c.diameter_m)} m | ${c.height_m.toFixed(1)} m | ${c.alt} | ${partsLine(c) || 'large rise'} | ${c.evidence.join('; ')} |`);
+    for (const c of top) L.push(`| ${c.rank} | ${c.score} | ${f5(c.lat)}, ${f5(c.lng)} | ${Math.round(c.diameter_m)} m | ${c.height_m.toFixed(1)} m | ${lookAlikeCell(c)} | ${partsLine(c) || 'large rise'} | ${c.evidence.join('; ')} |`);
     L.push('');
   }
   if (opts.sheets.length) {
