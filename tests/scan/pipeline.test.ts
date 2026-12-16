@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runPipeline, type ScanStep } from '../../src/scan/pipeline';
-import { flat, tilted, dome, ditch, ridge, oval, damAcrossValley, loadSpiro } from './synth';
+import { flat, tilted, dome, ditch, ridge, oval, damAcrossValley, loadSpiro, pad } from './synth';
 import type { Grid } from '../../src/scan/grid';
 
 test('a flat field gives no candidates', () => {
@@ -328,6 +328,15 @@ test('mounds standing on a large platform are still listed beside it', () => {
   dome(g, 200, 200, 45, 5); dome(g, 185, 200, 8, 1); dome(g, 220, 205, 8, 1);
   const c = runPipeline(g, { maxCandidates: 100 });
   expect(c.some((k) => /Large rise/.test(k.alt))).toBe(true);
+});
+
+test('mounds on top of a flat platform are listed with it: duplicates are only merged within a pass', () => {
+  const g = flat(400, 400);
+  pad(g, 200, 200, 90, 90, 3); dome(g, 185, 200, 8, 1); dome(g, 220, 210, 9, 1.2);
+  const c = runPipeline(g, { maxCandidates: 100 });
+  expect(c.filter((k) => /Large rise/.test(k.alt)).length).toBe(1);
+  const onTop = c.filter((k) => !/Large rise/.test(k.alt) && k.diameterM < 30 && Math.hypot(k.x - 200, k.y - 200) < 45);
+  expect(onTop.length).toBe(2);
 });
 
 type ScanCandidateLike = { x: number; y: number; diameterM: number; alt: string };

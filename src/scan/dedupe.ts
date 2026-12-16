@@ -1,6 +1,7 @@
 /**
- * One mound can be traced more than once: as the core of a wide footprint and as a part split from
- * it, or by both the small and the large pass. Two listed rises are the same rise when their
+ * One mound can be traced more than once within a pass: as the core of a wide footprint and as a
+ * part split from it. The pipeline runs this per pass, so a small mound on a large platform stays
+ * listed. Two listed rises are the same rise when their
  * footprints share more than half of the smaller one's cells; only the better one is kept.
  */
 
