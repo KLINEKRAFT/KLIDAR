@@ -30,8 +30,8 @@ function card(c: Candidate, store: Store<AppState>, svc: FindsService): HTMLElem
   const article = frame(el('article', { className: 'panel cand' },
     head,
     el('h2', { className: 'cand-title', text: c.title }),
-    el('div', { className: 'mono cand-meas', text: measureLine(c.alt, c.diameterM, c.riseM) }),
-    el('p', { className: 'cand-alt', text: altLine(c.alt) }),
+    el('div', { className: 'mono cand-meas', text: measureLine(c.alt, c.diameterM, c.riseM, c.kind) }),
+    el('p', { className: 'cand-alt', text: altLine(c.alt, c.kind) }),
     el('p', { className: 'mono cand-ev', text: c.evidence.slice(2, 5).join(' · ') || c.evidence.join(' · ') }),
     el('div', { className: 'cand-acts' }, save, three)));
   save.addEventListener('click', async () => { if (await saveCandidate(c, store, svc, save)) void drawOnce(article); });

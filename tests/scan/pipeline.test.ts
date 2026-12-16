@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runPipeline, type ScanStep } from '../../src/scan/pipeline';
+import { toCandidates } from '../../src/scan/candidates';
 import { flat, tilted, dome, ditch, ridge, oval, damAcrossValley, loadSpiro } from './synth';
 import type { Grid } from '../../src/scan/grid';
 
@@ -336,4 +337,15 @@ test('a repeat is dropped only when its centre is inside the smaller rise', asyn
   const { dropRepeats } = await import('../../src/scan/pipeline');
   const a = { x: 0, y: 0, diameterM: 40 }, twin = { x: 5, y: 0, diameterM: 30 }, next = { x: 30, y: 0, diameterM: 20 };
   expect(dropRepeats([a, twin, next])).toEqual([a, next]);
+});
+
+test('every rise from a scan of domes carries the mound kind, and toCandidates keeps the kind', () => {
+  const g = flat(200, 200);
+  dome(g, 50, 50, 12, 1.5); dome(g, 140, 60, 10, 1.2); dome(g, 100, 150, 14, 1.8);
+  const c = runPipeline(g);
+  expect(c.length).toBeGreaterThan(0);
+  for (const k of c) expect(k.kind).toBe('mound');
+  const p = toCandidates([{ ...c[0], kind: 'platform' }], 15)[0];
+  expect(p.kind).toBe('platform');
+  expect(p.title).toBe('Possible platform mound');
 });

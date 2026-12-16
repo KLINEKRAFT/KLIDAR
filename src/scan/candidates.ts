@@ -12,7 +12,7 @@ export function toCandidates(sc: ScanCandidate[], zone: number): Candidate[] {
     return {
       id: `C-${String(i + 1).padStart(2, '0')}`,
       score: c.score,
-      title: titleFor(c.alt),
+      title: titleFor(c.alt, c.kind),
       diameterM: Math.round(c.diameterM),
       riseM: r1(c.heightM),
       alt: c.alt,
@@ -22,6 +22,7 @@ export function toCandidates(sc: ScanCandidate[], zone: number): Candidate[] {
       evidence: c.evidence,
       recorded: c.recorded,
       components: c.components,
+      kind: c.kind,
     };
   });
 }

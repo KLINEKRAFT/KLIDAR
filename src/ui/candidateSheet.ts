@@ -154,12 +154,12 @@ export function mountCandidateSheet(root: HTMLElement, store: Store<AppState>, d
       tiles,
       el('div', { className: 'cap sec', text: 'Cross-sections' }), sections,
       el('div', { className: 'cap sec', text: 'Measurements' }),
-      el('p', { className: 'mono hint', text: measureLine(c.alt, c.diameterM, c.riseM) }),
+      el('p', { className: 'mono hint', text: measureLine(c.alt, c.diameterM, c.riseM, c.kind) }),
       axes,
       el('p', { className: 'mono hint', text: formatCoord(c.lat, c.lng, store.get().coordFormat) }),
       el('div', { className: 'cap sec', text: 'Soil · USDA SSURGO' }), soilLine,
       el('div', { className: 'cap sec', text: 'Evidence' }), ...evidenceRows(c),
-      el('p', { className: 'hint', text: altLine(c.alt) }),
+      el('p', { className: 'hint', text: altLine(c.alt, c.kind) }),
       el('div', { className: 'acct-row cand-detail-acts' }, save, three, maps, drop),
     );
     return () => {};

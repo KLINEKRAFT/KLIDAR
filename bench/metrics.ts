@@ -48,3 +48,14 @@ export function summarize(areas: AreaResult[], scores: number[] = [50, 60, 70, 8
   for (const l of labels) for (const s of bg) wins += l.score > s ? 1 : l.score === s ? 0.5 : 0;
   return { labels: labels.length, backgroundKm2: km2, rows, separation: labels.length && bg.length ? wins / (labels.length * bg.length) : null };
 }
+
+/** Possibilities per km2 at minScore or more on background ground, by kind ('mound' for a saved candidate with none). */
+export function backgroundByKind(areas: { kind: string; km2: number; candidates: { score: number; kind?: string }[] }[], minScore = 50): Record<string, number> {
+  const bg = areas.filter((a) => a.kind === 'background');
+  const km2 = bg.reduce((s, a) => s + a.km2, 0);
+  const out: Record<string, number> = {};
+  if (!km2) return out;
+  for (const a of bg) for (const c of a.candidates) if (c.score >= minScore) out[c.kind ?? 'mound'] = (out[c.kind ?? 'mound'] ?? 0) + 1;
+  for (const k of Object.keys(out)) out[k] = Math.round((out[k] / km2) * 100) / 100;
+  return out;
+}

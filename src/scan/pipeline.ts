@@ -10,6 +10,7 @@ import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
 import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
+import type { CandidateKind } from './kinds.js';
 import { dropDuplicates, footprint, type Footprint } from './dedupe.js';
 import { coreCells, integralImage, scalesSeen } from './scales.js';
 
@@ -32,6 +33,8 @@ export interface ScanCandidate {
   recorded: boolean;
   /** The parts of a small rise's score. Large rises (over 60 m) are scored differently and have none. */
   components?: ScoreComponents;
+  /** What kind of possibility this is. */
+  kind: CandidateKind;
 }
 
 export interface PipelineOptions {
@@ -156,7 +159,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components }, fp: footprint(b.cells, g.w), large: false });
+    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, kind: 'mound' }, fp: footprint(b.cells, g.w), large: false });
   }
   for (const b of large) {
     if (claimed(b)) continue;
@@ -165,7 +168,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, []));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded }, fp: footprint(b.cells, g.w), large: true });
+    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: 'large' }, fp: footprint(b.cells, g.w), large: true });
   }
   // One mound can be traced twice (a core and a split part, or by both passes); copies go before
   // either list is cut, so a copy never takes a place in it.
@@ -180,7 +183,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const { score, evidence, alt } = scoreRidge(r);
     if (score < minScore) continue;
     const recorded = known.some((k) => distanceToRidge(k.x, k.y, r) <= k.radiusM + r.widthM);
-    winding.push({ x: r.cx, y: r.cy, outline: r.outline, score, heightM: r.reliefM, diameterM: r.lengthM, evidence, alt, recorded });
+    winding.push({ x: r.cx, y: r.cy, outline: r.outline, score, heightM: r.reliefM, diameterM: r.lengthM, evidence, alt, recorded, kind: 'ridge' });
   }
   onStep('rank', 100);
   return [...dropRepeats(out).slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...dropRepeats(big).slice(0, MAX_LARGE), ...winding].sort((a, b) => b.score - a.score);

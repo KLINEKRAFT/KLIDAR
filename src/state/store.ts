@@ -1,3 +1,4 @@
+import type { CandidateKind } from '../scan/kinds.js';
 import type { ThemeId } from '../theme/themes';
 import type { KnownSite } from '../data/knownSites';
 import type { Find } from '../notebook/types';
@@ -31,6 +32,8 @@ export interface Candidate {
   findNumber?: string;
   /** Score parts for the evidence bars (absent on older data). */
   components?: ScoreComponents;
+  /** What kind of possibility (absent on older data: see kindOf). */
+  kind?: CandidateKind;
 }
 
 export interface AppState {
