@@ -38,6 +38,7 @@ export const ALT: Record<PenaltyKind, string> = {
   'rough-ground': 'Pitted or broken ground',
   'pond-near': 'Spoil near a pond',
   'pad-beside': 'Beside a pad',
+  'mine-waste': 'Mine waste or tailings',
 };
 
 /**

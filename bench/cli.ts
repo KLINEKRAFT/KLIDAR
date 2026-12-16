@@ -16,6 +16,7 @@ import { fetchFlowlines } from '../src/scan/nhd.js';
 import { fetchWells, type Well } from '../src/scan/wells.js';
 import { fetchWaterbodies } from '../src/scan/ponds.js';
 import { fetchRoads, type Road } from '../src/scan/roads.js';
+import { fetchMines, type Mine } from '../src/scan/mines.js';
 import { runPipeline, ENGINE_VERSION } from '../src/scan/pipeline.js';
 import type { Grid } from '../src/scan/grid.js';
 import { toUtm } from '../src/geo/utm.js';
@@ -31,7 +32,8 @@ interface AreaSpec {
   labels?: { name: string; lat: number; lng: number; radius_m: number }[];
   note?: string;
 }
-interface Lookups { streams: [number, number][][]; wells: Well[]; ponds: [number, number][][]; roads: Road[]; failed: string[] }
+/** mines: added in engine 0.12.3; a lookups file saved before then has none and gets them on the next fetch. */
+interface Lookups { streams: [number, number][][]; wells: Well[]; ponds: [number, number][][]; roads: Road[]; mines?: Mine[]; failed: string[] }
 interface SavedCandidate { x: number; y: number; score: number; d: number; h: number; alt: string; kind?: string; label?: string }
 interface SavedRun { tag: string; engine: string; when: string; minScore: number; areas: (AreaResult & { candidates: SavedCandidate[] })[]; summary: Summary }
 
@@ -70,16 +72,23 @@ async function fetchAll(): Promise<void> {
     } else console.log(`${a.id}: lidar already saved`);
     const lf = `${gridFile(a.id)}.lookups.json`;
     const old: Lookups | null = existsSync(lf) ? (JSON.parse(readFileSync(lf, 'utf8')) as Lookups) : null;
-    if (old && !old.failed.length) continue;
+    if (old && !old.failed.length && old.mines) continue;
     // A lookup that fails is recorded and asked again next time, so a run never silently lacks a check.
     const failed: string[] = [];
     const get = async <T>(name: string, p: () => Promise<T[]>): Promise<T[]> => { try { return await p(); } catch { failed.push(name); return []; } };
     const t = (ms: number): typeof fetch => (u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(ms) });
+    // Saved before the mine check: only the mine outlines are new, so the rest is kept as it was.
+    if (old && !old.failed.length) {
+      writeFileSync(lf, JSON.stringify({ ...old, mines: await get('mines', () => fetchMines(box, t(30000))), failed }));
+      console.log(`${a.id}: mine outlines added${failed.length ? `, FAILED: ${failed.join(', ')}` : ''}`);
+      continue;
+    }
     const look: Lookups = {
       streams: await get('streams', () => fetchFlowlines(box, t(30000))),
       wells: await get('wells', () => fetchWells(box, t(30000))),
       ponds: await get('ponds', () => fetchWaterbodies(box, t(30000))),
       roads: await get('roads', () => fetchRoads(box, t(30000))),
+      mines: await get('mines', () => fetchMines(box, t(30000))),
       failed,
     };
     writeFileSync(lf, JSON.stringify(look));
@@ -95,7 +104,7 @@ function run(tag: string): void {
     const lf = `${gridFile(a.id)}.lookups.json`;
     const look: Lookups = existsSync(lf) ? (JSON.parse(readFileSync(lf, 'utf8')) as Lookups) : { streams: [], wells: [], ponds: [], roads: [], failed: ['all'] };
     if (look.failed.length) console.log(`${a.id}: running without ${look.failed.join(', ')}`);
-    const cands = runPipeline(g, { minScore: MIN_SCORE, maxCandidates: MAX_PER_AREA, streams: look.streams, wells: look.wells, ponds: look.ponds, roads: look.roads });
+    const cands = runPipeline(g, { minScore: MIN_SCORE, maxCandidates: MAX_PER_AREA, streams: look.streams, wells: look.wells, ponds: look.ponds, roads: look.roads, mines: look.mines ?? [] });
     const labels = (a.labels ?? []).map((l) => { const [x, y] = toUtm(l.lng, l.lat, g.zone); return { name: l.name, x, y, radiusM: l.radius_m }; });
     const m = matchLabels(labels, cands);
     const near = (c: { x: number; y: number }) => labels.find((l) => Math.hypot(c.x - l.x, c.y - l.y) <= Math.max(l.radiusM, 15))?.name;

@@ -345,6 +345,14 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 - **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does. On the benchmark nothing else moved at 70+; one labelled mound on a platform, missed in 0.11.0, came back at 48.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
+## Mine waste check (engine 0.12.3, 2026-12-16)
+
+- **Why:** in the 2026-12-16 look-alike sweep (engine 0.12.1), the Picher (Tar Creek) chat piles scored 84 to 96 with no flag; 18 of the 24 best picks there sit on or within 30 m of a USGS-mapped tailings or mine dump outline.
+- **What:** `src/scan/mines.ts` reads the USGS prospect- and mine-related features (USMIN WFS, polygons: tailings, mine dumps, strip mines, pits, disturbed ground) for the scan box only, like the well lookup. A rise on such an outline or within `MINE_REACH_M = 30` of it loses `MINE_WEIGHT = 0.5`, look-alike "Mine waste or tailings", with the map named in the evidence. It applies to small and large rises. A failed lookup gives none, and the scan goes on by shape alone. The phone worker, the connector's tile scan (skipped check `mines`) and the benchmark (`fetch` adds mine outlines to saved lookups) all pass it.
+- **Checked on real lidar (2 km windows, scored with and without the outlines):** Picher background at 50+ 79 to 33, at 70+ 32 to 12, at 90+ 5 to 0. Cahokia, Moundville, Pinson, Newark, Ocmulgee (Lamar unit) and Mound City unchanged. At Aztalan three rises inside a gravel pit on the 1959 Jefferson map, about 800 m north of the park, dropped (68 to 18, 62 to 12, 55 to 5). Glenn Pool and Drumright unchanged (no mapped mine ground). None of 30 mound parks checked has mapped mine ground within 800 m of the park.
+- **Still to run:** the full labelled benchmark on the Mac (`npm run bench -- fetch`, then `run`), which adds mine outlines to the saved lookups without downloading the lidar again.
+- **Not in it:** the oil-field bumps at Glenn Pool and Drumright (8 to 22 m, scoring 81 to 93). Their nearest state well records are 44 to 400 m away, past the 30 m well reach, and Spiro's centre is 68 m from a well, so widening the reach was not tried. They need reviewed rejects first.
+
 ## Pond spoil, ring hollows and scan files (engine 0.12.2, 2026-12-16)
 
 - **Pond check:** reach from 8 to 12 m, and a rise under 1.5 m tall beside a pond is marked however round it is. The water-further-out check still fades from 8 m.

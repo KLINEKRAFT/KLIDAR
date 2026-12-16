@@ -8,6 +8,7 @@ import { burnStreams, linesToUtm } from './nhd.js';
 import { scoreBlob, flatTopLine, type ScoreComponents } from './score.js';
 import { platformMatch, platformSlope } from './platform.js';
 import { wellsToUtm, type Well, type WellUtm } from './wells.js';
+import { minesToUtm, type Mine, type MineUtm } from './mines.js';
 import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
 import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
@@ -58,12 +59,16 @@ export interface PipelineOptions {
   roads?: Road[];
   /** The same, already in the grid's UTM metres. */
   roadsUtm?: RoadUtm[];
+  /** USGS mapped mine ground (lng/lat outer rings), for the mine waste check. */
+  mines?: Mine[];
+  /** The same, already in the grid's UTM zone. */
+  minesUtm?: MineUtm[];
   /** Most candidates returned; defaults to MAX_CANDIDATES, the phone's list. Whole-tile scans ask for more. */
   maxCandidates?: number;
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.12.2';
+export const ENGINE_VERSION = '0.12.3';
 
 /** Fixed relief radii the penalties read (the crowd and hollow checks). "Seen at scales" uses radii tied to each rise's size (scales.ts). */
 export const RELIEF_RADII = [15, 36] as const;
@@ -108,6 +113,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   const { signal, onStep = () => {}, known = [], onGrid, minScore = MIN_SCORE, streams = [] } = opts;
   const wells = [...(opts.wellsUtm ?? []), ...wellsToUtm(opts.wells ?? [], input.zone)];
   const roads = [...(opts.roadsUtm ?? []), ...roadsToUtm(opts.roads ?? [], input.zone)];
+  const mines = [...(opts.minesUtm ?? []), ...minesToUtm(opts.mines ?? [], input.zone)];
   const check = () => { if (signal?.aborted) throw abortError(); };
   check();
 
@@ -160,7 +166,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     // A flat-topped rise with steep sides clear all round is scored against a flat-top template, not a dome.
     const side = platformSlope(g, rise, b);
     const match = side === null ? domeMatch(g, b) : platformMatch(g, b);
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, match, penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }), side ?? undefined);
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, match, penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }, mines), side ?? undefined);
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, kind: side === null ? 'mound' : 'platform' }, fp: footprint(b.cells, g.w), large: false });
@@ -169,7 +175,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     if (claimed(b)) continue;
     const slope = flankSlope(g, rise, b);
     if (slope < LARGE_MIN_SLOPE) continue;
-    const { score, evidence, alt, components } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, [], roads));
+    const { score, evidence, alt, components } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, [], roads, undefined, mines));
     const platform = platformSlope(g, rise, b) !== null;
     if (platform) evidence.push(flatTopLine(b));
     if (score < minScore) continue;
