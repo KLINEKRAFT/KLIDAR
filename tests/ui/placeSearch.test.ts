@@ -19,7 +19,7 @@ function setup(places: Place[] | { error: string }) {
 
 test('the search bar says it takes places now', () => {
   const { input } = setup([]);
-  expect(input.placeholder).toBe('Place, ZIP, coordinates or section');
+  expect(input.placeholder).toBe('Place, ZIP, coords or section');
 });
 
 test('a single match goes straight there, fitting its area, and is remembered', async () => {
