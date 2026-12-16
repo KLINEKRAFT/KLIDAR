@@ -11,6 +11,7 @@ import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
 import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
 import { boxSums, scalesSeen } from './scales.js';
+import { detrended, planeHeight } from './slope.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -75,6 +76,8 @@ export const FIELD_RISE_M = 0.25;
 const OPEN_WATER_MAX_M2 = 1e9;
 /** A small rise this near a ridge (plus half its own width, up to a quarter of its diameter) is a piece of that ridge, not a possibility of its own. */
 export const RIDGE_CLAIM_M = 10;
+/** How much taller the detrended trace must read a rise before its reading replaces the first trace's. */
+export const SECOND_TALLER_M = 0.1;
 /** Share of a footprint allowed to sit on filled no-data. */
 const MAX_NODATA_SHARE = 0.1;
 /** Rises within this many cells of the scan edge are cut off by it (the border itself always reads as zero rise). */
@@ -95,6 +98,23 @@ export function dropRepeats<T extends { x: number; y: number; diameterM: number 
   }
   return kept;
 }
+
+/** A footprint's cells, sorted, for comparing two footprints by walking both lists. */
+export function sortedCells(cells: Uint32Array): Uint32Array {
+  return Uint32Array.from(cells).sort();
+}
+
+/** How many cells two sorted footprints share. */
+export function sharedCells(a: Uint32Array, b: Uint32Array): number {
+  let i = 0, j = 0, n = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { n++; i++; j++; } else if (a[i] < b[j]) i++; else j++;
+  }
+  return n;
+}
+
+/** Two footprints are one rise when they share more than half of the smaller one's cells. */
+export const sameRise = (a: Uint32Array, b: Uint32Array) => sharedCells(a, b) > Math.min(a.length, b.length) / 2;
 
 const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'AbortError' });
 
@@ -136,6 +156,10 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   // Large mounds on shared raised ground are traced as one rise over the size limit, so the large pass
   // takes the core of a spread footprint and the parts of a joined one, as the small pass does.
   const large = [...findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M, true), ...splitBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M)].filter(whole);
+  // A rise on a slope never closes in flipped terrain, so it is traced again on ground with the trend
+  // taken out. These rises only add what the first trace missed or cut short; repeats go below.
+  const flatGround = detrended(g);
+  const onSlope = findBlobs(flatGround.ground, flatGround.rise, MIN_RISE_M, undefined, undefined, true).filter(whole);
   const field = findBlobs(g, rise, FIELD_RISE_M);
   // Long winding ridges (effigies) are found on their own; the pieces of one are not scored as domes.
   const ridges = findRidges(g, roads, () => waterMask(input, { maxM2: OPEN_WATER_MAX_M2 }));
@@ -146,14 +170,37 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
 
   onStep('rank', 85);
   const sums = boxSums(g);
-  const out: ScanCandidate[] = [];
-  for (const b of blobs) {
+  // Every small rise is measured above the ground round it. The scales are read first, on the
+  // raster the rise was traced from, because its core is defined there.
+  type Traced = { b: Blob; persistence: number; cells: Uint32Array };
+  const measured = (b: Blob, src: Float32Array, keepTraced: boolean): Traced => {
+    const persistence = scalesSeen(sums, g, b, src);
+    const h = planeHeight(g, b, src);
+    // A first-trace rise never reads lower than its traced height, so no rise listed before 0.11.0
+    // loses height marks; on a slope the plane reads it taller and it gains them.
+    const heightM = h === null ? b.heightM : keepTraced ? Math.max(h, b.heightM) : h;
+    return { b: heightM === b.heightM ? b : { ...b, heightM }, persistence, cells: sortedCells(b.cells) };
+  };
+  const first = blobs.map((b) => measured(b, rise, true));
+  const firstBlobs = first.map((t) => t.b);
+  // A rise found only on detrended ground must still stand MIN_RISE_M clear of the ground round it.
+  // It replaces a first-trace reading of the same rise only where it reads the rise taller: that is
+  // the slope case it is for. Where the first trace reads it as tall or taller (a rise in its own
+  // ditch is measured from the ditch floor by both), the first reading stands, so a dip round a rise
+  // still never adds to its score.
+  const second = onSlope.map((b) => measured(b, flatGround.rise, false)).filter((t) => t.b.heightM >= MIN_RISE_M
+    && !first.some((f) => f.b.heightM >= t.b.heightM - SECOND_TALLER_M && sameRise(f.cells, t.cells)));
+  const out: (ScanCandidate & { cells: Uint32Array })[] = [];
+  for (const t of [...first, ...second]) {
+    const b = t.b;
     if (claimed(b)) continue;
-    const persistence = scalesSeen(sums, g, b, rise);
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads, { r15: reliefs[1], r36: reliefs[2] }));
+    // Neighbour checks read the first trace only. A second-trace rise leaves out the first-trace
+    // copies of itself, so a rise found twice is never its own neighbour.
+    const all = first.includes(t) ? firstBlobs : first.filter((o) => !sameRise(o.cells, t.cells)).map((o) => o.b);
+    const { score, evidence, alt, components } = scoreBlob(b, t.persistence, domeMatch(g, b), penalties(g, b, all, flow, wells, water, field, roads, { r15: reliefs[1], r36: reliefs[2] }));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components });
+    out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, cells: t.cells });
   }
   out.sort((a, b) => b.score - a.score);
   // Large rises are few and are judged on their own scale, so they are added after the cut
@@ -178,5 +225,6 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     winding.push({ x: r.cx, y: r.cy, outline: r.outline, score, heightM: r.reliefM, diameterM: r.lengthM, evidence, alt, recorded });
   }
   onStep('rank', 100);
-  return [...dropRepeats(out).slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...dropRepeats(big).slice(0, MAX_LARGE), ...winding].sort((a, b) => b.score - a.score);
+  const small = dropRepeats(out).map(({ cells: _cells, ...c }) => c);
+  return [...small.slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...dropRepeats(big).slice(0, MAX_LARGE), ...winding].sort((a, b) => b.score - a.score);
 }
