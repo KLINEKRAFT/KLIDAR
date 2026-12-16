@@ -6,6 +6,7 @@ import { frame } from './aug';
 import { scramble } from './scramble';
 import { showToast } from './toast';
 import { SENSITIVITY } from '../state/prefs';
+import { holdAwake } from './wake';
 
 export const STEP_TEXT: Record<ScanStep, string> = {
   fetch: 'FETCHING ELEVATION · 1 M',
@@ -45,7 +46,9 @@ export async function runScan(root: HTMLElement, store: Store<AppState>, view: S
     el('div', { className: 'scan-foot' }, el('div', { className: 'boot-bar' }, fill), cancel)));
   root.append(panel);
   document.body.classList.add('scanning');
-  const finish = () => { panel.remove(); document.body.classList.remove('scanning'); };
+  // The screen stays on while the scan runs: an auto-lock would suspend it halfway.
+  const sleep = holdAwake();
+  const finish = () => { panel.remove(); document.body.classList.remove('scanning'); sleep(); };
 
   const job = scan({ ...view, minScore: SENSITIVITY[store.get().sensitivity] }, known);
   let cancelled = false;
