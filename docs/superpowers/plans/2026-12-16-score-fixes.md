@@ -52,6 +52,13 @@ Four commits, each test first, suite and `tsc` green before each.
 - Across the small and large lists only when the two footprints are also within a factor of 2 in area. A small mound standing on a large platform shares all its cells with the platform but is a fraction of its size, so it stays listed (the 0.10.3 rule that a mound on a platform is a mound of its own).
 - Tests: a joined pair found by both tracers is listed once; two touching domes that share no more than half are both listed; a 20 m mound on a 120 m platform stays listed beside it.
 
+## Changes made while building (2026-12-16)
+
+- The ring is moved 2 cells out from the traced footprint, which stops a little inside a rise's true foot; otherwise level-ground heights read 5 to 10% low.
+- A second-trace rise replaces a first-trace reading of the same rise only when it reads 0.1 m taller. Under the design's "higher score wins" rule, a rise in its own ring ditch was re-measured from the ditch floor by the slope trace and gained points from the ditch, which 0.7.1 ruled out.
+- The plane height is used only where the ring fits the plane to 0.1 m root mean square. On the saved tiles, planes through uneven rings read low rises 2 to 4 times too tall (a river-bank rise 0.6 m to 2.9 m), and Man Mound went from 1 to 5 rises at 70 or more. With the check it is 2.
+- First-trace rises take the larger of traced and plane height, so none loses height marks.
+
 ## Checks before the PR
 
 - The probe table above rerun on the branch, before and after, in the PR.

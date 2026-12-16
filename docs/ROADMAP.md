@@ -323,6 +323,20 @@ The engine review found rises listed twice (four at Moundville). The whole-rise 
 - **Tests:** `tests/scan/pipeline.test.ts` (Spiro tile, platform with mounds, the rule itself).
 - **On the benchmark:** not yet run. Run it on the Mac before merging. Expect background per km2 to fall slightly and no labelled mound to lose its standing; a labelled mound that does would mean two real mounds sit closer than half the smaller one's width.
 
+## Score fixes D1 (engine 0.11.0, 2026-12-16)
+
+Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/superpowers/plans/2026-12-16-score-fixes.md`. Draft PR; the benchmark must run on the Mac before merging.
+
+- **Height marks (`score.ts`):** full marks from 1 m to 8 m, falling to nothing at 12 m (was 4 m and 8 m). The large pass is not touched.
+- **Seen at scales (`scales.ts`):** radii R, 2R and 4R (R half the rise's width, at least 5 m), read as the mean over the core (50% of the peak and up) of ground minus box mean. A scale counts over 0.25 m, as before. The fixed 5, 15 and 36 m relief arrays stay for the penalties.
+- **Slopes (`slope.ts`):** a second trace on ground minus its 50 m box mean (its positive part, not a second flood), and a height above a plane fitted to the ring R to 1.5R round each rise (moved 2 cells out, refitted once without cells 0.15 m above the first fit, 95th percentile of the core).
+  - The plane is used only where the ring fits it to 0.1 m (root mean square). Beside a bank, a pit or broken ground it is not: a 0.6 m rise on a river bank read 2.9 m.
+  - First-trace rises never read lower than their traced height. Second-trace rises need a good plane and 0.4 m, and replace a first-trace reading of the same rise only when 0.1 m taller, so a ditch round a rise still adds nothing.
+- **Duplicates (`pipeline.ts`):** within each pass, footprints sharing more than half of the smaller one's cells are one rise (better score kept, then the larger). Across the small and large lists only when the two are within 2 times in area, so a mound on a platform stays listed beside it.
+- **Made-up ground:** a 1 m dome on 8% and 12% ground was not listed and now scores 97 at 0.96 m; on 5% ground it read 0.50 m and now 0.90 m. 1 m domes 30 to 60 m across go from 2 of 3 scales to 3 of 3 (86-88 to 96-98). 6 m and 8 m domes score 99 (were 89 and 79). Bare level or sloping ground still lists nothing.
+- **Saved tiles (50+ / 70+, 0.10.3 to 0.11.0):** Spiro 13 / 7 to 13 / 10, the same rises reordered; Serpent 3 / 2 to 3 / 3; Man Mound 4 / 1 to 6 / 2 (one new 40 m rise found by the slope trace, one rough-ground rise from 46 to 60); river bank 0 / 0 to 0 / 0. Scan time within about 1.2 times.
+- **On the benchmark:** not yet run. Gate: no labelled mound loses its 50+ or 70+ standing; background at 70+ up by no more than 0.2 per km2; no duplicate pairs; labelled mounds 45 to 60 m across at 3 of 3 from about 1% to 50% or more. If background breaks the gate, raise the bar for second-trace rises (Colin's decision 3).
+
 ## Survey folders (built 2026-12-15, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-15-survey-folders-design.md`. Plan: `docs/superpowers/plans/2026-12-15-survey-folders.md`.
