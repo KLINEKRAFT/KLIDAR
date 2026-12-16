@@ -70,11 +70,19 @@ export function readTileOverview(folder: string, idx: number): TileOverview | nu
 
 export interface JobOptions {
   concurrency?: number; retries?: number; retryDelayMs?: number;
+  /** Passes over the tiles still unread once the rest are done (1, or 0 when retries is 0), and the wait before each. */
+  lateRetries?: number; lateRetryDelayMs?: number;
   /** Where progress lines go: the connector's log (stderr) unless a test catches them. */
   log?: (line: string) => void;
   /** How long a running scan may finish no tile before the log says so. */
   stallMs?: number;
 }
+
+/**
+ * The quick retries of a tile span seconds; the lidar index and file host have gone down for minutes at a
+ * time. So once every other tile is done, tiles still unread get one more pass after this wait.
+ */
+export const LATE_RETRY_MS = 60_000;
 
 /** A scan that finishes no tile for this long gets a line in the log naming the tiles still out. */
 export const STALL_MS = 10 * 60_000;
@@ -117,6 +125,8 @@ export class JobManager {
   private readonly concurrency: number;
   private readonly retries: number;
   private readonly retryDelayMs: number;
+  private readonly lateRetries: number;
+  private readonly lateRetryDelayMs: number;
   private readonly log: (line: string) => void;
   private readonly stallMs: number;
 
@@ -126,6 +136,9 @@ export class JobManager {
     this.log = opts.log ?? ((l) => console.error(l));
     this.stallMs = opts.stallMs ?? STALL_MS;
     this.retryDelayMs = opts.retryDelayMs ?? 5000;
+    // A manager told not to retry (retries: 0) does not retry late either, unless asked to.
+    this.lateRetries = Math.max(0, opts.lateRetries ?? (this.retries > 0 ? 1 : 0));
+    this.lateRetryDelayMs = opts.lateRetryDelayMs ?? LATE_RETRY_MS;
     mkdirSync(dir, { recursive: true });
     // Area scans inside their surveys come first, so a stray copy left at the top level does not win.
     const archive = join(dir, ARCHIVE_DIR);
@@ -394,10 +407,31 @@ export class JobManager {
       ctl.warned = Date.now();
     }, Math.max(1000, Math.min(60_000, this.stallMs / 2)));
     (watch as { unref?: () => void }).unref?.();
-    const worker = async () => {
-      for (let t = queue.shift(); t && !ctl.stop; t = queue.shift()) { await this.scanOne(job, t, ctl); ctl.progress = Date.now(); }
+    const pass = (list: HuntTile[]) => {
+      const worker = async () => {
+        for (let t = list.shift(); t && !ctl.stop; t = list.shift()) {
+          // A tile tried again leaves the unread list only as it is picked up, so a stop part way keeps the rest listed.
+          job.failed = job.failed.filter((f) => f.idx !== t.idx);
+          await this.scanOne(job, t, ctl);
+          ctl.progress = Date.now();
+        }
+      };
+      return Promise.all(Array.from({ length: Math.min(this.concurrency, list.length || 1) }, worker));
     };
-    ctl.done = Promise.all(Array.from({ length: Math.min(this.concurrency, queue.length || 1) }, worker)).then(() => {
+    const thisRun = new Set(queue.map((t) => t.idx));
+    const late = async () => {
+      for (let n = 0; n < this.lateRetries && !ctl.stop; n++) {
+        const again = tiles.filter((t) => thisRun.has(t.idx) && job.failed.some((f) => f.idx === t.idx));
+        if (!again.length) return;
+        this.log(`klidar: scan ${job.id} trying ${again.length} unread tile${again.length === 1 ? '' : 's'} again`);
+        // Waited in short steps, so stopping the scan or quitting the connector does not hang on it.
+        for (const end = Date.now() + this.lateRetryDelayMs; Date.now() < end && !ctl.stop;) await sleep(Math.min(500, end - Date.now()));
+        if (ctl.stop) return;
+        ctl.progress = Date.now();
+        await pass(again);
+      }
+    };
+    ctl.done = pass(queue).then(late).then(() => {
       clearInterval(watch);
       job.state = ctl.stop ? 'cancelled' : 'done';
       if (job.state === 'done') job.finished = new Date().toISOString();
@@ -443,7 +477,8 @@ export class JobManager {
         for (const k of out.skipped ?? []) job.skipped = { ...job.skipped, [k]: (job.skipped?.[k] ?? 0) + 1 };
         if (out.overview) this.saveOverview(job.id, tile.idx, out.overview);
         job.done.push(tile.idx);
-        writeFileSync(join(this.folder(job.id), 'candidates.json'), JSON.stringify(list));
+        // Saved best first and numbered, as candidates() gives them, so a rank read from the file names the same pick.
+        writeFileSync(join(this.folder(job.id), 'candidates.json'), JSON.stringify(this.candidates(job.id)));
       }
       this.save(job);
       fly.delete(tile.idx);

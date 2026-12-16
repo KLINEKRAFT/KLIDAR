@@ -221,3 +221,24 @@ test('an error answer from the index is a service failure, not "no lidar here"',
   const broken = async () => new Response(JSON.stringify({ error: 'Expecting value: line 2 column 1 (char 1)', showToast: true }), { status: 200 });
   await expect(findTiles([-94.6, 35.3, -94.5, 35.4], broken)).rejects.toMatchObject({ code: 'unavailable' });
 });
+
+test('a newer file of -999999 no-data, whatever its no-data tag says, falls back to the older survey under it', async () => {
+  const tiles: TileRef[] = [
+    { url: 'blank', project: 'NEW', published: '2024' },
+    { url: 'old', project: 'OLD', published: '2016' },
+  ];
+  const files: Record<string, unknown> = { blank: fakeTiff(1000, 2000, 100, 50, -999999), old: fakeTiff(1000, 2000, 100, 50, 250) };
+  const g = await readWindow(tiles, { x0: 1000, y0: 2000, w: 100, h: 50, zone: 15 }, async (u) => files[u] as never);
+  expect(Array.from(g.data).every((v) => v === 250)).toBe(true);
+});
+
+test('a file of -999999 no-data from the neighbouring zone is skipped too', async () => {
+  const win = windowForView([-95.9960, 35.9995, -95.9945, 36.0005]);
+  const [cx, cy] = toUtm(-95.99525, 36, 14);
+  const blank = eastingTiff(14, Math.floor(cx) - 600, Math.floor(cy) + 600, 1200, 1200);
+  const img = await blank.getImage();
+  const read = img.readRasters;
+  const tiff = { getImage: async () => ({ ...img, readRasters: async (o: { window: number[] }) => [(await read(o))[0].map(() => -999999)] }) };
+  const g = await readWindow([{ url: 'z14', project: 'OK_West', published: '2022' }], win, async () => tiff as never);
+  expect(Array.from(g.data).every((v) => Number.isNaN(v))).toBe(true);
+});
