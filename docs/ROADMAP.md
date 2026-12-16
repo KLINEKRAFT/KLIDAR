@@ -328,7 +328,7 @@ The engine review found rises listed twice (four at Moundville). The whole-rise 
 Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/superpowers/plans/2026-12-16-score-fixes.md`. Draft PR; the benchmark must run on the Mac before merging.
 
 - **Height marks (`score.ts`):** full marks from 1 m to 8 m, falling to nothing at 12 m (was 4 m and 8 m). The large pass is not touched.
-- **Seen at scales (`scales.ts`):** radii R, 2R and 4R (R half the rise's width, at least 5 m), read as the mean over the core (50% of the peak and up) of ground minus box mean. A scale counts over 0.25 m, as before. The fixed 5, 15 and 36 m relief arrays stay for the penalties.
+- **Seen at scales (`scales.ts`):** radii R, 2R and 4R (R half the rise's width, at least 5 m), read as the mean over the core (50% of the peak and up) of ground minus box mean. A scale counts over 0.35 m (was 0.25 m with the fixed radii; Colin chose 0.35 from the benchmark trade-off below). The fixed 5, 15 and 36 m relief arrays stay for the penalties.
 - **Slopes (`slope.ts`):** a second trace on ground minus its 50 m box mean (its positive part, not a second flood), and a height above a plane fitted to the ring R to 1.5R round each rise (moved 2 cells out, refitted once without cells 0.15 m above the first fit, 95th percentile of the core).
   - The plane is used only where the ring fits it to 0.1 m (root mean square). Beside a bank, a pit or broken ground it is not: a 0.6 m rise on a river bank read 2.9 m.
   - First-trace rises never read lower than their traced height. Second-trace rises need a good plane and 0.4 m, and replace a first-trace reading of the same rise only when 0.1 m taller, so a ditch round a rise still adds nothing.
@@ -337,7 +337,21 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 - **Two versions compared (2026-12-16):** the Mac branch built the same fixes overnight. On the saved tiles its slope change listed 21 rises at 50+ on Spiro (13 before) and ran up to 1.6 times slower; this branch lists the same 13. This branch's slope, scales, height and duplicate code is kept; the Mac branch's large-rise scoring and its target tests (`tests/scan/scoreFixes.test.ts`) are added.
 - **Made-up ground:** a 1 m dome on 8% and 12% ground was not listed and now scores 97 at 0.96 m; on 5% ground it read 0.50 m and now 0.90 m. 1 m domes 30 to 60 m across go from 2 of 3 scales to 3 of 3 (86-88 to 96-98). 6 m and 8 m domes score 99 (were 89 and 79). Bare level or sloping ground still lists nothing.
 - **Saved tiles (50+ / 70+, 0.10.3 to 0.11.0):** Spiro 13 / 7 to 13 / 10, the same rises reordered; Serpent 3 / 2 to 3 / 3; Man Mound 4 / 1 to 6 / 2 (one new 40 m rise found by the slope trace, one rough-ground rise from 46 to 60); river bank 0 / 0 to 0 / 0. Scan time within about 1.2 times.
-- **On the benchmark:** not yet run. Gate: no labelled mound loses its 50+ or 70+ standing; background at 70+ up by no more than 0.2 per km2; no duplicate pairs; labelled mounds 45 to 60 m across at 3 of 3 from about 1% to 50% or more. If background breaks the gate, raise the bar for second-trace rises (Colin's decision 3).
+- **Look-alike checks:** read each rise as traced, not at its plane height. On the benchmark, plane heights made neighbours look alike and a 2.5 m mound fell from 96 to 51 as a pimple mound field.
+- **Large-rise weights:** steep 0.4, tall 0.3, compact 0.15, dome 0.15 as before, with no cap. The platform part is drawn but weighs 0: taking 0.2 for it (the Mac branch's weights) took four round large mounds from 70 to 58 to 63.
+- **On the benchmark (2026-12-16, 96 labelled mounds at the profiled parks, 60.8 km2 of background, against 0.10.3):**
+
+  | Score | Mounds kept | Background per km2 |
+  | --- | --- | --- |
+  | 50+ | 75 to 78 | 4.4 to 6.0 |
+  | 60+ | 67 to 74 | 2.7 to 4.0 |
+  | 70+ | 58 to 69 | 1.2 to 2.4 |
+  | 80+ | 26 to 53 | 0.4 to 0.9 |
+  | 90+ | 14 to 38 | 0.1 to 0.1 |
+
+  Separation 69% to 75%. No labelled mound loses its 50+ or 70+ standing. Background at 70+ rises by 1.2 per km2, past the 0.2 gate; Colin accepted that on 2026-12-16 for the gain in mounds at 70+ to 90+.
+  - Scales mark trade-off on the same run: 0.25 m gave 2.9 per km2 at 70+; 0.50 m gave 1.7 with two labelled mounds dropping below 70; 0.65 m held background at 1.2 with five dropping. Without the scales fix background at 70+ was 1.4; without the slope trace it was 0.2 lower.
+  - The Mac branch's own 0.11.0 (`after-0.11.0b` in the bench runs): 69 mounds at 70+, background 2.6; its first version listed 19.5 per km2 at 50+.
 
 ## Survey folders (built 2026-12-15, Mac connector)
 

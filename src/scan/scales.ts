@@ -8,8 +8,12 @@
 import type { Grid } from './grid.js';
 import type { Blob } from './blobs.js';
 
-/** Mean relief over the core that counts as "seen" at a scale (unchanged from the fixed radii). */
-export const PERSIST_M = 0.25;
+/**
+ * Mean relief over the core that counts as "seen" at a scale. 0.25 m with the old fixed radii. With
+ * radii tied to a rise's size 0.25 m lifted ordinary ground too (background at 70+ from 1.2 to 2.9 per
+ * km2 on the benchmark); 0.35 m keeps every labelled mound's standing at 1.2 to 2.4 (Colin, 2026-12-16).
+ */
+export const PERSIST_M = 0.35;
 /** No radius is read below this, so a small rise is never compared with its own crest. */
 export const MIN_SCALE_M = 5;
 /** Multiples of the rise's half width. */
