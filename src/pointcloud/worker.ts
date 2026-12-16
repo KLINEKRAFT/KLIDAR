@@ -10,6 +10,7 @@ import { readD25PointsInBox } from './d25Read';
 import type { D25Tile } from './d25Index';
 import { D25_TIMEOUT_MS, POINTS_TIMEOUT_MS, timedFetch } from '../elevation/deadline';
 import type { PointSet } from './types';
+import { terrainOf } from './terrain';
 
 export type PointsIn = { lat: number; lng: number; datasets: { base: string; name: string; year: number }[]; sizeM?: number };
 /** The user's own COPC file, read in place from the File. Tells itself apart from PointsIn by `kind`. */
@@ -27,7 +28,12 @@ const MIN_POINTS = 1000;
 let lazPerf: Promise<LazModule> | null = null;
 const post = (m: PointsOut, transfer: Transferable[] = []) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 
-const transferable = (p: PointSet) => [p.x.buffer, p.y.buffer, p.z.buffer, p.intensity.buffer, p.cls.buffer];
+/** Work out the ground under the points here, off the main thread, then hand every buffer over without a copy. */
+const finish = (p: PointSet) => {
+  p.terrain = terrainOf(p);
+  const t = p.terrain;
+  post({ type: 'done', points: p }, [p.x.buffer, p.y.buffer, p.z.buffer, p.intensity.buffer, p.cls.buffer, t.hag.buffer, t.relief.buffer, t.ground.buffer]);
+};
 
 async function readOwn(m: OwnPointsIn, lp: LazModule) {
   const src = fileSource(m.file);
@@ -56,12 +62,12 @@ self.onmessage = async (e: MessageEvent<PointsIn | OwnPointsIn | D25PointsIn>) =
     if ('kind' in e.data && e.data.kind === 'd25') {
       const { tiles, lat, lng, token, sizeM } = e.data;
       const p = await readD25PointsInBox(tiles, lat, lng, lp, { sizeM, fetcher: (t) => getTile(t, token), onProgress: (done, total) => post({ type: 'progress', done, total }) });
-      post({ type: 'done', points: p }, transferable(p));
+      finish(p);
       return;
     }
     if ('kind' in e.data) {
       const p = await readOwn(e.data, lp);
-      post({ type: 'done', points: p }, transferable(p));
+      finish(p);
       return;
     }
     const { lat, lng, datasets, sizeM } = e.data;
@@ -70,7 +76,7 @@ self.onmessage = async (e: MessageEvent<PointsIn | OwnPointsIn | D25PointsIn>) =
       if (p.n < MIN_POINTS) continue;
       p.dataset = d.name;
       p.year = d.year;
-      post({ type: 'done', points: p }, transferable(p));
+      finish(p);
       return;
     }
     post({ type: 'error', error: 'no-data' });

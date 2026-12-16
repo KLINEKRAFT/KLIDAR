@@ -165,3 +165,18 @@ test('when stored tile counts over-state what is in the box, strideCap keeps mor
   const capped = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, cap: 20, strideCap: 5000 });
   expect(capped.n).toBeLessThanOrEqual(20);
 });
+
+test('cutting down to the cap keeps the ground points and thins the rest first', async () => {
+  const ept = { bounds: [CX - 400, CY - 400, -400, CX + 400, CY + 400, 400], points: 1, dataType: 'laszip', hierarchyType: 'json' };
+  // 20 ground points and 40 others; the cap of 30 holds all of the ground and a share of the rest.
+  const inside: [number, number, number, number][] = Array.from({ length: 60 }, (_, i) => [(i - 30) * K, (i % 7) * K, 200, i % 3 === 0 ? 2 : 1]);
+  const fetcher = async (u: string) => {
+    if (u.endsWith('/ept.json')) return new Response(JSON.stringify(ept));
+    if (u.includes('/ept-hierarchy/')) return new Response(JSON.stringify({ '0-0-0-0': 60 }));
+    return new Response(lasFile(inside) as unknown as BodyInit);
+  };
+  const p = await readPointsInBox('https://b/X', LAT, LNG, fakeLaz(), { fetcher: fetcher as never, cap: 30, strideCap: 5000 });
+  expect(p.n).toBeLessThanOrEqual(30);
+  expect(Array.from(p.cls).filter((c) => c === 2).length).toBe(20);
+  expect(Array.from(p.cls).filter((c) => c === 1).length).toBeGreaterThan(0);
+});

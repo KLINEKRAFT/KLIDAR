@@ -17,7 +17,7 @@ const POINTS: PointSet = {
 function fakeScene() {
   const calls: Record<string, unknown[]> = {};
   const api: SceneApi = {
-    setPoints: vi.fn(), setColors: vi.fn((c: Float32Array) => { calls.colors = [c]; }), setExaggeration: vi.fn(), setSlice: vi.fn(), setExploded: vi.fn(), setInset: vi.fn(), dispose: vi.fn(),
+    setPoints: vi.fn(), setColors: vi.fn((c: Float32Array) => { calls.colors = [c]; }), setExaggeration: vi.fn(), setSlice: vi.fn(), setExploded: vi.fn(), setTrees: vi.fn(), setEdges: vi.fn(), setInset: vi.fn(), dispose: vi.fn(),
   };
   return { api, calls };
 }
@@ -405,4 +405,45 @@ test('where back goes does not reload the points', async () => {
   s.store.set({ page: { name: 'points', lat: 36.15, lng: -95.99, label: 'A', sizeM: 150, fromSite: 'spiro-mounds' } });
   expect(s.load).toHaveBeenCalledTimes(1);
   expect(s.root.querySelector('button[aria-label="Back to site"]')).not.toBeNull();
+});
+
+test('the Trees switch shows, ghosts or hides everything that is not ground, and is remembered', async () => {
+  localStorage.removeItem('klidar.pointTrees');
+  const s = open();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalled());
+  expect(s.scene.api.setTrees).toHaveBeenLastCalledWith('show');
+  click(s.root, 'Ghost');
+  expect(s.scene.api.setTrees).toHaveBeenLastCalledWith('ghost');
+  click(s.root, 'Off');
+  expect(s.scene.api.setTrees).toHaveBeenLastCalledWith('off');
+  const again = open();
+  await vi.waitFor(() => expect(again.scene.api.setTrees).toHaveBeenCalledWith('off'));
+  localStorage.removeItem('klidar.pointTrees');
+});
+
+test('edge lighting starts on and the Edges toggle turns it off', async () => {
+  localStorage.removeItem('klidar.pointEdges');
+  const s = open();
+  await vi.waitFor(() => expect(s.scene.api.setEdges).toHaveBeenCalledWith(true));
+  click(s.root, 'Edges');
+  expect(s.scene.api.setEdges).toHaveBeenLastCalledWith(false);
+  localStorage.removeItem('klidar.pointEdges');
+});
+
+test('Relief and Above colour modes recolour the scene and explain themselves', async () => {
+  const s = open();
+  await vi.waitFor(() => expect(s.scene.api.setPoints).toHaveBeenCalled());
+  click(s.root, 'Relief');
+  expect(s.root.textContent).toMatch(/Orange stands above the ground within 15 m/);
+  click(s.root, 'Above');
+  expect(s.root.textContent).toMatch(/trees, brush and buildings/);
+  expect(s.scene.api.setColors).toHaveBeenCalledTimes(3);
+});
+
+test('the info line says how much of the ground the lidar saw', async () => {
+  const { terrainOf } = await import('../../src/pointcloud/terrain');
+  const p: PointSet = { ...POINTS };
+  p.terrain = terrainOf(p);
+  const s = open(vi.fn(async (): Promise<PointResult> => ({ data: p })));
+  await vi.waitFor(() => expect(s.root.textContent).toMatch(/ground seen in \d+% of 1 m cells/));
 });

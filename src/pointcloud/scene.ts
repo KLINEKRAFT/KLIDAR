@@ -1,19 +1,22 @@
 // The three.js scene for the 3D view. Loaded only when the 3D page opens.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { classGroup, LAYER_ORDER } from './colors';
-import type { SceneApi, Slice } from './page';
+import { classGroup, hexToRgb, LAYER_ORDER } from './colors';
+import type { SceneApi, Slice, TreesMode } from './page';
 import type { PointSet } from './types';
 import { emptyGroup, fitDistance, viewOffset } from './framing';
 
+// uShow: 0 every point, 1 ground only, 2 everything but the ground (the ghosted canopy).
 const VERT = /* glsl */ `
 attribute vec3 color;
 attribute float layer;
-uniform float uExag, uGap, uExplode, uSize, uSliceOn, uSliceAt, uSliceHalf;
+attribute float veg;
+uniform float uExag, uGap, uExplode, uSize, uSliceOn, uSliceAt, uSliceHalf, uShow;
 varying vec3 vColor;
 void main() {
   vec3 p = position;
-  if (uSliceOn > 0.5 && abs(-p.z - uSliceAt) > uSliceHalf) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+  bool off = (uShow > 0.5 && uShow < 1.5 && veg > 0.5) || (uShow > 1.5 && veg < 0.5);
+  if (off || (uSliceOn > 0.5 && abs(-p.z - uSliceAt) > uSliceHalf)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
   p.y = p.y * uExag + layer * uGap * uExplode;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -23,12 +26,51 @@ void main() {
 const FRAG = /* glsl */ `
 varying vec3 vColor;
 void main() { gl_FragColor = vec4(vColor, 1.0); }`;
+/** The ghosted canopy: one pale colour, faint, drawn after the ground without hiding it. */
+const GHOST_FRAG = /* glsl */ `
+uniform vec3 uGhost;
+uniform float uAlpha;
+void main() { gl_FragColor = vec4(uGhost, uAlpha); }`;
+
+/**
+ * Eye-dome lighting (Boucheny 2009, as in Potree and CloudCompare): darken a pixel by how far its eight
+ * neighbours sit in front of it in log depth, so the shape of the ground reads without any light source.
+ */
+const EDL_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const EDL_FRAG = /* glsl */ `
+uniform sampler2D tColor, tDepth;
+uniform vec2 uPx;
+uniform float uNear, uFar, uStrength;
+uniform vec3 uBg;
+varying vec2 vUv;
+float logDepth(vec2 uv) {
+  float d = texture2D(tDepth, uv).r;
+  if (d >= 1.0) return 0.0;
+  float z = 2.0 * uNear * uFar / (uFar + uNear - (2.0 * d - 1.0) * (uFar - uNear));
+  return log2(z);
+}
+void main() {
+  vec4 c = texture2D(tColor, vUv);
+  float d0 = logDepth(vUv);
+  if (d0 == 0.0) { gl_FragColor = vec4(uBg, 1.0); return; }
+  float s = 0.0;
+  vec2 o[8];
+  o[0] = vec2(1.0, 0.0); o[1] = vec2(-1.0, 0.0); o[2] = vec2(0.0, 1.0); o[3] = vec2(0.0, -1.0);
+  o[4] = vec2(1.0, 1.0); o[5] = vec2(-1.0, 1.0); o[6] = vec2(1.0, -1.0); o[7] = vec2(-1.0, -1.0);
+  for (int i = 0; i < 8; i++) { float dn = logDepth(vUv + o[i] * uPx * 1.5); if (dn != 0.0) s += max(0.0, d0 - dn); }
+  gl_FragColor = vec4(c.rgb * exp(-(s / 8.0) * 300.0 * uStrength), c.a);
+}`;
+/** How dark the edges get. */
+const EDL_STRENGTH = 0.6;
+/** Point size with and without edge lighting: the edges need fuller points or sparse ground breaks into dots. */
+const SIZE_EDGES = 2.6, SIZE_PLAIN = 1.6;
 
 /** A WebGL point-cloud view inside `host`, driven by the 3D page's controls. */
 export async function createScene(host: HTMLElement): Promise<SceneApi> {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.setClearColor(new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0B0F14'));
+  const bgHex = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0B0F14';
+  renderer.setClearColor(new THREE.Color(bgHex));
   host.append(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 5000);
@@ -38,13 +80,46 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
 
   const uniforms = {
     uExag: { value: 2 }, uGap: { value: 30 }, uExplode: { value: 0 }, uSize: { value: 1.6 },
-    uSliceOn: { value: 0 }, uSliceAt: { value: 0 }, uSliceHalf: { value: 3 },
+    uSliceOn: { value: 0 }, uSliceAt: { value: 0 }, uSliceHalf: { value: 3 }, uShow: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms });
   const geometry = new THREE.BufferGeometry();
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
   scene.add(points);
+  // The same points again for the ghosted canopy: shares every uniform but which points it shows.
+  const ghostUniforms = { ...uniforms, uShow: { value: 2 }, uGhost: { value: new THREE.Color(0xd9e8ff) }, uAlpha: { value: 0.14 } };
+  const ghostMat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: GHOST_FRAG, uniforms: ghostUniforms, transparent: true, depthWrite: false });
+  const ghost = new THREE.Points(geometry, ghostMat);
+  ghost.frustumCulled = false;
+  ghost.visible = false;
+  ghost.renderOrder = 1;
+  scene.add(ghost);
+
+  // Edge lighting renders the scene into a target with its depth, then shades it onto the screen.
+  let edges = true;
+  uniforms.uSize.value = SIZE_EDGES;
+  const target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1) });
+  const edlMat = new THREE.ShaderMaterial({
+    vertexShader: EDL_VERT, fragmentShader: EDL_FRAG, depthTest: false, depthWrite: false,
+    uniforms: { tColor: { value: target.texture }, tDepth: { value: target.depthTexture }, uPx: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.5 }, uFar: { value: 5000 }, uStrength: { value: EDL_STRENGTH },
+      // The page background as written to the screen; the clear colour inside the target is in linear light.
+      uBg: { value: new THREE.Vector3(...hexToRgb(/^#[0-9a-f]{6}$/i.test(bgHex) ? bgHex : '#0B0F14')) } },
+  });
+  const edlScene = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), edlMat);
+  quad.frustumCulled = false;
+  edlScene.add(quad);
+  const edlCam = new THREE.Camera();
+  const draw = () => {
+    if (!edges) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    edlMat.uniforms.uNear.value = camera.near;
+    edlMat.uniforms.uFar.value = camera.far;
+    renderer.render(edlScene, edlCam);
+  };
 
   const frames = new THREE.Group();
   scene.add(frames);
@@ -96,6 +171,9 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
     const o = viewOffset(w, h, inset);
     if (o) camera.setViewOffset(o.fullW, o.fullH, o.x, o.y, o.w, o.h); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    target.setSize(size.x, size.y);
+    edlMat.uniforms.uPx.value.set(1 / size.x, 1 / size.y);
   };
   const ro = new ResizeObserver(resize);
   ro.observe(host);
@@ -111,7 +189,7 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
       placeFrames();
     }
     controls.update();
-    renderer.render(scene, camera);
+    draw();
   };
   tick();
 
@@ -137,6 +215,10 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
       layerFloor = floor.map((f) => (Number.isFinite(f) ? f : 0));
       geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geometry.setAttribute('layer', new THREE.BufferAttribute(layer, 1));
+      // Not ground, by the terrain worked out in the worker; without it, by class (ground and water are ground).
+      const veg = new Float32Array(p.n), g = p.terrain?.ground;
+      for (let i = 0; i < p.n; i++) veg[i] = g && g.length === p.n ? 1 - g[i] : (p.cls[i] === 2 || p.cls[i] === 9 ? 0 : 1);
+      geometry.setAttribute('veg', new THREE.BufferAttribute(veg, 1));
       geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.n * 3), 3));
       relief = Math.max(2, p.zMax - p.zMin);
       uniforms.uGap.value = gapFor();
@@ -165,6 +247,14 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
       resize();
       if (half) frameView();
     },
+    setTrees(mode: TreesMode) {
+      uniforms.uShow.value = mode === 'show' ? 0 : 1;
+      ghost.visible = mode === 'ghost';
+    },
+    setEdges(on: boolean) {
+      edges = on;
+      uniforms.uSize.value = on ? SIZE_EDGES : SIZE_PLAIN;
+    },
     setExploded(on: boolean) {
       if ((on ? 1 : 0) === explodeTarget) return;
       explodeTarget = on ? 1 : 0;
@@ -176,6 +266,11 @@ export async function createScene(host: HTMLElement): Promise<SceneApi> {
       controls.dispose();
       geometry.dispose();
       material.dispose();
+      ghostMat.dispose();
+      edlMat.dispose();
+      quad.geometry.dispose();
+      target.depthTexture?.dispose();
+      target.dispose();
       emptyGroup(frames);
       lineMat.dispose();
       markMat.dispose();
