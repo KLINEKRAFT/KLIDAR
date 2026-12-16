@@ -11,6 +11,17 @@ export interface Blob {
   diameterM: number;
   /** Longest extent along the main axis. */
   lengthM: number;
+  /** Extent across the main axis, in metres. */
+  widthM: number;
+  /** Direction of the main axis in grid space, radians (x to the right, y down). */
+  axisRad: number;
+  /** Extent of the level top (cells at 80 % of peak or more) along and across the main axis, in metres. */
+  topLengthM: number;
+  topWidthM: number;
+  /** Area over the area of the outline, at most 1: low for an L or a crescent. */
+  solidity: number;
+  /** Of eight directions from the centre (the main axis and every 45 degrees), how many fall away clear of the top: a pad against a bank or cut into a slope has fewer. */
+  clearSides: number;
   /** Peak height above the spill level. */
   heightM: number;
   /** Rise level at the foot. 0 for a whole rise; the meeting level for a part split from a joined one. */
@@ -30,6 +41,11 @@ export interface Blob {
   /** UTM outline (convex hull), at most 48 points. */
   outline: [number, number][];
 }
+
+/** A side is clear when the ground CLEAR_NEAR_M to CLEAR_FAR_M beyond the footprint lies CLEAR_SHARE of the rise's height below its top. */
+export const CLEAR_NEAR_M = 2;
+export const CLEAR_FAR_M = 10;
+export const CLEAR_SHARE = 0.6;
 
 /** Rise below this counts as ground when tracing a footprint. */
 const EDGE_M = 0.02;
@@ -205,6 +221,53 @@ function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, 
   }
   const boxArea = (a1 - a0 + 1) * (b1 - b0 + 1);
 
+  // The level top: its extent on the main axes, and its mean ground height for the clear-side test.
+  let ta0 = Infinity, ta1 = -Infinity, tb0 = Infinity, tb1 = -Infinity, topSum = 0, topN = 0;
+  for (const i of cells) {
+    if (rise[i] - base < 0.8 * peak) continue;
+    const y = (i / w) | 0, x = i - y * w;
+    const a = (x - mx) * ux + (y - my) * uy, b = -(x - mx) * uy + (y - my) * ux;
+    ta0 = Math.min(ta0, a); ta1 = Math.max(ta1, a); tb0 = Math.min(tb0, b); tb1 = Math.max(tb1, b);
+    topSum += g.data[i]; topN++;
+  }
+  const topLevel = topN ? topSum / topN : 0;
+  // Clear sides: walk out from the centre to the first cell off the footprint, then average the
+  // ground from CLEAR_NEAR_M to CLEAR_FAR_M beyond it. Leaving the grid before CLEAR_NEAR_M is not clear.
+  // Footprint membership as a mask over its bounding box only, so no full-size array is made.
+  let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+  for (const i of cells) {
+    const y = (i / w) | 0, x = i - y * w;
+    if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+  }
+  const bw = bx1 - bx0 + 1, mask = new Uint8Array(bw * (by1 - by0 + 1));
+  for (const i of cells) { const y = (i / w) | 0; mask[(y - by0) * bw + (i - y * w - bx0)] = 1; }
+  const inside = (x: number, y: number) => x >= bx0 && x <= bx1 && y >= by0 && y <= by1 && mask[(y - by0) * bw + (x - bx0)] === 1;
+  let clear = 0;
+  for (let k = 0; k < 8; k++) {
+    const t = ang + (k * Math.PI) / 4, dx = Math.cos(t), dy = Math.sin(t);
+    let s = 0, gone = false;
+    for (;; s++) {
+      const x = Math.round(mx + dx * s), y = Math.round(my + dy * s);
+      if (x < 0 || y < 0 || x >= w || y >= h) { gone = true; break; }
+      if (!inside(x, y)) break;
+    }
+    if (gone) continue;
+    let sumG = 0, nG = 0;
+    for (let d = Math.ceil(CLEAR_NEAR_M / cell); d <= Math.floor(CLEAR_FAR_M / cell); d++) {
+      const x = Math.round(mx + dx * (s + d)), y = Math.round(my + dy * (s + d));
+      if (x < 0 || y < 0 || x >= w || y >= h) break;
+      sumG += g.data[y * w + x]; nG++;
+    }
+    if (nG && topLevel - sumG / nG >= CLEAR_SHARE * peak) clear++;
+  }
+  const outline = hull(g, cells);
+  let hullArea = 0;
+  for (let k = 0; k < outline.length; k++) {
+    const [x1, y1] = outline[k], [x2, y2] = outline[(k + 1) % outline.length];
+    hullArea += x1 * y2 - x2 * y1;
+  }
+  hullArea = Math.abs(hullArea) / 2;
+
   // Ditch: the lowest ring of ground around the rise against the ground 8 to 15 cells beyond its
   // edge. The rings start inside the footprint, because a rise standing in its own ditch is
   // traced from the ditch floor and so its footprint takes the ditch in.
@@ -245,6 +308,12 @@ function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, 
     areaM2: area,
     diameterM: 2 * Math.sqrt(area / Math.PI),
     lengthM: (a1 - a0 + 1) * cell,
+    widthM: (b1 - b0 + 1) * cell,
+    axisRad: ang,
+    topLengthM: topN ? (ta1 - ta0 + 1) * cell : 0,
+    topWidthM: topN ? (tb1 - tb0 + 1) * cell : 0,
+    solidity: hullArea > 0 ? Math.min(1, (n * cell * cell) / hullArea) : 1,
+    clearSides: clear,
     heightM: peak,
     baseM: base,
     circularity: Math.min(1, n / (Math.PI * rmax * rmax)),
@@ -253,7 +322,7 @@ function measure(g: Grid, rise: Float32Array, cells: Uint32Array, peak: number, 
     flatTop: flat / n,
     ditch,
     ditchRing: dips / 8,
-    outline: hull(g, cells),
+    outline,
   };
 }
 
