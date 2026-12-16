@@ -203,7 +203,8 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   const sums = boxSums(g);
   // Every small rise is measured above the ground round it. The scales are read first, on the
   // raster the rise was traced from, because its core is defined there.
-  type Traced = { b: Blob; persistence: number; cells: Uint32Array };
+  /** b carries the height used for the score; orig is the rise as traced, which the look-alike checks read as before 0.11.0. */
+  type Traced = { b: Blob; orig: Blob; persistence: number; cells: Uint32Array };
   // The plane is trusted only where the ground round the rise really is a plane. Beside a bank, a
   // pit or broken ground the ring is uneven and a plane through it reads the rise far too tall (a
   // 0.6 m rise on a river bank read 2.9 m), so there the traced height stands.
@@ -216,10 +217,10 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     // rise has no other height, so without a good plane it is not listed.
     if (!firstTrace && !fits) return null;
     const heightM = !fits ? b.heightM : firstTrace ? Math.max(p.heightM, b.heightM) : p.heightM;
-    return { b: heightM === b.heightM ? b : { ...b, heightM }, persistence, cells: sortedCells(b.cells) };
+    return { b: heightM === b.heightM ? b : { ...b, heightM }, orig: b, persistence, cells: sortedCells(b.cells) };
   };
   const first = blobs.map((b) => measured(b, rise, true)!);
-  const firstBlobs = first.map((t) => t.b);
+  const firstBlobs = first.map((t) => t.orig);
   // A rise found only on detrended ground must still stand MIN_RISE_M clear of the ground round it.
   // It replaces a first-trace reading of the same rise only where it reads the rise taller: that is
   // the slope case it is for. Where the first trace reads it as tall or taller (a rise in its own
@@ -233,8 +234,11 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     if (claimed(b)) continue;
     // Neighbour checks read the first trace only. A second-trace rise leaves out the first-trace
     // copies of itself, so a rise found twice is never its own neighbour.
-    const all = first.includes(t) ? firstBlobs : first.filter((o) => !sameRise(o.cells, t.cells)).map((o) => o.b);
-    const { score, evidence, alt, components } = scoreBlob(b, t.persistence, domeMatch(g, b), penalties(g, b, all, flow, wells, water, field, roads, { r15: reliefs[1], r36: reliefs[2] }));
+    // The look-alike checks (pimple field, hollow, tree throw, pad beside) read the rise as traced, as
+    // they did before 0.11.0: on the benchmark, plane heights made neighbours look more alike and a
+    // 2.5 m platform mound was taken for a pimple mound field. Only the height marks use the new height.
+    const all = first.includes(t) ? firstBlobs : first.filter((o) => !sameRise(o.cells, t.cells)).map((o) => o.orig);
+    const { score, evidence, alt, components } = scoreBlob(b, t.persistence, domeMatch(g, b), penalties(g, t.orig, all, flow, wells, water, field, roads, { r15: reliefs[1], r36: reliefs[2] }));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     out.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, cells: t.cells });

@@ -12,11 +12,16 @@ export const LARGE_MIN_RISE_M = 1.5;
 /** Lowest average side slope (rise over run) that counts. Natural swells measured at Spiro ran 0.03 to 0.11. */
 export const LARGE_MIN_SLOPE = 0.08;
 
-export const W_STEEP = 0.3;
-export const W_TALL = 0.25;
-export const W_COMPACT = 0.1;
+export const W_STEEP = 0.4;
+export const W_TALL = 0.3;
+export const W_COMPACT = 0.15;
 export const W_DOME = 0.15;
-export const W_PLATFORM = 0.2;
+/**
+ * The platform part is shown on the candidate sheet but not scored. With 0.2 of the weight taken from
+ * the other parts (as first built on the Mac branch) round large mounds that sat at the old cap of 70
+ * fell to 58 to 63 on the benchmark. Scoring flat tops waits for the Oklahoma shapes milestone.
+ */
+export const W_PLATFORM = 0;
 
 /** Average ground slope over a rise's sides: the cells between 20% and 80% of its peak. */
 export function flankSlope(g: Grid, rise: Float32Array, b: Blob): number {
