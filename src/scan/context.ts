@@ -3,16 +3,23 @@ import type { Blob } from './blobs.js';
 import { FloodHeap } from './relief.js';
 
 import type { WellUtm } from './wells.js';
+import type { MineUtm } from './mines.js';
 import { distanceToRing } from './ponds.js';
 import { distanceToLine, type RoadUtm } from './roads.js';
 
-export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside' | 'hollow' | 'rough-ground' | 'pond-near' | 'pad-beside';
+export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside' | 'hollow' | 'rough-ground' | 'pond-near' | 'pad-beside' | 'mine-waste';
 /** note: a line for the candidate's evidence, such as the well record found. */
 export interface Penalty { kind: PenaltyKind; weight: number; note?: string }
 
 /** A state well record within this far of a rise's edge marks it as a likely well pad. */
 export const WELL_REACH_M = 30;
 export const WELL_WEIGHT = 0.5;
+/**
+ * Mapped mine ground (USGS USMIN outlines: tailings, dumps, strip mines) on or within this far of a rise's edge
+ * marks it as likely mine waste. At Picher 18 of the 24 best picks were inside an outline or within 30 m of one.
+ */
+export const MINE_REACH_M = 30;
+export const MINE_WEIGHT = 0.5;
 
 /** Pond surfaces (from the lidar mask) or mapped outlines (UTM rings) for the pond check. */
 export interface WaterContext { mask?: Uint8Array; ponds?: [number, number][][] }
@@ -158,7 +165,7 @@ export function flowAccumulation(g: Grid): Float32Array {
 
 /** Context checks for the common things that look like mounds but are not. */
 /** field: every low rise in the scan (down to FIELD_RISE_M), for the crowd check; the candidates alone when left out. */
-export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}, field: Pick<Blob, 'cx' | 'cy' | 'diameterM' | 'heightM'>[] = all, roads: RoadUtm[] = [], relief?: ReliefContext): Penalty[] {
+export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wells: WellUtm[] = [], water: WaterContext = {}, field: Pick<Blob, 'cx' | 'cy' | 'diameterM' | 'heightM'>[] = all, roads: RoadUtm[] = [], relief?: ReliefContext, mines: MineUtm[] = []): Penalty[] {
   const out: Penalty[] = [];
 
   // Pond dam or spoil: a rise at the edge of a pond.
@@ -199,6 +206,16 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
   if (nearest && nearestD <= b.diameterM / 2 + WELL_REACH_M) {
     const who = nearest.name ? ` (${nearest.name})` : '';
     out.push({ kind: 'mapped-well', weight: WELL_WEIGHT, note: `State well record ${Math.round(nearestD)} m away: ${nearest.label}${who}` });
+  }
+  // Mine waste: a rise on or right beside mapped tailings, a dump or strip-mine ground.
+  let mine: MineUtm | null = null, mineGap = Infinity;
+  for (const m of mines) {
+    const d = Math.max(0, distanceToRing(b.cx, b.cy, m.ring) - b.diameterM / 2);
+    if (d < mineGap) { mine = m; mineGap = d; }
+  }
+  if (mine && mineGap <= MINE_REACH_M) {
+    const where = distanceToRing(b.cx, b.cy, mine.ring) === 0 ? 'under the rise' : `${Math.round(mineGap)} m away`;
+    out.push({ kind: 'mine-waste', weight: MINE_WEIGHT, note: `${mine.label} ${where}; USGS mine features` });
   }
   // Roadside fill or spoil: a small rise close to a mapped road.
   if (b.diameterM <= ROAD_MAX_DIAM_M) {

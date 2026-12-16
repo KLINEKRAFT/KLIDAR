@@ -102,6 +102,24 @@ test('a mapped road beside a small rise marks it as likely roadside fill; a fail
   expect(r.evidence.join(' ')).toMatch(/Mapped road \d+ m away \(Co Rd 18\)/);
 });
 
+test('a rise on mapped mine ground is marked as likely mine waste; a failed mine lookup changes nothing', async () => {
+  const readWindow = vi.fn(async (_t: unknown, win: UtmWindow) => dome({ w: 300, h: 300, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data: new Float32Array(300 * 300).fill(200) }, 230, 200, 12, 2));
+  const findTiles = async () => [{ url: 'u', project: 'P', published: '' }];
+  const base = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], mines: async () => { throw new Error('down'); } });
+  if (!('candidates' in base)) throw new Error('expected candidates');
+  // The scan says which look-alike checks it had to do without.
+  expect(base.skipped).toEqual(['mines']);
+  const c = base.candidates[0];
+  const d = 0.0004;
+  const ring: [number, number][] = [[c.lng - d, c.lat - d], [c.lng + d, c.lat - d], [c.lng + d, c.lat + d], [c.lng - d, c.lat + d], [c.lng - d, c.lat - d]];
+  const withMine = await scanTile(tile, 0, { findTiles, readWindow, flowlines: async () => [], mines: async () => [{ ring, label: 'Mapped tailings (Picher 1961 map)' }] });
+  if (!('candidates' in withMine)) throw new Error('expected candidates');
+  const m = withMine.candidates.find((x) => Math.abs(x.lng - c.lng) < 1e-5)!;
+  expect(m.score).toBeLessThan(c.score - 40);
+  expect(m.alt).toBe('Mine waste or tailings');
+  expect(m.evidence.join(' ')).toMatch(/Mapped tailings \(Picher 1961 map\) under the rise/);
+});
+
 test('a whole tile keeps more than the phone list of 20', async () => {
   const many = (win: UtmWindow): Grid => {
     const g: Grid = { w: 900, h: 900, cell: 1, x0: win.x0, y0: win.y0, zone: win.zone, data: new Float32Array(900 * 900).fill(200) };

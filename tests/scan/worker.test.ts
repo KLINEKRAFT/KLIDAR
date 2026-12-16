@@ -14,6 +14,8 @@ vi.mock('../../src/scan/wells', () => ({ fetchWells: async () => [] }));
 vi.mock('../../src/scan/ponds', () => ({ fetchWaterbodies: async () => [] }));
 const ROAD = { name: 'Co Rd 18', line: [[-96, 36], [-95.99, 36]] };
 vi.mock('../../src/scan/roads', () => ({ fetchRoads: async () => [ROAD], ROADS_TIMEOUT_MS: 1 }));
+const MINE = { ring: [[-96, 36], [-95.999, 36], [-95.999, 36.001], [-96, 36]], label: 'Mapped tailings (Picher 1961 map)' };
+vi.mock('../../src/scan/mines', () => ({ fetchMines: async () => [MINE], MINES_TIMEOUT_MS: 1 }));
 const detailThrows = { on: false };
 vi.mock('../../src/scan/detail', async (orig) => {
   const real = await orig<typeof import('../../src/scan/detail')>();
@@ -57,6 +59,8 @@ test('a scan that was replaced while it downloaded stops without answering or sc
   expect(ran).toHaveBeenCalledTimes(1);
   // Mapped roads are looked up with the scan and handed to it for the roadside check.
   expect((ran.mock.calls[0][1] as { roads?: unknown }).roads).toEqual([ROAD]);
+  // Mapped mine ground goes to the scan too, for the mine waste check.
+  expect((ran.mock.calls[0][1] as { mines?: unknown }).mines).toEqual([MINE]);
   expect(out.filter((m) => m.type === 'done')).toEqual([expect.objectContaining({ scanId: 9 })]);
 });
 
