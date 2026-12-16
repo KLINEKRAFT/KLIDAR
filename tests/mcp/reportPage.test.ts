@@ -343,6 +343,27 @@ describe('reportPage: the selected pick', () => {
     expect(pickText(doc)).not.toContain('Relief in 3D');
   });
 
+  it('points with the ground worked out get a Trees choice (Show, Ghost, Off) and a Relief colour; older points do not', () => {
+    const p = pick(0);
+    const withGround = { ...POINTS, gnd: 'AQA=', rel: 'AAA=', gLoM: 0, gHiM: 1, seen: 0.97 };
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: withGround }) } }), { webgl: true });
+    choose(doc, p.id);
+    const pane = doc.querySelector<HTMLElement>('#pick .pane.pts')!;
+    const selects = [...pane.querySelectorAll('select')];
+    const opts = (s: Element) => [...s.querySelectorAll('option')].map((o) => o.textContent);
+    expect(opts(selects[0])).toEqual(['Height', 'Relief', 'Class', 'Brightness']);
+    const trees = selects.find((s) => opts(s).join() === 'Show,Ghost,Off');
+    expect(trees).toBeTruthy();
+    expect(pane.textContent).toContain('ground seen in 97% of cells');
+
+    const old = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: POINTS }) } }), { webgl: true });
+    choose(old.doc, p.id);
+    const oldPane = old.doc.querySelector<HTMLElement>('#pick .pane.pts')!;
+    const oldSelects = [...oldPane.querySelectorAll('select')];
+    expect(oldSelects).toHaveLength(1);
+    expect(opts(oldSelects[0])).toEqual(['Height', 'Class', 'Brightness']);
+  });
+
   it('the surface always states its height exaggeration on the view, and follows the slider', () => {
     const p = pick(0);
     const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE }) } }), { webgl: true });

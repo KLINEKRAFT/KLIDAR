@@ -5,7 +5,7 @@
 //
 // All views draw through one hidden WebGL context and copy each frame onto their own canvas, so a showcase of
 // twelve chapters needs one context, not twenty-four (browsers drop the oldest past about sixteen).
-import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, hexToRgb } from '../../src/pointcloud/colors.js';
+import { DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, LEVEL_HEX as POINT_LEVEL_HEX, RELIEF_FULL_M as POINT_RELIEF_FULL_M, hexToRgb } from '../../src/pointcloud/colors.js';
 import { safeJson } from './html.js';
 
 /**
@@ -25,6 +25,10 @@ const PALETTE = {
   // The surface: bare ground, the rise inside the ring, and the ring itself.
   ground: hexToRgb('#8C99A8'), rise: hexToRgb(RISE_HEX), ring: hexToRgb('#D9E8FF'),
   relief: { rise: hexToRgb(RISE_HEX), sink: hexToRgb(SINK_HEX), level: hexToRgb(LEVEL_HEX), radiusM: RELIEF_RADIUS_M, fullM: RELIEF_FULL_M },
+  // The points' Relief colour: the same rise and dip, on a level grey light enough to read on the dark ground.
+  pointRelief: { level: hexToRgb(POINT_LEVEL_HEX), fullM: POINT_RELIEF_FULL_M },
+  // Everything that is not ground, when the trees are ghosted.
+  ghost: [0.85, 0.91, 1, 0.14],
 };
 
 /** Sun for the surface's shading, as the hillshade panels use: from the north-west, 40 degrees up. */
@@ -80,10 +84,16 @@ function bytes(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.lengt
 function u16(s){var b=bytes(s);return new Uint16Array(b.buffer,b.byteOffset,b.byteLength>>1);}
 
 // ---- The one WebGL context every view draws through.
-var VS=['attribute vec2 aXY;attribute float aZ,aCls,aInt,aLayer;','uniform mat4 uM;uniform float uHalf,uExag,uGap,uExplode,uSize,uRise,uMode;uniform vec3 uLow,uHigh;uniform vec3 uG[6];','varying vec3 vC;',
- 'void main(){float h=aZ*0.01;vec4 c=uM*vec4(aXY.x*uHalf,h*uExag+aLayer*uGap*uExplode,-aXY.y*uHalf,1.0);gl_Position=c;gl_PointSize=clamp(uSize/c.w,1.0,7.0);',
- 'if(uMode<0.5)vC=mix(uLow,uHigh,clamp(h/uRise,0.0,1.0));else if(uMode>1.5)vC=mix(uLow,uHigh,aInt);else{vC=uG[0];for(int i=1;i<6;i++)if(abs(aCls-float(i))<0.5)vC=uG[i];}}'].join('');
-var FS='precision mediump float;varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.0);}';
+// uShow: 0 every point, 1 ground only, 2 everything but the ground in the ghost colour. uMode: 0 height (over the
+// ground range when there is one), 1 class, 2 brightness, 3 local relief of the ground.
+var VS=['attribute vec2 aXY;attribute float aZ,aCls,aInt,aLayer,aGnd,aRel;','uniform mat4 uM;uniform float uHalf,uExag,uGap,uExplode,uSize,uRise,uMode,uShow,uGlo,uGhi;uniform vec3 uLow,uHigh,uLevel,uUp,uDown;uniform vec3 uG[6];uniform vec4 uGhost;','varying vec4 vC;',
+ 'void main(){bool g=aGnd>0.5;if((uShow>0.5&&uShow<1.5&&!g)||(uShow>1.5&&g)){gl_Position=vec4(2.0,2.0,2.0,1.0);gl_PointSize=0.0;vC=vec4(0.0);return;}',
+ 'float h=aZ*0.01;vec4 c=uM*vec4(aXY.x*uHalf,h*uExag+aLayer*uGap*uExplode,-aXY.y*uHalf,1.0);gl_Position=c;gl_PointSize=clamp(uSize/c.w,1.0,7.0);',
+ 'if(uShow>1.5){vC=uGhost;return;}vec3 k;',
+ 'if(uMode<0.5){float lo=uGhi>uGlo?uGlo:0.0,hi=uGhi>uGlo?uGhi:uRise;k=mix(uLow,uHigh,clamp((h-lo)/max(0.01,hi-lo),0.0,1.0));}',
+ 'else if(uMode>2.5){if(!g)k=uG[2];else{float r=clamp(aRel*0.01/'+PAL.pointRelief.fullM.toFixed(2)+',-1.0,1.0);k=mix(uLevel,r>=0.0?uUp:uDown,abs(r));}}',
+ 'else if(uMode>1.5)k=mix(uLow,uHigh,aInt);else{k=uG[0];for(int i=1;i<6;i++)if(abs(aCls-float(i))<0.5)k=uG[i];}vC=vec4(k,1.0);}'].join('');
+var FS='precision mediump float;varying vec4 vC;void main(){gl_FragColor=vC;}';
 var LVS='attribute vec3 aP;uniform mat4 uM;void main(){gl_Position=uM*vec4(aP,1.0);}';
 var LFS='precision mediump float;uniform vec4 uC;void main(){gl_FragColor=uC;}';
 // The surface: heights in metres, the slope for the light, and how much of the rise each vertex is.
@@ -209,32 +219,44 @@ function points3d(c){var P=c.points;
   if(!shared())return nogl(box,'the points');
   var tag=el('span','tag');S.box.firstChild.appendChild(tag);
   var xy=new Int16Array(bytes(P.xy).buffer),z=u16(P.z),cls=bytes(P.cls),inten=bytes(P.int),layer=new Uint8Array(P.n),seen=[0,0,0,0,0,0];
+  // The ground worked out after reading: which points are ground, and their local relief. Older saved points have neither.
+  var gnd=P.gnd?bytes(P.gnd):null,rel=P.rel?new Int8Array(bytes(P.rel).buffer):null,hasG=!!(gnd&&rel&&gnd.length===P.n&&rel.length===P.n);
   for(var i=0;i<P.n;i++)seen[cls[i]]=1;
   // Only the classes that are here get a layer, stacked without gaps.
   var slot=[],layers=0;for(var g0=0;g0<6;g0++)slot[g0]=seen[g0]?layers++:0;for(var j=0;j<P.n;j++)layer[j]=slot[cls[j]];
   var bufs=null,gen=0,gcol=[];PAL.groups.forEach(function(q){gcol.push(q.rgb[0],q.rgb[1],q.rgb[2]);});
   var ctl=controls(S);
-  var ml=el('label','','Colour'),mode=el('select');['Height','Class','Brightness'].forEach(function(o,k){var x=el('option','',o);x.value=String(k);mode.appendChild(x);});ml.appendChild(mode);ctl.appendChild(ml);
+  var ml=el('label','','Colour'),mode=el('select');(hasG?[['Height','0'],['Relief','3'],['Class','1'],['Brightness','2']]:[['Height','0'],['Class','1'],['Brightness','2']]).forEach(function(o){var x=el('option','',o[0]);x.value=o[1];mode.appendChild(x);});ml.appendChild(mode);ctl.appendChild(ml);
+  // Trees: everything that is not ground, drawn as it is, as a faint ghost, or not at all.
+  var trees=null;if(hasG){var tl=el('label','','Trees');trees=el('select');['Show','Ghost','Off'].forEach(function(o,k){var x=el('option','',o);x.value=String(k);trees.appendChild(x);});tl.appendChild(trees);ctl.appendChild(tl);trees.addEventListener('change',S.touch);}
   var ex=range(ctl,'Height x','1','8','0.5','2',S);S.zoom=range(ctl,'Zoom','0.4','3','0.05','1.3',S);
   var lay=button(ctl,'Split layers');turnButton(ctl,S);var reset=button(ctl,'Reset');if(layers<2)lay.disabled=true;
   var legend=el('div','legend');PAL.groups.forEach(function(q,k){if(!seen[k])return;var s=el('span'),sw=el('i');sw.style.background=q.hex;s.appendChild(sw);s.appendChild(document.createTextNode(q.label));legend.appendChild(s);});legend.style.display='none';box.appendChild(legend);
-  box.appendChild(el('p','hint mono',line(P)));
+  box.appendChild(el('p','hint mono',line(P)+(hasG&&typeof P.seen==='number'?' · ground seen in '+Math.round(P.seen*100)+'% of cells':'')));
   var half=P.halfM,rise=Math.max(2,P.riseM),explode=0,target=0;
   function label(){tag.textContent='HEIGHT x'+Number(ex.value);}ex.addEventListener('input',label);label();
   function gap(){return rise*Number(ex.value)+Math.max(8,half*0.15);}
   function top(e){return rise*Number(ex.value)+gap()*Math.max(0,layers-1)*e;}
   S.step=function(){if(Math.abs(explode-target)>0.002){explode+=(target-explode)*0.15;S.dirty=true;}else if(explode!==target){explode=target;S.dirty=true;}};
   function upload(gl,g){var mk=function(data){var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b;};
-    bufs={xy:mk(xy),z:mk(z),cls:mk(cls),int:mk(inten),layer:mk(layer)};gen=g.gen;}
+    bufs={xy:mk(xy),z:mk(z),cls:mk(cls),int:mk(inten),layer:mk(layer),gnd:hasG?mk(gnd):null,rel:hasG?mk(rel):null};gen=g.gen;}
   S.draw=function(){var sz=S.size(),w=sz[0],h=sz[1];
     frame(S.cv,w,h,function(gl,g){if(!bufs||gen!==g.gen)upload(gl,g);var e=Number(ex.value),tp=top(explode),rad=Math.hypot(half*Math.SQRT2,tp/2);
       var M=camera(w,h,S.yaw,S.pitch,Number(S.zoom.value),rad,tp/2),p=g.pts;gl.useProgram(p);
       function at(name,b,size,type,norm){var l=gl.getAttribLocation(p,name);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,type,norm,0,0);return l;}
       var ls=[at('aXY',bufs.xy,2,gl.SHORT,true),at('aZ',bufs.z,1,gl.UNSIGNED_SHORT,false),at('aCls',bufs.cls,1,gl.UNSIGNED_BYTE,false),at('aInt',bufs.int,1,gl.UNSIGNED_BYTE,true),at('aLayer',bufs.layer,1,gl.UNSIGNED_BYTE,false)];
+      var lg=gl.getAttribLocation(p,'aGnd'),lr=gl.getAttribLocation(p,'aRel');
+      if(bufs.gnd){ls.push(at('aGnd',bufs.gnd,1,gl.UNSIGNED_BYTE,false),at('aRel',bufs.rel,1,gl.BYTE,false));}else{gl.vertexAttrib1f(lg,1);gl.vertexAttrib1f(lr,0);}
       var U=function(k){return gl.getUniformLocation(p,k);};
       gl.uniformMatrix4fv(U('uM'),false,M);gl.uniform1f(U('uHalf'),half);gl.uniform1f(U('uExag'),e);gl.uniform1f(U('uGap'),gap());gl.uniform1f(U('uExplode'),explode);
       gl.uniform1f(U('uSize'),1.6*h*0.42);gl.uniform1f(U('uRise'),rise);gl.uniform1f(U('uMode'),Number(mode.value));gl.uniform3fv(U('uLow'),PAL.low);gl.uniform3fv(U('uHigh'),PAL.high);gl.uniform3fv(U('uG'),gcol);
-      gl.drawArrays(gl.POINTS,0,P.n);for(var i2=0;i2<ls.length;i2++)gl.disableVertexAttribArray(ls[i2]);
+      gl.uniform1f(U('uGlo'),hasG?P.gLoM||0:0);gl.uniform1f(U('uGhi'),hasG?P.gHiM||0:0);
+      gl.uniform3fv(U('uLevel'),PAL.pointRelief.level);gl.uniform3fv(U('uUp'),PAL.relief.rise);gl.uniform3fv(U('uDown'),PAL.relief.sink);gl.uniform4fv(U('uGhost'),PAL.ghost);
+      var tm=trees?Number(trees.value):0;
+      gl.uniform1f(U('uShow'),tm>0?1:0);gl.drawArrays(gl.POINTS,0,P.n);
+      // The ghosted canopy, drawn after the ground and blended over it without hiding it.
+      if(tm===1){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.uniform1f(U('uShow'),2);gl.drawArrays(gl.POINTS,0,P.n);gl.depthMask(true);gl.disable(gl.BLEND);}
+      for(var i2=0;i2<ls.length;i2++)gl.disableVertexAttribArray(ls[i2]);
       // A frame under each layer shown, and a post and ring on the spot the view is centred on.
       var L=[],nl=explode>0.01?layers:1;for(var q=0;q<nl;q++){var y=q*gap()*explode;L.push(-half,y,-half,half,y,-half, half,y,-half,half,y,half, half,y,half,-half,y,half, -half,y,half,-half,y,-half);}
       var fr=L.length/3,r=Math.max(2,half*0.03);L.push(0,0,0,0,tp+r*2,0);for(var a2=0;a2<32;a2++){var t0=a2/32*Math.PI*2,t1=(a2+1)/32*Math.PI*2;L.push(r*Math.cos(t0),0.2,r*Math.sin(t0),r*Math.cos(t1),0.2,r*Math.sin(t1));}
