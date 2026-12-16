@@ -311,35 +311,3 @@ test('two domes that touch but do not overlap are both listed', () => {
   expect(c.filter((k) => k.x < 100).length).toBe(1);
   expect(c.filter((k) => k.x > 100).length).toBe(1);
 });
-
-/** Ground falling `grade` metres per metre down the rows. */
-const slope = (w: number, h: number, grade: number) => {
-  const g = flat(w, h);
-  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) g.data[r * w + c] -= grade * r;
-  return g;
-};
-
-test('a 1 m dome 30 m across on an 8% slope is listed at its own height', () => {
-  const c = runPipeline(dome(slope(200, 200, 0.08), 100, 100, 15, 1), { maxCandidates: 400 });
-  const hit = c.filter((k) => Math.hypot(k.x - 100, k.y - 100) < 5);
-  expect(hit.length).toBe(1);
-  expect(hit[0].heightM).toBeGreaterThanOrEqual(0.8);
-});
-
-test('the same dome on level ground keeps its height and score', () => {
-  // Before the slope-proof height (engine 0.10.1 with the duplicate and scale fixes): 0.98 m, score 99.
-  const [c] = runPipeline(dome(flat(200, 200), 100, 100, 15, 1));
-  expect(c.heightM).toBeCloseTo(0.98, 1);
-  expect(Math.abs(c.heightM - 0.98)).toBeLessThanOrEqual(0.05);
-  expect(Math.abs(c.score - 99)).toBeLessThanOrEqual(2);
-});
-
-test('a bare 8% slope lists nothing', () => {
-  expect(runPipeline(slope(200, 200, 0.08), { maxCandidates: 400 })).toEqual([]);
-});
-
-test('a convex shoulder lists no rise at 70 or more', () => {
-  const g = flat(300, 300);
-  for (let r = 151; r < 300; r++) for (let c = 0; c < 300; c++) g.data[r * 300 + c] -= 0.08 * (r - 150);
-  expect(runPipeline(g, { maxCandidates: 400 }).filter((k) => k.score >= 70)).toEqual([]);
-});

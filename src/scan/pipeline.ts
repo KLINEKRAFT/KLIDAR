@@ -1,5 +1,5 @@
 import { fillNoData, smooth3, type Grid } from './grid.js';
-import { riseHeight } from './relief.js';
+import { localRelief, riseHeight } from './relief.js';
 import { findBlobs, splitBlobs, MAX_DIAM_M, type Blob } from './blobs.js';
 import { flankSlope, scoreLarge, LARGE_MAX_DIAM_M, LARGE_MIN_RISE_M, LARGE_MIN_SLOPE } from './large.js';
 import { domeMatch } from './template.js';
@@ -10,8 +10,8 @@ import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
 import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
-import { dropDuplicates, footprint, sameRise, type Footprint } from './dedupe.js';
-import { coreCells, integralImage, planeHeight, reliefFrom, scalesSeen } from './scales.js';
+import { dropDuplicates, footprint, type Footprint } from './dedupe.js';
+import { coreCells, integralImage, scalesSeen } from './scales.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -76,8 +76,6 @@ export const FIELD_RISE_M = 0.25;
 const OPEN_WATER_MAX_M2 = 1e9;
 /** A small rise this near a ridge (plus half its own width, up to a quarter of its diameter) is a piece of that ridge, not a possibility of its own. */
 export const RIDGE_CLAIM_M = 10;
-/** Box radius of the ground mean taken away for the second, slope-proof trace. */
-export const DETREND_M = 50;
 /** Share of a footprint allowed to sit on filled no-data. */
 const MAX_NODATA_SHARE = 0.1;
 /** Rises within this many cells of the scan edge are cut off by it (the border itself always reads as zero rise). */
@@ -103,9 +101,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   check();
 
   onStep('relief', 20);
-  // One integral image serves every box mean: the penalties' relief, the slope-proof trace and the scales.
-  const integral = integralImage(g);
-  const [r15, r36] = RELIEF_RADII.map((r) => reliefFrom(g, integral, r));
+  const [r15, r36] = RELIEF_RADII.map((r) => localRelief(g, r));
   const rise = riseHeight(g);
   check();
 
@@ -121,28 +117,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     return !edge && bad / b.cells.length <= MAX_NODATA_SHARE;
   };
   // Mounds standing on shared ground are traced as one wide rise; the parts are judged on their own too.
-  const traced = [...findBlobs(g, rise, MIN_RISE_M, undefined, undefined, true), ...splitBlobs(g, rise, MIN_RISE_M)].filter(whole);
-  // On a slope a mound's uphill side meets the hillside above its top, so the first trace sees only
-  // a sliver of it or none. A second trace on the ground minus its 50 m box mean finds it; a rise it
-  // finds is kept only when the first trace did not already find the same rise.
-  const gd: Grid = { ...g, data: reliefFrom(g, integral, DETREND_M) };
-  const riseD = riseHeight(gd);
-  const seen = traced.map((b) => footprint(b.cells, g.w));
-  const extra: Blob[] = [];
-  for (const b of [...findBlobs(gd, riseD, MIN_RISE_M, undefined, undefined, true), ...splitBlobs(gd, riseD, MIN_RISE_M)].filter(whole)) {
-    const f = footprint(b.cells, g.w);
-    if (seen.some((o) => sameRise(o, f))) continue;
-    seen.push(f); extra.push(b);
-  }
-  // Every small rise is measured from the ground it stands on (a plane fitted to a ring round it),
-  // before the penalties and the score read its height. Its core, on the raster that traced it,
-  // is kept for the scales.
-  const small = [...traced.map((b) => ({ b, r: rise })), ...extra.map((b) => ({ b, r: riseD }))].map(({ b, r }) => {
-    const core = coreCells(r, b.cells, b.baseM, b.heightM);
-    const col = (b.cx - g.x0) / g.cell - 0.5, row = (g.y0 - b.cy) / g.cell - 0.5;
-    return { b: { ...b, heightM: planeHeight(g, core, col, row, b.diameterM / 2) }, core };
-  });
-  const blobs = small.map((s) => s.b);
+  const blobs = [...findBlobs(g, rise, MIN_RISE_M, undefined, undefined, true), ...splitBlobs(g, rise, MIN_RISE_M)].filter(whole);
   // Large mounds on shared raised ground are traced as one rise over the size limit, so the large pass
   // takes the core of a spread footprint and the parts of a joined one, as the small pass does.
   const large = [...findBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M, true), ...splitBlobs(g, rise, LARGE_MIN_RISE_M, MAX_DIAM_M, LARGE_MAX_DIAM_M)].filter(whole);
@@ -157,9 +132,11 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   onStep('rank', 85);
   type Scored = { c: ScanCandidate; fp: Footprint; large: boolean };
   const scored: Scored[] = [];
-  for (const { b, core } of small) {
+  // One integral image serves every box mean the scales read, whatever the rise's size.
+  const integral = integralImage(g);
+  for (const b of blobs) {
     if (claimed(b)) continue;
-    const persistence = scalesSeen(g, integral, core, b.diameterM);
+    const persistence = scalesSeen(g, integral, coreCells(rise, b.cells, b.baseM, b.heightM), b.diameterM);
     const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
