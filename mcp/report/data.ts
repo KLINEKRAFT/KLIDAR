@@ -8,6 +8,7 @@ import { STRONG_SCORE } from '../live/snapshot.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { pickId } from '../pickId.js';
 import type { SurveyFacts } from './surveyData.js';
+import { classFor, criteriaFor, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
 
 /**
  * The ground heights of a pick's whole window, for the 3D surface: every 1 m cell, sampled down by whole
@@ -40,11 +41,12 @@ export const REJECT_REASONS: { key: string; label: string }[] = [
   { key: 'other', label: 'Other' },
 ];
 
-export interface PickSummary { id: string; rank: number; score: number; d: number; h: number; alt: string; fx: number; fy: number; area?: number; decision?: DecisionKind; reason?: string }
+/** kla is the pick's KLSS number and cls its class; sr is its rank within its own scan, on a survey's picks. */
+export interface PickSummary { id: string; rank: number; score: number; d: number; h: number; alt: string; fx: number; fy: number; area?: number; decision?: DecisionKind; reason?: string; cls?: KlssClass; kla?: string; sr?: number }
 
-export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; surface?: HeightPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; note?: string; coords?: [number, number]; pending?: ('points' | 'aerial')[] }
+export interface PickDetail { id: string; evidence: string[]; parts?: ScoreComponents; ringFrac?: number; panels?: { hillshade: string; open: string; contours: string }; aerial?: string; surface?: HeightPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; note?: string; coords?: [number, number]; pending?: ('points' | 'aerial')[]; criteria?: Criterion[]; alts?: Alternative[] }
 
-export interface ReportFacts { name: string; date: string; tiles: number; read: number; failed: number; engine: string; minScore: number; km2: string; possibilities: number; strong: number; top: number; tooLarge: number }
+export interface ReportFacts { name: string; date: string; tiles: number; read: number; failed: number; engine: string; minScore: number; km2: string; possibilities: number; strong: number; top: number; tooLarge: number; klss?: string }
 
 /** Decisions over the picks still in the scan. */
 export interface DecisionCounts { reviewed: number; keep: number; unsure: number; reject: number }
@@ -59,6 +61,7 @@ export function summarise(job: Job, cands: JobCandidate[], decisions?: Record<st
     const s: PickSummary = {
       id, rank: c.rank, score: c.score, d: Math.round(c.diameter_m), h: Math.round(c.height_m * 10) / 10, alt: c.alt,
       fx: (c.lng - a.west) / (a.east - a.west), fy: (a.north - c.lat) / (a.north - a.south),
+      cls: classOf(c),
     };
     const d = decisions?.[id];
     if (d) {
@@ -79,4 +82,22 @@ export function factsFor(job: Job, cands: JobCandidate[]): ReportFacts {
     top: cands.reduce((m, c) => Math.max(m, c.score), 0),
     tooLarge: cands.filter((c) => !c.components).length,
   };
+}
+
+/** A pick's KLSS class, from its score and the criteria its score parts pass. */
+export const classOf = (c: Pick<JobCandidate, 'score' | 'components' | 'height_m'>): KlssClass => classFor(c.score, criteriaFor(c.components, c.height_m));
+
+/**
+ * Puts the KLSS numbers on a report's data: the scan's or survey's number on its facts and every pick's KLA number.
+ * A survey's picks take their own scan's number and their rank in it (sr), through jobOf.
+ */
+export function designate(data: ReportData, klss: Klss, jobOf?: (pickId: string) => string | undefined): ReportData {
+  const no = data.kind === 'survey' ? klss.survey(data.id) : klss.scan(data.id);
+  if (no) data.facts.klss = no;
+  for (const p of data.picks) {
+    const job = data.kind === 'survey' ? jobOf?.(p.id) : data.id;
+    const kla = job ? klss.pick(job, p.sr ?? p.rank) : '';
+    if (kla) p.kla = kla;
+  }
+  return data;
 }

@@ -14,7 +14,8 @@ import { ENGINE_VERSION } from '../../src/scan/pipeline.js';
 import { readCachedAerial } from '../aerial.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { SHEET_TIMEOUT_MS, orNull } from '../tools.js';
-import type { HeightPatch } from './data.js';
+import { classOf, type HeightPatch } from './data.js';
+import { alternativesFor, criteriaFor, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
 import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
 import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
 
@@ -77,13 +78,17 @@ export function wordsFor(n: number): string {
 }
 
 export interface Chapter {
+  /** KLSS: the pick's number (when known), class, diagnostic criteria and alternative interpretations. */
+  kla?: string; cls?: KlssClass; criteria?: Criterion[]; alts?: Alternative[];
   n: string; rank: number; score: number; held: boolean; d: number; h: number; alt: string; evidence: string[]; doubt: string;
   ringFrac?: number; hillshade?: string; open?: string; contours?: string; aerial?: string; surface?: HeightPatch; points?: Omit<PointPatch, 'dataset'> & { dataset?: string }; coords?: [number, number];
 }
 
 export interface ShowcaseData {
   title: string; date: string; engine: string; sentence: string; hero: string;
-  band: { possibilities: number; strong: number; top: number; tallest: number; widest: number };
+  band: { possibilities: number; strong: number; top: number; tallest: number; widest: number; classAB?: number };
+  /** The scan's or survey's KLSS number, when known. */
+  klss?: string;
   chapters: Chapter[];
   rest: { rank: number; score: number; d: number; thumb?: string }[];
   ledger: { rank: number; score: number; d: number; h: number; alt: string }[];
@@ -121,7 +126,7 @@ interface Ground<T extends JobCandidate> {
  */
 async function assemble<T extends JobCandidate>(
   cands: T[], deps: ReportDeps, g: Ground<T>,
-  o: { decisionOf: (c: T) => Decision | undefined; rule?: PickRule; doubts?: Record<string, string>; title: string; date: string; engine: string; hero: string; coordinates: boolean },
+  o: { decisionOf: (c: T) => Decision | undefined; rule?: PickRule; doubts?: Record<string, string>; title: string; date: string; engine: string; hero: string; coordinates: boolean; klaOf?: (c: T) => string; klss?: string },
 ): Promise<ShowcaseData> {
   if (!cands.length) throw new ShowcaseEmpty();
   const { picks, reviewed } = choosePicks(cands, o.decisionOf, o.rule);
@@ -136,7 +141,10 @@ async function assemble<T extends JobCandidate>(
       n: String(i + 1).padStart(2, '0'), rank: c.rank, score: c.score, held: c.evidence.some((l) => l.includes(HELD)),
       d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: c.alt, evidence: c.evidence.slice(0, MAX_EVIDENCE).map(scrubEvidence),
       doubt: mainDoubt(c, o.decisionOf(c), o.doubts?.[id]),
+      cls: classOf(c), criteria: criteriaFor(c.components, c.height_m), alts: alternativesFor(c.components, c.alt),
     };
+    const kla = o.klaOf?.(c);
+    if (kla) ch.kla = kla;
     const photo = (async (): Promise<Uint8Array | null> => {
       const kept = readCachedAerial(folder, id);
       if (kept) return kept;
@@ -188,7 +196,9 @@ async function assemble<T extends JobCandidate>(
     band: {
       possibilities: cands.length, strong, top: cands.reduce((m, c) => Math.max(m, c.score), 0),
       tallest: tenth(cands.reduce((m, c) => Math.max(m, c.height_m), 0)), widest: Math.round(cands.reduce((m, c) => Math.max(m, c.diameter_m), 0)),
+      classAB: cands.filter((c) => { const k = classOf(c); return k === 'A' || k === 'B'; }).length,
     },
+    ...(o.klss ? { klss: o.klss } : {}),
     chapters, rest,
     ledger: [...cands].sort((x, y) => x.rank - y.rank).map((c) => ({ rank: c.rank, score: c.score, d: Math.round(c.diameter_m), h: tenth(c.height_m), alt: c.alt })),
     plate0: { image: o.hero, marks: picks.map((c, i) => ({ n: i + 1, ...g.place(c) })) },
@@ -198,7 +208,7 @@ async function assemble<T extends JobCandidate>(
 
 export async function buildShowcaseData(
   job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps,
-  o: { decisions: Record<string, Decision>; rule?: PickRule; doubts?: Record<string, string>; title?: string; coordinates: boolean },
+  o: { decisions: Record<string, Decision>; rule?: PickRule; doubts?: Record<string, string>; title?: string; coordinates: boolean; klss?: Klss },
 ): Promise<ShowcaseData> {
   if (!cands.length) throw new ShowcaseEmpty();
   const a = job.area;
@@ -211,6 +221,7 @@ export async function buildShowcaseData(
   }, {
     decisionOf: (c) => o.decisions[idOf(c)], rule: o.rule, doubts: o.doubts, coordinates: o.coordinates,
     title: o.title ?? (o.coordinates ? job.name : `Scan of ${date}`), date, engine: job.engine, hero: pngUrl(encodePng(clean)),
+    ...(o.klss ? { klaOf: (c: JobCandidate) => o.klss!.pick(job.id, c.rank), klss: o.klss.scan(job.id) } : {}),
   });
 }
 
@@ -224,12 +235,14 @@ export async function buildSurveyShowcaseData(
   s: Survey, picks: SurveyCandidate[], folder: string, deps: ReportDeps,
   o: {
     decisionOf: (c: SurveyCandidate) => Decision | undefined; rule?: PickRule; doubts?: Record<string, string>; title?: string; coordinates: boolean; hero: string;
-    folderOf?: (jobId: string) => string; at?: (id: string) => { fx: number; fy: number } | undefined; engine?: string;
+    folderOf?: (jobId: string) => string; at?: (id: string) => { fx: number; fy: number } | undefined; engine?: string; klss?: Klss;
   },
 ): Promise<ShowcaseData> {
   if (!picks.length) throw new ShowcaseEmpty();
   // The survey's own ranking: each pick takes its overall rank, so a rule's ranks and the ledger read as the survey's list.
   const ranked = picks.map((c) => ({ ...c, rank: c.overall }));
+  const scanRank = new Map(picks.map((c) => [pickId(c.jobId, c), c.rank] as const));
+  // The pick id is made from the scan's own rank-free fields, so the survey's overall rank does not change it.
   const idOf = (c: SurveyCandidate) => pickId(c.jobId, c);
   const date = s.created.slice(0, 10);
   const data = await assemble(ranked, deps, {
@@ -238,6 +251,7 @@ export async function buildSurveyShowcaseData(
   }, {
     decisionOf: o.decisionOf, rule: o.rule, doubts: o.doubts, coordinates: o.coordinates,
     title: o.title ?? (o.coordinates ? s.name : `Survey of ${date}`), date, engine: o.engine ?? ENGINE_VERSION, hero: o.hero,
+    ...(o.klss ? { klaOf: (c: SurveyCandidate) => o.klss!.pick(c.jobId, scanRank.get(idOf(c)) ?? c.rank), klss: o.klss.survey(s.id) } : {}),
   });
   return { ...data, survey: true };
 }

@@ -15,13 +15,14 @@ import type { PickWindow } from '../lidarViews.js';
 import type { PanelSet } from '../views.js';
 import { aerialUrlForArea, readCachedAerial } from '../aerial.js';
 import { pickId } from '../pickId.js';
-import { factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type PickDetail, type PickSummary, type ReportData } from './data.js';
+import { designate, factsFor, summarise, REJECT_REASONS, type DecisionCounts, type DecisionKind, type PickDetail, type PickSummary, type ReportData } from './data.js';
 import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, pickDetail, readPickLidar, type PickLidar } from './pick.js';
 import { reportPage } from './page.js';
 import { buildShowcaseData, buildSurveyShowcaseData, choosePicks, wordsFor, MAX_CHAPTERS, type PickRule } from './showcase.js';
 import { composeSurveyMap, surveyFacts, surveySummaries, type SurveyFacts } from './surveyData.js';
 import { STRONG_SCORE } from '../live/snapshot.js';
 import type { Survey, SurveyCandidate, SurveyManager } from '../surveys.js';
+import { klssIndex, type Klss } from '../klss.js';
 import { showcasePage } from './showcasePage.js';
 import { CHAT_IMAGE_BUDGET, CHAT_OVERVIEW_PX, MAX_SHOWN, POINTS_BUDGET_MS, SHEET_TIMEOUT_MS, orNull, type Tool, type ToolDeps, type ToolResult } from '../tools.js';
 
@@ -163,7 +164,10 @@ function countOf(picks: PickSummary[]): DecisionCounts {
  * their panels, aerial photo, surface and points. Photos kept in the folder are always used, and anything
  * not in by the budget is left out, so the report always arrives.
  */
-export async function buildScanData(job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps, o: { top: number; coordinates: boolean; decisions?: Decisions }): Promise<ReportData> {
+/** The KLSS numbers for every scan and survey on this Mac, archived ones included. */
+export const klssOf = (jobs: JobManager, surveys?: SurveyManager): Klss => klssIndex(jobs.list(true), surveys?.list(true) ?? []);
+
+export async function buildScanData(job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps, o: { top: number; coordinates: boolean; decisions?: Decisions; klss?: Klss }): Promise<ReportData> {
   const inTime = aerialInTime(deps);
   const clean = composeOverview(job, cands, (i) => readTileOverview(folder, i), 30, false);
   const ovPhoto = inTime(folder, 'overview', aerialUrlForArea(job.area, clean.w, clean.h));
@@ -180,7 +184,7 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
   // Over the picks still in the scan, as the served page counts them.
   if (o.decisions) data.counts = countOf(picks);
   if (ov) data.overviewAerial = jpegUrl(ov);
-  return data;
+  return o.klss ? designate(data, o.klss) : data;
 }
 
 /**
@@ -191,7 +195,7 @@ export async function buildScanData(job: Job, cands: JobCandidate[], folder: str
 export async function buildSurveyData(s: Survey, jobs: JobManager, surveys: SurveyManager, decisions: DecisionStore, deps: ReportDeps, o: { top: number; coordinates: boolean; map?: Uint8Array }): Promise<ReportData> {
   const png = o.map ?? encodePng(composeSurveyMap(s, jobs, surveys).image);
   const { w, h } = pngSize(png);
-  const { picks } = surveySummaries(s, jobs, surveys, decisions);
+  const { picks, jobOf } = surveySummaries(s, jobs, surveys, decisions);
   const cands = surveys.candidates(s.id);
   const detailed = cands.slice(0, Math.max(0, Math.min(o.top, cands.length)));
   const saved = new Map<string, Record<string, Decision>>();
@@ -202,10 +206,10 @@ export async function buildSurveyData(s: Survey, jobs: JobManager, surveys: Surv
   };
   const items = detailed.map((x) => ({ x, id: pickId(x.jobId, x), folder: jobs.folder(x.jobId), jobId: x.jobId }));
   const details = await gatherDetails(items, deps, aerialInTime(deps), { coordinates: o.coordinates, note: (id) => { const it = items.find((k) => k.id === id); return it ? noteOf(it.jobId, id) : undefined; } });
-  return {
+  return designate({
     kind: 'survey', id: s.id, facts: surveyFacts(s, jobs, surveys, decisions), overview: pngUrl(png), aspect: h / w,
     picks, details, reasons: REJECT_REASONS, coordinates: o.coordinates, written: new Date().toISOString(), counts: countOf(picks),
-  };
+  }, klssOf(jobs, surveys), (id) => jobOf.get(id));
 }
 
 /** Width and height from a PNG's header. */
@@ -230,7 +234,7 @@ export type ShowcaseOutcome =
  */
 export async function writeShowcase(
   job: Job, cands: JobCandidate[], folder: string, deps: ReportDeps,
-  o: { decisions: Record<string, Decision>; rule?: PickRule; doubts?: Record<string, string>; title?: string; coordinates: boolean },
+  o: { decisions: Record<string, Decision>; rule?: PickRule; doubts?: Record<string, string>; title?: string; coordinates: boolean; klss?: Klss },
 ): Promise<ShowcaseOutcome> {
   if (!cands.length) return { nothing: 'empty' };
   if (!choosePicks(cands, (c) => o.decisions[pickId(job.id, c)], o.rule).picks.length) return { nothing: 'no-match' };
@@ -239,7 +243,7 @@ export async function writeShowcase(
     const c = cands.find((x) => String(x.rank) === rank.trim());
     if (c && t.trim()) doubts[pickId(job.id, c)] = t.trim();
   }
-  const data = await buildShowcaseData(job, cands, folder, deps, { decisions: o.decisions, rule: o.rule, doubts, title: o.title, coordinates: o.coordinates });
+  const data = await buildShowcaseData(job, cands, folder, deps, { decisions: o.decisions, rule: o.rule, doubts, title: o.title, coordinates: o.coordinates, klss: o.klss });
   const file = join(folder, 'showcase.html');
   try { writeFileSync(file, showcasePage(data)); } catch (e) { return { error: `The showcase could not be saved: ${e instanceof Error ? e.message : String(e)}` }; }
   return { file, chapters: data.chapters.length, reviewed: data.reviewed };
@@ -278,6 +282,7 @@ export async function writeSurveyShowcase(
   const data = await buildSurveyShowcaseData(s, cands, folder, deps, {
     decisionOf, rule: o.rule, doubts, title: o.title, coordinates: o.coordinates, hero: pngUrl(png),
     folderOf: (jobId) => jobs.folder(jobId), at: (id) => places.get(id), ...(engines.length ? { engine: engines.join(', ') } : {}),
+    klss: klssOf(jobs, surveys),
   });
   const file = join(folder, 'showcase.html');
   try { writeFileSync(file, showcasePage(data)); } catch (e) { return { error: `The showcase could not be saved: ${e instanceof Error ? e.message : String(e)}` }; }
@@ -359,7 +364,7 @@ export function createReportTools(d: { jobs: JobManager; surveys: SurveyManager;
         if (want) mkdirSync(join(folder, 'sheets'), { recursive: true });
         // The page's pictures, aerial and points are gathered while the sheets are drawn.
         // The decisions as they stand go into the file, which shows them read-only.
-        const building = buildScanData(j, c, folder, d, { top: want, coordinates: a.coordinates ?? true, decisions: d.decisions.all(j.id) });
+        const building = buildScanData(j, c, folder, d, { top: want, coordinates: a.coordinates ?? true, decisions: d.decisions.all(j.id), klss: klssOf(jobs, surveys) });
         // Sheets are drawn a few at a time, and one that stalls is left out, so the report always arrives.
         const queue = c.slice(0, want);
         const drawn = new Map<number, Uint8Array>();
@@ -434,7 +439,7 @@ export function createReportTools(d: { jobs: JobManager; surveys: SurveyManager;
         const out = 'survey' in w
           ? await writeSurveyShowcase(w.survey, jobs, surveys, d.decisions, d, { rule, doubts: a.doubts, title: a.title, coordinates })
           : await writeShowcase(w.job, jobs.candidates(w.job.id), jobs.folder(w.job.id), d, {
-            decisions: d.decisions.all(w.job.id), rule, doubts: a.doubts, title: a.title, coordinates,
+            decisions: d.decisions.all(w.job.id), rule, doubts: a.doubts, title: a.title, coordinates, klss: klssOf(jobs, surveys),
           });
         if ('error' in out) return fail(out.error);
         if ('nothing' in out) {

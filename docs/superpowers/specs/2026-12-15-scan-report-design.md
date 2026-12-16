@@ -144,3 +144,15 @@ None blocking.
 
 - Settled 2026-12-15: the report keeps its one opening line saying every item is a possibility picked by shape. Colin is fine with that wording.
 - Later candidates: a topo map layer beside the aerial, comparing two engine versions of the same ground, and bringing kept picks into the phone app.
+
+## KLSS and the deck look (approved 2026-12-15)
+
+Colin approved a mock-up of the report and showcase in the Osage Hills deck's language, with the casual wording replaced by the KLINEKRAFT Lidar Survey System (KLSS). Code: `mcp/klss.ts`.
+
+- **Numbers.** Scans are KLS-YYYY-NNNN and surveys KLS-YYYY-NNN, counted in the order they were made within their year, archived ones included, so a number never moves (scans are archived, never deleted). A pick is KLA-YY-NNNN-RR: year, its scan's number and its rank in that scan. A survey's pick keeps its own scan's number and rank.
+- **Form codes.** MD, PL, RG, EN, LN, EF. The engine finds rises only, so every pick is MD until the Oklahoma shapes work.
+- **Diagnostic criteria** (replace the score parts): R1 relief in the full-marks band (1.0 to 4.0 m), S3 seen at three scales, M1 dome match 60%+, C1 roundness 60%+, X1 clear of look-alike flags. Each shows measured, needs and PASS or FAIL.
+- **Class A to D:** A is 80+ with all five passing, B 60+ with four, C 40+ with three, D otherwise. A large rise with no score parts is classed by score alone.
+- **Alternative interpretations:** each look-alike the engine flagged, heaviest first, with what it cost the score; the engine's own look-alike when none was flagged.
+- **Provisional.** The thresholds and class rules are placeholders until the score fixes design (D1) sets them.
+- **Look.** Mono eyebrow labels (orange, or ice for section heads), stat tiles with a 6 px top rule, numbers that count up once, a funnel of what survived each cut on the showcase, a sweep line on the showcase cover, and the footer "Unverified anomaly. Detected by shape only." The showcase cover has no headline sentence. All motion stops under reduce-motion.

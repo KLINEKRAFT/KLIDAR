@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pickId } from '../../mcp/pickId.js';
-import { factsFor, summarise } from '../../mcp/report/data.js';
+import { designate, factsFor, summarise } from '../../mcp/report/data.js';
+import { klssIndex } from '../../mcp/klss.js';
 import type { Job, JobCandidate } from '../../mcp/jobs.js';
 
 const job = {
@@ -64,5 +65,31 @@ describe('factsFor', () => {
   it('on no candidates gives zeros', () => {
     const f = factsFor(job, []);
     expect(f).toMatchObject({ possibilities: 0, strong: 0, top: 0, tooLarge: 0 });
+  });
+});
+
+describe('KLSS on the report data', () => {
+  const full = { persistence: 1, match: 0.8, roundness: 0.8, height: 1, penalties: [] };
+  const good = (rank: number, score: number): JobCandidate => ({ ...cand(rank, score, 20.5, 10.5), components: full });
+
+  it('gives each summary its class', () => {
+    const s = summarise(job, [good(1, 85), good(2, 65), cand(3, 30, 20.5, 10.5, false)]);
+    expect(s.map((p) => p.cls)).toEqual(['A', 'B', 'D']);
+  });
+
+  it('designates a scan and its picks', () => {
+    const picks = summarise(job, [good(1, 85), good(7, 65)]);
+    const data = designate({ kind: 'scan', id: 'job-1', facts: factsFor(job, []), overview: '', aspect: 1, picks, details: {}, reasons: [], coordinates: false, written: '' },
+      klssIndex([{ id: 'job-0', created: '2026-01-01T00:00:00Z' }, { id: 'job-1', created: job.created }]));
+    expect(data.facts.klss).toBe('KLS-2026-0002');
+    expect(data.picks.map((p) => p.kla)).toEqual(['KLA-26-0002-01', 'KLA-26-0002-07']);
+  });
+
+  it('designates a survey pick by its own scan and its rank in that scan', () => {
+    const picks = [{ ...summarise(job, [good(1, 85)])[0], rank: 4, sr: 2 }];
+    const data = designate({ kind: 'survey', id: 'sv', facts: factsFor(job, []), overview: '', aspect: 1, picks, details: {}, reasons: [], coordinates: false, written: '' },
+      klssIndex([{ id: 'job-1', created: job.created }], [{ id: 'sv', created: job.created }]), () => 'job-1');
+    expect(data.facts.klss).toBe('KLS-2026-001');
+    expect(data.picks[0].kla).toBe('KLA-26-0001-02');
   });
 });
