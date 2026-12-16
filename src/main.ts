@@ -57,11 +57,13 @@ import { mountGps } from './field/gps';
 import { mountPositionLayer } from './field/positionLayer';
 import { mountOfflineSheet } from './offline/offlineSheet';
 import { registerServiceWorker } from './offline/register';
+import { mountFill } from './ui/fill';
 
 const prefs = loadPrefs();
 const store = createStore({ ...initialState(), theme: savedTheme(), coordFormat: prefs.coordFormat, sensitivity: prefs.sensitivity, aerialOpacity: prefs.aerialOpacity });
 applyTheme(store.get().theme);
 
+mountFill();
 const ui = document.getElementById('ui')!;
 const statusRoot = document.createElement('div');
 statusRoot.className = 'status-root';
