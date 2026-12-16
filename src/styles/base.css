@@ -478,3 +478,11 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .mound-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .mound-list > .outline { margin: 0 0 14px; padding: 0 14px; }
 [data-section="mounds"] > .accent { padding: 0 16px; margin-bottom: 6px; }
+/*
+ * Home-screen app on iOS 26: the viewport stops short of the screen (see src/ui/fill.ts). Size the map
+ * and the controls to the screen, and make the controls' box the frame for their fixed children so
+ * the dock and sheets sit on the real bottom edge.
+ */
+html.fill-screen, html.fill-screen body { height: var(--app-h); }
+html.fill-screen #map, html.fill-screen .ui { inset: 0 0 auto 0; height: var(--app-h); }
+html.fill-screen .ui { transform: translateZ(0); }
