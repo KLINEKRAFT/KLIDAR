@@ -314,6 +314,15 @@ A hand review of a long area scan (engine 0.8.1) found that pond-shore spoil and
 - **On the benchmark:** not yet run. It must be run on the Mac before merging (`npm run bench`, before and after). Watch for labelled mounds that lose their 50+ or 70+ standing, especially oblong ones near borrow pits.
 - **Not done:** round tank batteries and cattle feeders are not pads to this check. A well record within reach is still handled only by the well check.
 
+## One rise, one listing (engine 0.10.3, 2026-12-15)
+
+The engine review found rises listed twice (four at Moundville). The whole-rise pass and the split pass both trace the same rise, at two slightly different sizes, and both copies reached the list. On the Spiro test tile a 25 m rise scoring 74 also appeared as a 49 m rise scoring 49, 8 m away.
+
+- **Change (`dropRepeats`):** within each pass (small rises, large rises), a rise whose centre lies inside the smaller one's own radius of a better-scored rise is dropped. Scores do not change; only the repeat leaves the list, which frees its slot for the next rise.
+- **Not merged:** a small rise and a large rise are never treated as one, so mounds standing on a platform stay listed beside it. Ridges are untouched.
+- **Tests:** `tests/scan/pipeline.test.ts` (Spiro tile, platform with mounds, the rule itself).
+- **On the benchmark:** not yet run. Run it on the Mac before merging. Expect background per km2 to fall slightly and no labelled mound to lose its standing; a labelled mound that does would mean two real mounds sit closer than half the smaller one's width.
+
 ## Survey folders (built 2026-12-15, Mac connector)
 
 Design: `docs/superpowers/specs/2026-12-15-survey-folders-design.md`. Plan: `docs/superpowers/plans/2026-12-15-survey-folders.md`.

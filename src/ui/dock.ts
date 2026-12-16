@@ -69,6 +69,11 @@ export function mountDock(root: HTMLElement, store: Store<AppState>, svc: FindsS
   const dock = el('div', { className: 'dock' });
   root.append(scan, dock);
 
+  // The Scan button sits just above the dock, so it follows the dock's real height: a card with
+  // a long title or an extra evidence line is taller than the default.
+  const track = () => { if (dock.offsetHeight) document.documentElement.style.setProperty('--dock-h', `${dock.offsetHeight}px`); };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(track).observe(dock);
+
   let lastKey = '';
   let lastList: AppState['candidates'] | null = null;
   const render = (s: AppState) => {
