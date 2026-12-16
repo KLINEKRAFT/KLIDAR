@@ -1,5 +1,12 @@
 import type { AppState, Store, TerrainView } from '../state/store';
 
+/**
+ * Esri's pre-made world hillshade, served from a cache. It is softer than the
+ * lidar but arrives in a fraction of a second, so it sits under the 3DEP layer
+ * and the screen is never empty while the lidar is drawn on demand.
+ */
+export const BASE_TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}';
+
 const IMAGE_SERVER = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
 
 // The service ignores a custom sun azimuth, so the base map uses its

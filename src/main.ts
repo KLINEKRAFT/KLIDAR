@@ -68,9 +68,11 @@ statusRoot.className = 'status-root';
 ui.append(statusRoot);
 
 const map = createMap(document.getElementById('map')!, store);
+// Searches and place links jump straight there: a fly animation asks for lidar
+// at every zoom on the way, and those requests queue ahead of the destination's.
 mountSearchBar(ui, store, (p) => {
-  if (p.bounds) map.fitBounds([[p.bounds[0], p.bounds[1]], [p.bounds[2], p.bounds[3]]], { padding: 48, maxZoom: 16, speed: 2.4 });
-  else map.flyTo({ center: [p.lng, p.lat], zoom: 16, speed: 2.4 });
+  if (p.bounds) map.fitBounds([[p.bounds[0], p.bounds[1]], [p.bounds[2], p.bounds[3]]], { padding: 48, maxZoom: 16, animate: false });
+  else map.jumpTo({ center: [p.lng, p.lat], zoom: 16 });
 });
 mountRail(ui, store);
 mountCoords(ui, store);
@@ -110,7 +112,7 @@ mountSitesPages(pagesRoot, store, loadSites);
 mountPublicLayer(map, store, maplibregl.Marker, loadSites);
 window.addEventListener('klidar:flyto', (e) => {
   const d = (e as CustomEvent<{ lng: number; lat: number; zoom: number }>).detail;
-  map.flyTo({ center: [d.lng, d.lat], zoom: d.zoom, speed: 2.4 });
+  map.jumpTo({ center: [d.lng, d.lat], zoom: d.zoom });
 });
 window.addEventListener('klidar:fitbounds', (e) => {
   const [w, s, ea, n] = (e as CustomEvent<{ bounds: [number, number, number, number] }>).detail.bounds;
