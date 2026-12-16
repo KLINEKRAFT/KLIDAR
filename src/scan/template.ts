@@ -25,7 +25,7 @@ export function domeMatch(g: Grid, b: Blob): number {
   return Math.max(0, ncc(t, v));
 }
 
-function ncc(a: number[], b: number[]): number {
+export function ncc(a: number[], b: number[]): number {
   const n = a.length;
   let ma = 0, mb = 0;
   for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
@@ -39,7 +39,7 @@ function ncc(a: number[], b: number[]): number {
 }
 
 /** Fit and subtract a plane from values whose template weight is zero (the surroundings). */
-function detrend(t: number[], v: number[], xs: number[], ys: number[]): void {
+export function detrend(t: number[], v: number[], xs: number[], ys: number[]): void {
   // Least squares on the ring where the template is 0.
   let n = 0, sx = 0, sy = 0, sz = 0, sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0;
   for (let i = 0; i < v.length; i++) {

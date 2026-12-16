@@ -5,7 +5,8 @@ import { flankSlope, scoreLarge, LARGE_MAX_DIAM_M, LARGE_MIN_RISE_M, LARGE_MIN_S
 import { domeMatch } from './template.js';
 import { flowAccumulation, penalties } from './context.js';
 import { burnStreams, linesToUtm } from './nhd.js';
-import { scoreBlob, type ScoreComponents } from './score.js';
+import { scoreBlob, flatTopLine, type ScoreComponents } from './score.js';
+import { platformMatch, platformSlope } from './platform.js';
 import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
@@ -156,19 +157,24 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
   for (const b of blobs) {
     if (claimed(b)) continue;
     const persistence = scalesSeen(g, integral, coreCells(rise, b.cells, b.baseM, b.heightM), b.diameterM);
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, domeMatch(g, b), penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }));
+    // A flat-topped rise with steep sides clear all round is scored against a flat-top template, not a dome.
+    const side = platformSlope(g, rise, b);
+    const match = side === null ? domeMatch(g, b) : platformMatch(g, b);
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, match, penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }), side ?? undefined);
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, kind: 'mound' }, fp: footprint(b.cells, g.w), large: false });
+    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, kind: side === null ? 'mound' : 'platform' }, fp: footprint(b.cells, g.w), large: false });
   }
   for (const b of large) {
     if (claimed(b)) continue;
     const slope = flankSlope(g, rise, b);
     if (slope < LARGE_MIN_SLOPE) continue;
     const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, [], roads));
+    const platform = platformSlope(g, rise, b) !== null;
+    if (platform) evidence.push(flatTopLine(b));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: 'large' }, fp: footprint(b.cells, g.w), large: true });
+    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: platform ? 'platform' : 'large' }, fp: footprint(b.cells, g.w), large: true });
   }
   // One mound can be traced twice within a pass (a core and a split part); copies go before the
   // list is cut, so a copy never takes a place in it. Rises from different passes are never merged:
