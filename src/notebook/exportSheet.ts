@@ -54,7 +54,7 @@ export function mountExportSheet(root: HTMLElement, store: Store<AppState>, svc:
       } catch {
         showToast('Export failed. Try again.');
       } finally {
-        btn.disabled = false;
+        btn.disabled = !store.get().finds.length;
         btn.textContent = label;
       }
     };
@@ -68,6 +68,10 @@ export function mountExportSheet(root: HTMLElement, store: Store<AppState>, svc:
       count,
       el('div', { className: 'acct-row' }, kmz, zip),
     );
-    return (s) => { count.textContent = `${s.finds.length} find${s.finds.length === 1 ? '' : 's'}, with snapshots`; };
+    return (s) => {
+      count.textContent = `${s.finds.length} find${s.finds.length === 1 ? '' : 's'}, with snapshots`;
+      // Nothing saved yet: the buttons wait rather than offer an empty file. One that is busy stays busy.
+      for (const b of [kmz, zip] as HTMLButtonElement[]) if (b.textContent !== 'Preparing…') b.disabled = !s.finds.length;
+    };
   });
 }

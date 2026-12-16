@@ -460,6 +460,9 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .area-info > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .area-row .acct-acts button { padding: 0 16px; white-space: nowrap; }
 .acct-row > button { padding: 0 14px; white-space: nowrap; }
+/* Two long labels do not fit side by side on a phone: the row wraps instead of cutting them off. */
+.acct-row { flex-wrap: wrap; }
+.acct-row > button { flex: 1 1 auto; }
 .find-acts > button { white-space: nowrap; }
 .area-progress:empty { display: none; }
 .area-progress button { padding: 0 16px; }

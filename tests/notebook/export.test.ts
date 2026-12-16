@@ -71,4 +71,14 @@ describe('notebook exports', () => {
   it('the KML carries no possibility footer', () => {
     expect(findsKml([A], new Map())).not.toMatch(/not a confirmed site/i);
   });
+  it('with no finds there is nothing to export, so both buttons wait', () => {
+    const root = document.createElement('div');
+    const store = createStore<AppState>({ ...initialState(), sheet: 'export', finds: [], account: { email: 'c@x' } } as AppState);
+    mountExportSheet(root, store, fakeFinds({}, []));
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.acct-row button')];
+    expect(buttons.length).toBe(2);
+    expect(buttons.every((b) => b.disabled)).toBe(true);
+    store.set({ finds: [A] });
+    expect(buttons.every((b) => !b.disabled)).toBe(true);
+  });
 });
