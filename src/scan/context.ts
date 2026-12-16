@@ -47,6 +47,8 @@ export const POND_ROUND_MIN_HEIGHT_M = 1.5;
  * mounds were often built near water, so a round rise is not marked.
  */
 export const POND_NEAR_REACH_M = 80;
+/** Where that fade starts: 8 m, the pond check's reach before engine 0.12.2, so widening that check does not weigh farther water more. */
+export const POND_NEAR_FROM_M = 8;
 export const POND_NEAR_WEIGHT = 0.15;
 /**
  * A low flat square pad near a rise: oil-field or building ground (well pads, tank batteries, house sites).
@@ -171,7 +173,7 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
     // Water further out: likely spoil from digging the pond, counted for less the further it is.
     const near = waterNearNote(g, b, water);
     if (near) {
-      const fade = Math.max(0, Math.min(1, 1 - (near.gapM - POND_REACH_M) / (POND_NEAR_REACH_M - POND_REACH_M)));
+      const fade = Math.max(0, Math.min(1, 1 - (near.gapM - POND_NEAR_FROM_M) / (POND_NEAR_REACH_M - POND_NEAR_FROM_M)));
       const weight = Math.round(POND_NEAR_WEIGHT * fade * oblong * 1000) / 1000;
       if (weight > 0) out.push({ kind: 'pond-near', weight, note: near.note });
     }
