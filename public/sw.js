@@ -2,7 +2,7 @@
 // tile requests from areas saved offline (Cache Storage 'klidar-area-*').
 // Never caches /api/ or Supabase: finds, sites and hunts are not stored here.
 const SHELL = 'klidar-shell-v1';
-const TILE_HOSTS = ['elevation.nationalmap.gov', 'datacube.services.geo.ca'];
+const TILE_HOSTS = ['elevation.nationalmap.gov', 'datacube.services.geo.ca', 'server.arcgisonline.com'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 const ASSET_RE = /\/?assets\/[\w.-]+\.(?:js|css|woff2?|png|svg|wasm)/g;
