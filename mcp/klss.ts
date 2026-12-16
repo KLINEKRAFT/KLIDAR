@@ -64,13 +64,21 @@ const percent = (v: number) => `${Math.round(Math.max(0, Math.min(1, v)) * 100)}
  * The diagnostic criteria for a pick, from the engine's score parts and its height. A large rise has no score
  * parts and so no criteria. A platform is matched against a flat top, and its roundness part is how solid its footprint is.
  */
-export function criteriaFor(parts: ScoreComponents | undefined, heightM: number, kind?: CandidateKind): Criterion[] {
+/**
+ * The small-rise score parts, or undefined for a large rise. Since engine 0.12.1 a large rise carries
+ * its own parts (steep, tall, compact, match, platform) with the four small-rise parts at 0, so
+ * anything drawn or judged from those four must skip it, as it skipped a large rise with no parts.
+ */
+export const smallParts = (parts: ScoreComponents | undefined): ScoreComponents | undefined => (parts && !parts.large ? parts : undefined);
+
+export function criteriaFor(given: ScoreComponents | undefined, heightM: number, kind?: CandidateKind): Criterion[] {
+  const parts = smallParts(given);
   if (!parts) return [];
   const scales = Math.round(parts.persistence * 3);
   const flags = (parts.penalties ?? []).length;
   const platform = kind === 'platform';
   return [
-    { code: 'R1', label: 'Relief in the full-marks band', measured: `${(Math.round(heightM * 10) / 10).toFixed(1)} m`, needs: '1.0 to 4.0 m', pass: parts.height >= CRITERIA_RULES.heightFull },
+    { code: 'R1', label: 'Relief in the full-marks band', measured: `${(Math.round(heightM * 10) / 10).toFixed(1)} m`, needs: '1.0 to 8.0 m', pass: parts.height >= CRITERIA_RULES.heightFull },
     { code: 'S3', label: 'Seen at three scales', measured: `${scales} of 3`, needs: '3 of 3', pass: scales >= CRITERIA_RULES.scales },
     { code: 'M1', label: platform ? 'Flat-top match' : 'Dome match', measured: percent(parts.match), needs: `${CRITERIA_RULES.dome * 100}%+`, pass: parts.match >= CRITERIA_RULES.dome },
     { code: 'C1', label: platform ? 'Solid footprint' : 'Roundness of outline', measured: percent(parts.roundness), needs: `${CRITERIA_RULES.round * 100}%+`, pass: parts.roundness >= CRITERIA_RULES.round },

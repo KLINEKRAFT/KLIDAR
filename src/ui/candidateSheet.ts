@@ -78,6 +78,16 @@ function evidenceRows(c: Candidate): HTMLElement[] {
     el('span', { className: 'ev-label', text: label }),
     el('span', { className: 'ev-bar' }, el('i', { style: { width: `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%` } })),
     el('span', { className: 'mono ev-val', text: neg ? `-${Math.round(v * 100)}` : String(Math.round(v * 100)) }));
+  if (k.large) {
+    return [
+      row('Steep sides', k.large.steep),
+      row('Height', k.large.tall),
+      row('Compact', k.large.compact),
+      row('Dome match', k.large.match),
+      row('Platform shape', k.large.platform),
+      ...k.penalties.map((p) => row(p.label, p.weight, true)),
+    ];
+  }
   return [
     row('Seen across scales', k.persistence),
     row('Dome match', k.match),

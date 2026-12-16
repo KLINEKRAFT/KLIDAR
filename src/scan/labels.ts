@@ -68,7 +68,7 @@ export interface PartMeans { n: number; persistence: number; match: number; roun
 
 /** Mean of each positive score part, and how many times each look-alike flag fired. */
 export function partMeans(rows: { components?: ScoreComponents }[]): PartMeans {
-  const cs = rows.map(r => r.components).filter((c): c is ScoreComponents => !!c);
+  const cs = rows.map(r => r.components).filter((c): c is ScoreComponents => !!c && !c.large);
   const mean = (k: 'persistence' | 'match' | 'roundness' | 'height') => (cs.length ? cs.reduce((s, c) => s + c[k], 0) / cs.length : 0);
   const flags: Record<string, number> = {};
   for (const c of cs) for (const p of new Set(c.penalties.map(x => x.label))) flags[p] = (flags[p] ?? 0) + 1;
