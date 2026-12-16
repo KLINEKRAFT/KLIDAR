@@ -27,7 +27,7 @@ export function mountSearchBar(root: HTMLElement, store: Store<AppState>, onGo: 
   const places = deps.places ?? ((t: string) => searchPlaces(t));
   const storage = deps.storage;
   const input = el('input', {
-    attrs: { type: 'search', placeholder: 'Place, ZIP, coordinates or section', 'aria-label': 'Search a place, ZIP code, coordinates or section-township-range', inputmode: 'text', autocomplete: 'off', enterkeyhint: 'go' },
+    attrs: { type: 'search', placeholder: 'Place, ZIP, coords or section', 'aria-label': 'Search a place, ZIP code, coordinates or section-township-range', inputmode: 'text', autocomplete: 'off', enterkeyhint: 'go' },
   });
   const hint = el('div', { className: 'hint search-hint', attrs: { 'aria-live': 'polite' } });
   const recent = el('div', { className: 'recent panel', attrs: { role: 'list', 'aria-label': 'Recent spots' } });

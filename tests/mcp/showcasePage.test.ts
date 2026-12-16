@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createRequire } from 'node:module';
+import { alternativesFor, criteriaFor } from '../../mcp/klss';
 import { showcasePage } from '../../mcp/report/showcasePage';
 import type { Chapter, ShowcaseData } from '../../mcp/report/showcase';
 
@@ -144,5 +145,36 @@ describe('showcasePage', () => {
     const { doc } = load(data([chapter(0, { doubt: '<b>bold</b>' })], { title: '<i>x</i>' }));
     expect(doc.querySelector('.chapter b')).toBeNull();
     expect(doc.querySelector('h1')?.textContent).toBe('<i>x</i>');
+  });
+});
+
+describe('showcasePage: KLSS', () => {
+  const full = { persistence: 1, match: 0.8, roundness: 0.8, height: 1, penalties: [{ label: 'Pond dam', weight: 0.1 }] };
+  const klssChapter = chapter(0, { kla: 'KLA-26-0142-07', cls: 'B', criteria: criteriaFor(full, 1.4), alts: alternativesFor(full, 'Pond dam') });
+
+  it('opens with the KLSS number and no headline sentence', () => {
+    const { doc } = load(data([klssChapter], { klss: 'KLS-2026-0142', band: { possibilities: 4, strong: 2, top: 80, tallest: 2.1, widest: 40, classAB: 1 } }));
+    const hero = doc.querySelector('.hero')!.textContent!;
+    expect(hero).toContain('KLSS 1.0 · KLS-2026-0142 · SHOWCASE');
+    expect(hero).not.toContain('Four rises picked by shape');
+    expect([...doc.querySelectorAll('.band .fig .cap')].map((e) => e.textContent)).toEqual(['RISES MEASURED', 'SCORE 60+', 'CLASS A OR B', 'KEPT']);
+    expect([...doc.querySelectorAll('.funnel .frn')].map((e) => e.textContent)).toEqual(['4', '2', '1', '1']);
+    expect(doc.querySelector('.kfoot')?.textContent).toContain('UNVERIFIED ANOMALY. DETECTED BY SHAPE ONLY.');
+  });
+
+  it('heads a chapter with its KLSS number and lists its criteria and alternatives', () => {
+    const { doc } = load(data([klssChapter]));
+    const c = doc.querySelector('.chapter')!;
+    expect(c.querySelector('.num')?.textContent).toBe('KLA-26-0142-07');
+    expect(c.querySelector('.chip.on')?.textContent).toBe('CLASS B');
+    expect([...c.querySelectorAll('.crit .code')].map((e) => e.textContent)).toEqual(['R1', 'S3', 'M1', 'C1', 'X1']);
+    expect(c.querySelector('.crit .fail')?.textContent).toBe('FAIL');
+    expect(c.querySelector('.alts')?.textContent).toContain('Pond dam');
+  });
+
+  it('keeps the chapter number when there is no KLSS number', () => {
+    const { doc } = load(data([chapter(0)]));
+    expect(doc.querySelector('.chapter .num')?.textContent).toBe('01');
+    expect(doc.querySelector('.chapter .alts')).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 import { collectCopcNodes, CopcError, type ByteSource, type CopcFile } from './copc';
 import type { Crs } from './crs';
 import { keepEvery, readRecord, type LasHeader } from './ept';
-import { BOX_M, MAX_POINTS, toPointSet } from './read';
+import { BOX_M, MAX_POINTS, capKeepingGround, toPointSet } from './read';
 import type { PointSet } from './types';
 
 /** The parts of the laz-perf module this uses. */
@@ -83,10 +83,9 @@ export async function readCopcPointsInBox(
     throw lastError instanceof CopcError ? lastError : new CopcError('unreadable', 'Could not read the file.');
   }
 
-  // The estimate above can leave a few more than the cap; a plain stride brings it under.
-  const k = xs.length > cap ? Math.ceil(xs.length / cap) : 1;
-  const pick = <T>(a: T[]) => (k === 1 ? a : a.filter((_, i) => i % k === 0));
-  const set: PointSet = { ...toPointSet(pick(xs), pick(ys), pick(zs), pick(is), pick(cs)), boxM: sizeM };
+  // The estimate above can leave a few more than the cap; thin the non-ground first.
+  capKeepingGround([xs, ys, zs, is, cs], cap);
+  const set: PointSet = { ...toPointSet(xs, ys, zs, is, cs), boxM: sizeM };
   set.stats = { densityPerM2: seen / (sizeM * sizeM), groundShare: seen ? ground / seen : 0 };
   return set;
 }

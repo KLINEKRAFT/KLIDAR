@@ -109,13 +109,30 @@ export async function readPointsInBox(
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL, nodes.length) }, worker));
   if (nodes.length && failed === nodes.length) throw lastError;
-  // The count guess above is rough, and runs low in a big box where more of each tile is inside it: thin what was kept to the cap.
-  const cap = opts.cap ?? MAX_POINTS;
-  if (xs.length > cap) {
-    const step = Math.ceil(xs.length / cap);
-    for (const a of [xs, ys, zs, is, cs]) { let k = 0; for (let i = 0; i < a.length; i += step) a[k++] = a[i]; a.length = k; }
-  }
+  // The count guess above is rough, and runs low in a big box where more of each tile is inside it: cut what was
+  // kept to the cap, keeping the ground.
+  capKeepingGround([xs, ys, zs, is, cs], opts.cap ?? MAX_POINTS);
   return { ...toPointSet(xs, ys, zs, is, cs), boxM };
+}
+
+/**
+ * Cut columns of points (x, y, z, intensity, class last) down to `cap` in place. Ground (class 2) goes last: the
+ * other points are thinned first, as the 3D views can hide them and the ground is what is being read. Each kept
+ * group is an even pick across what was read.
+ */
+export function capKeepingGround(cols: number[][], cap: number): void {
+  const cs = cols[cols.length - 1], n = cs.length;
+  if (n <= cap) return;
+  let ground = 0;
+  for (let i = 0; i < n; i++) if (cs[i] === 2) ground++;
+  const keepG = Math.min(ground, cap), keepO = cap - keepG, others = n - ground;
+  const keep = new Uint8Array(n);
+  let g = 0, o = 0;
+  for (let i = 0; i < n; i++) {
+    if (cs[i] === 2) { if (Math.floor((g * keepG) / ground) !== Math.floor(((g + 1) * keepG) / ground)) keep[i] = 1; g++; }
+    else { if (Math.floor((o * keepO) / others) !== Math.floor(((o + 1) * keepO) / others)) keep[i] = 1; o++; }
+  }
+  for (const a of cols) { let k = 0; for (let i = 0; i < n; i++) if (keep[i]) a[k++] = a[i]; a.length = k; }
 }
 
 export function toPointSet(xs: number[], ys: number[], zs: number[], is: number[], cs: number[]): Omit<PointSet, 'boxM'> {

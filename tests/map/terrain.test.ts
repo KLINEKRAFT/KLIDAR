@@ -69,3 +69,10 @@ test('retina screens get 512 px terrain tiles drawn into the same 256 px slots',
   expect(exportImageTileUrl('hillshade', { px: 256 })).toContain('size=256,256');
   expect(canadaTileUrl('hillshade', 512)).toContain('WIDTH=512&HEIGHT=512');
 });
+
+test('base hillshade is a cached tile service, so the map is never empty while lidar loads', async () => {
+  const { BASE_TILES } = await import('../../src/map/terrain');
+  expect(BASE_TILES).toContain('{z}/{y}/{x}');
+  expect(BASE_TILES.startsWith('https://')).toBe(true);
+  expect(BASE_TILES).not.toContain('/api/');
+});

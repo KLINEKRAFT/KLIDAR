@@ -45,7 +45,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 44px; }
 .status.quiet { padding: 6px 10px; font: 500 11px var(--mono); letter-spacing: 0.04em; color: var(--dim); }
 .status-retry { pointer-events: auto; height: 36px; padding: 0 16px; }
 .search { position: fixed; top: calc(var(--safe-top) + 8px); left: calc(var(--safe-left) + 12px); right: calc(var(--safe-right) + 64px); height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--dim); }
-.search input { flex: 1; min-width: 0; height: 44px; background: none; border: 0; outline: 0; color: var(--text); font: 400 16px var(--font); }
+.search input { flex: 1; min-width: 0; text-overflow: ellipsis; height: 44px; background: none; border: 0; outline: 0; color: var(--text); font: 400 16px var(--font); }
 .search input::placeholder { color: var(--dim); }
 /* The browser's own clear button is blue; this one follows the theme. */
 input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin: 0; background: var(--dim); cursor: pointer;
@@ -69,15 +69,15 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 .toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-top) + 60px); padding: 10px 14px; font-size: 14px; width: max-content; max-width: calc(100vw - 32px); text-align: center; z-index: 19; }
 .scan-btn, .cand-act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .scan-btn { position: fixed; left: 50%; transform: translateX(-50%); width: 150px; bottom: calc(var(--safe-bottom) + 26px + 52px + 16px); clip-path: var(--ch); letter-spacing: 0.16em; color: var(--on-accent); transition: bottom 0.35s cubic-bezier(.2,.8,.2,1); }
-.expanded .scan-btn { bottom: calc(var(--safe-bottom) + 26px + 230px + 16px); }
+.expanded .scan-btn { bottom: calc(var(--safe-bottom) + 26px + var(--dock-h, 230px) + 16px); }
 .dock { position: fixed; left: calc(var(--safe-left) + 12px); right: calc(var(--safe-right) + 12px); bottom: calc(var(--safe-bottom) + 26px); }
 .dock-bar { width: 100%; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 12px; text-align: left; }
 .dock-count { width: 30px; height: 30px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-size: 12px; clip-path: var(--cs); }
 .dock-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .dock-title { font-size: 15px; font-weight: 500; }
-.dock-track { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; height: 186px; }
+.dock-track { display: flex; align-items: stretch; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .dock-track::-webkit-scrollbar { display: none; }
-.cand { flex: 0 0 calc(100% - 46px); min-width: 0; scroll-snap-align: start; padding: 14px; height: 186px; display: flex; flex-direction: column;
+.cand { flex: 0 0 calc(100% - 46px); min-width: 0; scroll-snap-align: start; padding: 14px; min-height: 186px; display: flex; flex-direction: column;
   background: linear-gradient(var(--accent), var(--accent)) left top / 22px 1.5px no-repeat, linear-gradient(var(--accent), var(--accent)) left top / 1.5px 22px no-repeat, var(--panel); }
 .cand-head { display: flex; align-items: center; gap: 8px; }
 .cand-head .sample { flex: 1; }
@@ -85,8 +85,8 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 .cand-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin-top: 2px; }
 .cand-meas { font-size: 13px; color: var(--dim); margin-top: 4px; }
 .cand-alt { font-size: 13px; color: var(--dim); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cand-acts { display: flex; gap: 8px; margin-top: auto; }
-.cand-act { flex: 1; height: 40px; }
+.cand-acts { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; }
+.cand-act { flex: 1; height: 44px; }
 .cand-act.accent { color: var(--on-accent); }
 .dock-pager { height: 44px; position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; }
 .dock-pager [data-pager] { width: 44px; height: 44px; display: grid; place-items: center; }
@@ -98,11 +98,21 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 17; max-height: 78vh; overflow-y: auto; background: linear-gradient(var(--panel), var(--panel)), var(--bg); clip-path: var(--sheet-top);
   padding: 0 calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 20px) calc(var(--safe-left) + 16px); animation: sheet-in 0.32s cubic-bezier(.2,.8,.2,1); }
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
-.sheet-handle { display: grid; place-items: center; width: 100%; }
+.sheet { overscroll-behavior: contain; }
+.sheet.dragging { will-change: transform; }
+/* The handle stays at the top while a long sheet scrolls, so it can always be pulled down. */
+.sheet-handle { display: grid; place-items: center; position: sticky; top: 0; z-index: 2; touch-action: none;
+  width: calc(100% + 32px + var(--safe-left) + var(--safe-right)); margin: 0 calc(-16px - var(--safe-right)) 0 calc(-16px - var(--safe-left));
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
 .sheet-handle i { width: 28px; height: 2px; background: var(--line); }
 .sheet-title { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .sheet-title h2 { font-size: 20px; font-weight: 700; }
 .sec { margin: 16px 0 8px; }
+/* The sheet takes focus when it opens so screen readers land in it; that is not a keyboard focus to draw. */
+.sheet:focus, .sheet:focus-visible { outline: none; }
+.sun-grid > .hint { grid-column: 1 / -1; }
+.soil-line > .outline.cap { padding: 0 14px; }
+.xsec-wrap:empty, .sec:has(+ .xsec-wrap:empty) { display: none; }
 .scale-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .scale-row .cap { width: 64px; }
 .scale-row .seg { flex: 1; }
@@ -173,7 +183,7 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 /* Coordinates readout */
 .coords { position: fixed; left: calc(var(--safe-left) + 12px); top: calc(var(--safe-top) + 136px); width: 200px; padding: 6px 10px; --aug-tl: 6px; --aug-br: 6px; }
 .coords-value { font-size: 12px; min-height: 16px; white-space: pre; }
-.coords-src { font-size: 10px; }
+.coords-src { font-size: 11px; }
 
 /* Scan panel */
 .scan-panel { position: fixed; left: calc(var(--safe-left) + 12px); right: calc(var(--safe-right) + 12px); bottom: calc(var(--safe-bottom) + 26px); padding: 12px 14px; z-index: 3; }
@@ -194,6 +204,8 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; a
 
 /* Candidate reticles */
 .reticle { position: relative; width: 36px; height: 36px; background: none; border: 0; padding: 0; cursor: pointer; }
+/* The brackets are drawn at 36 px; a finger gets the full 44 px. */
+.reticle::after { content: ''; position: absolute; inset: -4px; }
 .reticle i { position: absolute; width: 10px; height: 10px; border: 0 solid var(--accent); }
 .reticle .tl { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
 .reticle .tr { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
@@ -262,12 +274,12 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .timeline li { display: grid; grid-template-columns: 112px 1fr; gap: 10px; padding: 0 0 12px 14px; position: relative; }
 .timeline li::before { content: ''; position: absolute; left: -4px; top: 6px; width: 7px; height: 7px; background: var(--accent); }
 .tl-date { font-size: 12px; color: var(--accent); padding-top: 3px; }
-.tl-flag { display: inline-block; margin-top: 3px; color: var(--dim); font-size: 10px; }
+.tl-flag { display: inline-block; margin-top: 3px; color: var(--dim); font-size: 11px; }
 .bullets { padding-left: 18px; line-height: 1.6; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .thumb { position: relative; padding: 0; border: 0; background: var(--panel); aspect-ratio: 4 / 3; overflow: hidden; cursor: zoom-in; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.thumb-kind { position: absolute; left: 0; bottom: 0; padding: 3px 6px; font-size: 9px; background: var(--panel); color: var(--text); }
+.thumb-kind { position: absolute; left: 0; bottom: 0; padding: 3px 6px; font-size: 11px; background: var(--panel); color: var(--text); }
 .thumb:focus-visible, .site-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ref-list, .sources { list-style: none; display: flex; flex-direction: column; gap: 12px; }
 .ref-list li { display: grid; grid-template-columns: 48px 1fr; gap: 10px; }
@@ -283,7 +295,7 @@ input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent);
 .site-card { display: flex; gap: 12px; align-items: stretch; text-align: left; padding: 0; min-height: 96px; color: var(--text); cursor: pointer; }
 .site-thumb { flex: 0 0 104px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
 .site-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.no-photo { color: var(--dim); font-size: 9px; }
+.no-photo { color: var(--dim); font-size: 11px; }
 .site-card-text { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 10px 0; min-width: 0; }
 .site-card-name { font: 600 17px/1.2 var(--font); }
 .site-card .hint { font-size: 12px; }
@@ -448,6 +460,9 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .area-info > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .area-row .acct-acts button { padding: 0 16px; white-space: nowrap; }
 .acct-row > button { padding: 0 14px; white-space: nowrap; }
+/* Two long labels do not fit side by side on a phone: the row wraps instead of cutting them off. */
+.acct-row { flex-wrap: wrap; }
+.acct-row > button { flex: 1 1 auto; }
 .find-acts > button { white-space: nowrap; }
 .area-progress:empty { display: none; }
 .area-progress button { padding: 0 16px; }
@@ -478,3 +493,11 @@ body:has(.sheet) .scan-btn { visibility: hidden; }
 .mound-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .mound-list > .outline { margin: 0 0 14px; padding: 0 14px; }
 [data-section="mounds"] > .accent { padding: 0 16px; margin-bottom: 6px; }
+/*
+ * Home-screen app on iOS 26: the viewport stops short of the screen (see src/ui/fill.ts). Size the map
+ * and the controls to the screen, and make the controls' box the frame for their fixed children so
+ * the dock and sheets sit on the real bottom edge.
+ */
+html.fill-screen, html.fill-screen body { height: var(--app-h); }
+html.fill-screen #map, html.fill-screen .ui { inset: 0 0 auto 0; height: var(--app-h); }
+html.fill-screen .ui { transform: translateZ(0); }

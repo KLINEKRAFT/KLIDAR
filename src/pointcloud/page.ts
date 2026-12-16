@@ -4,7 +4,8 @@ import { el, tapTarget } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { frame } from '../ui/aug';
 import { segment } from '../ui/sheet';
-import { colorize, DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, classGroup, type ColorMode, type Palette } from './colors';
+import { colorize, DEFAULT_PALETTE, GROUP_LABEL, LAYER_ORDER, RELIEF_FULL_M, classGroup, type ColorMode, type Palette } from './colors';
+import { RELIEF_RADIUS_M } from './terrain';
 import { loadD25Points, loadOwnPoints, loadPoints } from './client';
 import { d25TilesFor } from './d25';
 import type { D25Tile } from './d25Index';
@@ -13,12 +14,17 @@ import { BOX_M } from './read';
 import type { PointResult, PointSet } from './types';
 
 export interface Slice { on: boolean; at: number; width: number }
+/** Points that are not ground (trees, brush, buildings): drawn as they are, as a faint ghost, or not at all. */
+export type TreesMode = 'show' | 'ghost' | 'off';
 export interface SceneApi {
   setPoints(p: PointSet): void;
   setColors(c: Float32Array): void;
   setExaggeration(v: number): void;
   setSlice(s: Slice): void;
   setExploded(on: boolean): void;
+  setTrees(mode: TreesMode): void;
+  /** Edge lighting: darken where depth steps, so the shape of the ground reads. */
+  setEdges(on: boolean): void;
   /** Pixels at the bottom of the canvas covered by the controls. */
   setInset(px: number): void;
   dispose(): void;
@@ -36,6 +42,10 @@ export interface PointsDeps {
 type Source = '3dep' | 'd25' | 'file';
 
 const PALETTE_KEY = 'klidar.pointPalette';
+const TREES_KEY = 'klidar.pointTrees';
+const EDGES_KEY = 'klidar.pointEdges';
+const RELIEF_NOTE = `Orange stands above the ground within ${RELIEF_RADIUS_M} m, blue below; full colour at ${RELIEF_FULL_M} m.`;
+const ABOVE_NOTE = 'Green by height above the ground: trees, brush and buildings alike.';
 const DEFAULT_EXAG = 2;
 const ERRORS: Record<string, string> = {
   'no-data': 'No 3DEP point cloud covers this spot yet.',
@@ -54,6 +64,14 @@ const KICKER: Record<Source, string> = { '3dep': '3D · USGS 3DEP', d25: '3D · 
 const SOURCE_LABEL: Record<Source, string> = { '3dep': '3DEP', d25: '2025 lidar', file: 'My file' };
 const LOADING: Record<Source, string> = { '3dep': 'Finding the point cloud…', d25: 'Finding the 2025 lidar…', file: 'Reading your file…' };
 const density = (d: number) => (d >= 10 ? Math.round(d).toLocaleString('en-US') : d.toFixed(1));
+
+function saved(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function keep(key: string, v: string): void {
+  // Storage can be full or blocked; the choice still applies for this visit.
+  try { localStorage.setItem(key, v); } catch { /* not kept */ }
+}
 
 function savedPalette(): Palette {
   try { return { ...DEFAULT_PALETTE, ...JSON.parse(localStorage.getItem(PALETTE_KEY) ?? '{}') }; } catch { return { ...DEFAULT_PALETTE }; }
@@ -105,6 +123,9 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     let exag = DEFAULT_EXAG;
     const slice: Slice = { on: false, at: 0, width: 6 };
     let exploded = false;
+    const t0 = saved(TREES_KEY);
+    let trees: TreesMode = t0 === 'ghost' || t0 === 'off' ? t0 : 'show';
+    let edges = saved(EDGES_KEY) !== 'off';
     const inside = (c: NonNullable<AppState['ownCloud']>) => lng >= c.bounds[0] && lng <= c.bounds[2] && lat >= c.bounds[1] && lat <= c.bounds[3];
     const own0 = store.get().ownCloud;
     let source: Source = own0 && inside(own0) ? 'file' : '3dep';
@@ -141,8 +162,15 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       });
       return el('label', { className: 'pc-pick' }, input, el('span', { className: 'cap', text }));
     };
+    const modeNote = el('p', { className: 'hint pc-mode-note' });
     const paintPickers = () => {
-      if (mode === 'class') {
+      modeNote.textContent = mode === 'relief' ? RELIEF_NOTE : mode === 'above' ? ABOVE_NOTE : '';
+      modeNote.toggleAttribute('hidden', !modeNote.textContent);
+      if (mode === 'relief') {
+        pickers.replaceChildren();
+      } else if (mode === 'above') {
+        pickers.replaceChildren(picker('ground', 'Ground'), picker('vegetation', 'Above ground'));
+      } else if (mode === 'class') {
         const present = new Set(points ? Array.from(points.cls, classGroup) : LAYER_ORDER);
         pickers.replaceChildren(...LAYER_ORDER.filter(g => present.has(g)).map(g => picker(g, GROUP_LABEL[g])));
       } else {
@@ -150,7 +178,10 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
       }
     };
 
-    const modeSeg = segment<ColorMode>([{ label: 'Height', value: 'height' }, { label: 'Class', value: 'class' }, { label: 'Intensity', value: 'intensity' }], (v) => {
+    const modeSeg = segment<ColorMode>([
+      { label: 'Height', value: 'height' }, { label: 'Relief', value: 'relief' }, { label: 'Above', value: 'above' },
+      { label: 'Class', value: 'class' }, { label: 'Bright', value: 'intensity' },
+    ], (v) => {
       mode = v; modeSeg.set(v); paintPickers(); recolor();
     });
     modeSeg.set(mode);
@@ -167,6 +198,16 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     const sliceBtn = toggle('Slice', (on) => { slice.on = on; sliceCtl.toggleAttribute('hidden', !on); scene?.setSlice({ ...slice }); });
     const explodeBtn = toggle('Exploded', (on) => { exploded = on; scene?.setExploded(on); legend.toggleAttribute('hidden', !on); });
     const legend = el('p', { className: 'mono hint pc-legend', attrs: { hidden: '' } });
+    const edgesBtn = toggle('Edges', (on) => { edges = on; keep(EDGES_KEY, on ? 'on' : 'off'); scene?.setEdges(on); });
+    edgesBtn.setAttribute('aria-pressed', String(edges));
+
+    // Trees: everything that is not ground, worked out from height above the ground, since most public lidar
+    // leaves trees unclassified.
+    const treesSeg = segment<TreesMode>([{ label: 'Show', value: 'show' }, { label: 'Ghost', value: 'ghost' }, { label: 'Off', value: 'off' }], (v) => {
+      trees = v; treesSeg.set(v); keep(TREES_KEY, v); scene?.setTrees(v);
+    });
+    treesSeg.set(trees);
+    const treesRow = el('div', { className: 'scale-row pc-trees' }, el('span', { className: 'cap', text: 'Trees' }), treesSeg.node);
 
     // Source: public 3DEP lidar, or the user's own file once one is chosen.
     // Public 3DEP always; 2025 lidar where USGS flew it; My file once a file is chosen. Rebuilt when that changes.
@@ -204,9 +245,9 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
     });
 
     const controls = el('div', { className: 'pc-controls' },
-      el('div', { className: 'cap sec', text: 'Colour by' }), modeSeg.node, pickers,
+      el('div', { className: 'cap sec', text: 'Colour by' }), modeSeg.node, pickers, modeNote, treesRow,
       slider('Height exaggeration', 1, 8, exag, (v) => { exag = v; scene?.setExaggeration(v); }, (v) => `${v}×`),
-      el('div', { className: 'pc-toggles' }, sliceBtn, explodeBtn), sliceCtl, legend,
+      el('div', { className: 'pc-toggles' }, sliceBtn, explodeBtn, edgesBtn), sliceCtl, legend,
       sourceRow, chooseBtn, fileInput, pickMsg, info, note);
     const panel = frame(el('div', { className: 'panel pc-panel' }, controls));
     const hide = tapTarget(el('button', { className: 'outline cap pc-hide', text: 'Hide controls' }));
@@ -272,6 +313,8 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
         s.setExaggeration(exag);
         s.setSlice({ ...slice });
         s.setExploded(exploded);
+        s.setTrees(trees);
+        s.setEdges(edges);
         if (src === 'd25') {
           const st = points.stats;
           info.textContent = [`${points.n.toLocaleString('en-US')} points`, `USGS D25 ${points.year}`, ...(st ? [`${density(st.densityPerM2)} points/m2`, `${Math.round(st.groundShare * 100)}% ground`] : []), `${points.boxM} m box`].join(' · ');
@@ -281,6 +324,8 @@ export function mountPointsPage(root: HTMLElement, store: Store<AppState>, deps:
         } else {
           info.textContent = `${points.n.toLocaleString('en-US')} points · USGS 3DEP ${points.year || ''} · ${points.boxM} m box · post marks the ${label === 'Map centre' ? 'map centre' : 'spot'}`.replace('  ', ' ');
         }
+        const seen = points.terrain?.groundSeen;
+        if (seen !== undefined && points.n) info.textContent += ` · ground seen in ${Math.round(seen * 100)}% of ${points.terrain!.cellM === 1 ? '1 m' : `${Math.round(points.terrain!.cellM * 10) / 10} m`} cells`;
         const present = new Set(Array.from(points.cls, classGroup));
         legend.textContent = `Bottom to top: ${LAYER_ORDER.filter(g => present.has(g)).map(g => GROUP_LABEL[g]).join(' · ')}`;
       })();

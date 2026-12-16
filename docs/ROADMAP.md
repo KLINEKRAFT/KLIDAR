@@ -304,6 +304,25 @@ Tracing the Cahokia mounds 0.9.3 still missed: a 2.3 m mound on the platform bes
 - **On the benchmark:** that mound is now listed, at 41. No labelled mound crosses 50. Background goes from 5.7 to 5.8 per km2 at 50+ and from 1.4 to 1.5 at 70+ (about four rises).
 - **Other Cahokia misses:** one is a broad low rise (1.8 m, 8% side slope) that scores 27 as a large rise; Monks Mound is over the 200 m limit.
 
+## Water and pads near a rise (engine 0.10.2, 2026-12-15)
+
+A hand review of a long area scan (engine 0.8.1) found that pond-shore spoil and pond dams were the most common reject, and that several picks stood beside oil-field pads. The pond check only looked 8 m out (15 m for mapped ponds), and the pad rule only judged the rise itself.
+
+- **Spoil near a pond (`pond-near`):** level water in the lidar, or a mapped NHD pond or reservoir, 8 to 80 m from a rise's foot takes up to 15 points (`POND_NEAR_WEIGHT` 0.15), falling to nothing at 80 m (`POND_NEAR_REACH_M`). It uses the same roundness scale as the pond check, so a round rise loses nothing, and it never adds to the pond check's own penalty.
+- **Beside a pad (`pad-beside`):** a rise that is not pad-shaped itself loses 25 points (`PAD_BESIDE_WEIGHT` 0.25) when a flat square rise under 1 m high and at least 10 m across lies within 30 m of its foot. Pads 1 m or taller are left alone, so a platform mound in a group is not taken for one.
+- **Tests:** `tests/scan/nearby.test.ts`, on made-up ground.
+- **On the benchmark:** not yet run. It must be run on the Mac before merging (`npm run bench`, before and after). Watch for labelled mounds that lose their 50+ or 70+ standing, especially oblong ones near borrow pits.
+- **Not done:** round tank batteries and cattle feeders are not pads to this check. A well record within reach is still handled only by the well check.
+
+## One rise, one listing (engine 0.10.3, 2026-12-15)
+
+The engine review found rises listed twice (four at Moundville). The whole-rise pass and the split pass both trace the same rise, at two slightly different sizes, and both copies reached the list. On the Spiro test tile a 25 m rise scoring 74 also appeared as a 49 m rise scoring 49, 8 m away.
+
+- **Change (`dropRepeats`):** within each pass (small rises, large rises), a rise whose centre lies inside the smaller one's own radius of a better-scored rise is dropped. Scores do not change; only the repeat leaves the list, which frees its slot for the next rise.
+- **Not merged:** a small rise and a large rise are never treated as one, so mounds standing on a platform stay listed beside it. Ridges are untouched.
+- **Tests:** `tests/scan/pipeline.test.ts` (Spiro tile, platform with mounds, the rule itself).
+- **On the benchmark:** not yet run. Run it on the Mac before merging. Expect background per km2 to fall slightly and no labelled mound to lose its standing; a labelled mound that does would mean two real mounds sit closer than half the smaller one's width.
+
 ## Score fixes, D1 (engine 0.11.0, built 2026-12-15, benchmark run 2026-12-16)
 
 Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/superpowers/plans/2026-12-15-score-fixes.md`. From the engine review of 2026-12-15.

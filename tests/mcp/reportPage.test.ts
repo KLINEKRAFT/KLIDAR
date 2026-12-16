@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createRequire } from 'node:module';
+import { alternativesFor, criteriaFor } from '../../mcp/klss';
 import { reportPage } from '../../mcp/report/page';
 import { POINT_VIEW_CSS, POINT_VIEW_JS, RISE_HEX } from '../../mcp/report/view3d';
 import { hexToRgb } from '../../src/pointcloud/colors';
@@ -54,7 +55,7 @@ describe('reportPage', () => {
     const { doc } = load(data(picks));
     const text = doc.body.textContent ?? '';
     expect(doc.getElementById('name')?.textContent).toBe('Demo ground');
-    expect(text).toContain('Every item here is a possibility picked out of 1 m lidar by shape. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.');
+    expect(text).toContain('Every item here is an anomaly picked out of 1 m lidar by shape and measured against the KLSS diagnostic criteria. None is a known or recorded site, and most turn out to be natural rises or modern earthwork.');
     expect(doc.getElementById('f-poss')?.textContent).toBe('3');
     expect(doc.getElementById('f-strong')?.textContent).toBe('2');
     expect(doc.getElementById('f-top')?.textContent).toBe('72');
@@ -199,6 +200,8 @@ describe('reportPage', () => {
 const detail = (p: PickSummary, over: Partial<PickDetail> = {}): PickDetail => ({
   id: p.id, evidence: ['Round rise on a flat', 'Sharp break of slope'],
   parts: { persistence: 1, match: 0.82, roundness: 0.7, height: 0.9, penalties: [{ label: 'Near a mapped pond', weight: 0.12 }] },
+  criteria: criteriaFor({ persistence: 1, match: 0.82, roundness: 0.7, height: 0.9, penalties: [{ label: 'Near a mapped pond', weight: 0.12 }] }, 0.9),
+  alts: alternativesFor({ persistence: 1, match: 0.82, roundness: 0.7, height: 0.9, penalties: [{ label: 'Near a mapped pond', weight: 0.12 }] }, 'Pond dam'),
   ringFrac: 0.25, panels: { hillshade: GREY, open: GREY, contours: GREY }, ...over,
 });
 
@@ -242,7 +245,7 @@ describe('reportPage: the selected pick', () => {
     expect(doc.querySelector('#pick .aerial')).toBeNull();
   });
 
-  it('the selected pick shows its three panels with a ring of its width, its score parts and its evidence', () => {
+  it('the selected pick shows its three panels with a ring of its width, its KLSS criteria, alternatives and evidence', () => {
     const p = pick(0);
     const { doc } = load(data([p], { details: { [p.id]: detail(p) } }));
     expect(doc.getElementById('pick')?.hidden).toBe(true);
@@ -252,9 +255,12 @@ describe('reportPage: the selected pick', () => {
     const ring = doc.querySelector<HTMLElement>('#pick .pring')!;
     expect(ring.style.width).toBe('25%');
     const t = pickText(doc);
-    for (const s of ['Scales', 'Dome', 'Roundness', 'Height', 'Near a mapped pond', 'Round rise on a flat', 'Sharp break of slope']) expect(t).toContain(s);
-    expect(t.indexOf('Scales')).toBeLessThan(t.indexOf('Dome'));
-    expect(t.indexOf('Roundness')).toBeLessThan(t.indexOf('Near a mapped pond'));
+    for (const s of ['DIAGNOSTIC CRITERIA', 'Seen at three scales', 'Dome match', 'Roundness of outline', 'Relief in the full-marks band', 'ALTERNATIVE INTERPRETATIONS', 'Near a mapped pond', 'FLAGGED · -12', 'Round rise on a flat', 'Sharp break of slope']) expect(t).toContain(s);
+    expect(t.indexOf('Seen at three scales')).toBeLessThan(t.indexOf('Dome match'));
+    expect(t.indexOf('Roundness of outline')).toBeLessThan(t.indexOf('Near a mapped pond'));
+    // R1 fails at 0.9 m and X1 fails on the pond flag; the others pass.
+    expect([...doc.querySelectorAll('#pick .crit .fail')].map((e) => e.textContent)).toEqual(['FAIL', 'FAIL']);
+    expect(doc.querySelectorAll('#pick .crit .pass')).toHaveLength(3);
   });
 
   it('a pick with no panels still shows its evidence', () => {
@@ -341,6 +347,27 @@ describe('reportPage: the selected pick', () => {
     expect(box.getAttribute('data-show')).toBe('points');
     expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
     expect(pickText(doc)).not.toContain('Relief in 3D');
+  });
+
+  it('points with the ground worked out get a Trees choice (Show, Ghost, Off) and a Relief colour; older points do not', () => {
+    const p = pick(0);
+    const withGround = { ...POINTS, gnd: 'AQA=', rel: 'AAA=', gLoM: 0, gHiM: 1, seen: 0.97 };
+    const { doc } = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: withGround }) } }), { webgl: true });
+    choose(doc, p.id);
+    const pane = doc.querySelector<HTMLElement>('#pick .pane.pts')!;
+    const selects = [...pane.querySelectorAll('select')];
+    const opts = (s: Element) => [...s.querySelectorAll('option')].map((o) => o.textContent);
+    expect(opts(selects[0])).toEqual(['Height', 'Relief', 'Class', 'Brightness']);
+    const trees = selects.find((s) => opts(s).join() === 'Show,Ghost,Off');
+    expect(trees).toBeTruthy();
+    expect(pane.textContent).toContain('ground seen in 97% of cells');
+
+    const old = load(data([p], { details: { [p.id]: detail(p, { surface: SURFACE, points: POINTS }) } }), { webgl: true });
+    choose(old.doc, p.id);
+    const oldPane = old.doc.querySelector<HTMLElement>('#pick .pane.pts')!;
+    const oldSelects = [...oldPane.querySelectorAll('select')];
+    expect(oldSelects).toHaveLength(1);
+    expect(opts(oldSelects[0])).toEqual(['Height', 'Class', 'Brightness']);
   });
 
   it('the surface always states its height exaggeration on the view, and follows the slider', () => {
@@ -1022,5 +1049,30 @@ describe('reportPage: survey', () => {
     expect(doc.querySelector<HTMLElement>('#pick .aerial')!.style.opacity).toBe('0.3');
     choose(doc, b.id);
     expect(doc.getElementById('fadebar')?.hidden).toBe(true);
+  });
+});
+
+describe('KLSS on the report page', () => {
+  it('heads a pick with its KLSS number, form, class and four figures, and footers the page', () => {
+    const p = { ...pick(0), kla: 'KLA-26-0142-07', cls: 'B' as const };
+    const d = data([p], { details: { [p.id]: detail(p) } });
+    d.facts.klss = 'KLS-2026-0142';
+    const { doc } = load(d);
+    expect(doc.getElementById('klss')?.textContent).toBe('SCAN REPORT · KLS-2026-0142');
+    expect(doc.querySelector('.kfoot')?.textContent).toContain('UNVERIFIED ANOMALY. DETECTED BY SHAPE ONLY.');
+    expect(doc.querySelector('#rows .row')?.textContent).toContain('CLASS B');
+    choose(doc, p.id);
+    expect(doc.querySelector('#pick .kla')?.textContent).toBe('KLA-26-0142-07');
+    const chips = [...doc.querySelectorAll('#pick .chips .k')].map((e) => e.textContent);
+    expect(chips).toEqual(['FORM MD · MOUND OR DOME', 'CLASS B', `SCORE ${p.score} / 100`]);
+    expect([...doc.querySelectorAll('#pick .ptile .cap')].map((e) => e.textContent)).toEqual(['ACROSS', 'HIGH', 'SCORE', 'CLASS']);
+    expect(pickText(doc)).toContain('Class B: four of five diagnostic criteria pass');
+  });
+
+  it('falls back to the rank when a pick has no KLSS number', () => {
+    const p = pick(0);
+    const { doc } = load(data([p], { details: { [p.id]: detail(p) } }));
+    choose(doc, p.id);
+    expect(doc.querySelector('#pick .kla')?.textContent).toBe(`#${p.rank}`);
   });
 });

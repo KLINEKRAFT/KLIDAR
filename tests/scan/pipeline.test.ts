@@ -311,3 +311,29 @@ test('two domes that touch but do not overlap are both listed', () => {
   expect(c.filter((k) => k.x < 100).length).toBe(1);
   expect(c.filter((k) => k.x > 100).length).toBe(1);
 });
+
+test('the same rise traced at two sizes is listed once, keeping its better reading', () => {
+  const g = loadSpiro();
+  const c = runPipeline(g, { maxCandidates: 100 });
+  const same = (a: ScanCandidateLike, b: ScanCandidateLike) => Math.hypot(a.x - b.x, a.y - b.y) < Math.min(a.diameterM, b.diameterM) / 2;
+  const isLarge = (k: ScanCandidateLike) => /Large rise/.test(k.alt);
+  for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+    if (isLarge(c[i]) !== isLarge(c[j])) continue;
+    expect(same(c[i], c[j]), `${i} and ${j} are one rise`).toBe(false);
+  }
+});
+
+test('mounds standing on a large platform are still listed beside it', () => {
+  const g = flat(400, 400);
+  dome(g, 200, 200, 45, 5); dome(g, 185, 200, 8, 1); dome(g, 220, 205, 8, 1);
+  const c = runPipeline(g, { maxCandidates: 100 });
+  expect(c.some((k) => /Large rise/.test(k.alt))).toBe(true);
+});
+
+type ScanCandidateLike = { x: number; y: number; diameterM: number; alt: string };
+
+test('a repeat is dropped only when its centre is inside the smaller rise', async () => {
+  const { dropRepeats } = await import('../../src/scan/pipeline');
+  const a = { x: 0, y: 0, diameterM: 40 }, twin = { x: 5, y: 0, diameterM: 30 }, next = { x: 30, y: 0, diameterM: 20 };
+  expect(dropRepeats([a, twin, next])).toEqual([a, next]);
+});

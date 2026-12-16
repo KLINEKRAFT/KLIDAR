@@ -55,7 +55,9 @@ Never paste or commit the Supabase secret or service-role key.
 - **Theme:** Gunmetal by default (bg #0B0F14, panels #0E131A at 90%, text #E6ECF3, accent #D9E8FF). The other schemes are listed in `src/theme/themes.ts`.
 - **Panels:** chamfered corners with no blur, no rounded corners and no bevel. Cuts are 9 px on cards and buttons and 5 px on chips.
 - **Accent:** a solid fill, used only for the one primary action on a screen. Everything else gets a hairline outline.
-- **Data colours:** orange #FF8C3C marks raised ground in report views (points, surface and the local relief panel); blue #4A90D9 marks lower ground. Orange is a data colour for raised ground, never a UI accent.
+- **Data colours:** orange #FF8C3C marks raised ground in report views (points, surface and the local relief panel); blue #4A90D9 marks lower ground. In the app, orange is a data colour only, never a UI accent.
+- **Reports and showcases (KLSS look, approved by Colin 2026-12-15):** the scan report, survey report and showcase follow the Osage Hills deck. Orange #FF8C3C is a second accent there, for mono eyebrow labels, FAIL marks, the strong-score tile and the hot funnel bar; ice #D9E8FF stays the accent for the primary action. Stat tiles carry a 6 px top rule, numbers are large Geist Mono and may count up once, funnel bars grow, and the showcase cover has a sweep line. All motion stops under reduce-motion. This applies to `mcp/report/` pages only, not the app.
+- **KLSS wording:** reports use the KLINEKRAFT Lidar Survey System (`mcp/klss.ts`): KLS-YYYY-NNNN scan and KLS-YYYY-NNN survey numbers, KLA-YY-NNNN-RR pick numbers, form codes, Diagnostic Criteria, Alternative Interpretations and Class A to D. Criterion thresholds and class rules are provisional until the score fixes design (D1) settles them.
 - **Type:** Geist for words, and Geist Mono for every number, coordinate and small-caps label.
 - **Not wanted:** an onX-meets-tactical feel is the target. Paper or field-notebook styling and generic "AI" UI are out.
 - **Layout:** the map is always home. There is no tab bar. Sheets slide up from the bottom.
