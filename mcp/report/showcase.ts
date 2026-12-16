@@ -15,7 +15,7 @@ import { readCachedAerial } from '../aerial.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { SHEET_TIMEOUT_MS, orNull } from '../tools.js';
 import { classOf, type HeightPatch } from './data.js';
-import { alternativesFor, criteriaFor, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
+import { alternativesFor, criteriaFor, smallParts, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
 import { aerialOf, keepPoints, keptPoints, panelPngs, pickAerialUrl, readPickLidar } from './pick.js';
 import { AERIAL_BUDGET_MS, type ReportDeps } from './tools.js';
 
@@ -55,7 +55,7 @@ export function mainDoubt(c: JobCandidate, d: Decision | undefined, given: strin
   if (d?.note) return d.note;
   if (given) return given;
   if (c.alt && c.alt !== 'Unknown') return `Flagged as a possible ${c.alt.toLowerCase()}.`;
-  const k = c.components;
+  const k = smallParts(c.components);
   if (k) {
     // The parts are fractions of their maxima, as the report page's score bars draw them.
     const parts: [string, number][] = [['Scales', k.persistence], ['Dome match', k.match], ['Roundness', k.roundness], ['Height', k.height]];

@@ -8,7 +8,7 @@ import { STRONG_SCORE } from '../live/snapshot.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { pickId } from '../pickId.js';
 import type { SurveyFacts } from './surveyData.js';
-import { classFor, criteriaFor, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
+import { classFor, criteriaFor, smallParts, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
 
 /**
  * The ground heights of a pick's whole window, for the 3D surface: every 1 m cell, sampled down by whole
@@ -80,7 +80,7 @@ export function factsFor(job: Job, cands: JobCandidate[]): ReportFacts {
     engine: job.engine, minScore: job.minScore, km2: fmtKm2(km2), possibilities: cands.length,
     strong: cands.filter((c) => c.score >= STRONG_SCORE).length,
     top: cands.reduce((m, c) => Math.max(m, c.score), 0),
-    tooLarge: cands.filter((c) => !c.components).length,
+    tooLarge: cands.filter((c) => !smallParts(c.components)).length,
   };
 }
 

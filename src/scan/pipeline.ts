@@ -247,10 +247,10 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     if (claimed(b)) continue;
     const slope = flankSlope(g, rise, b);
     if (slope < LARGE_MIN_SLOPE) continue;
-    const { score, evidence, alt } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, []));
+    const { score, evidence, alt, components } = scoreLarge(b, slope, domeMatch(g, b), penalties(g, b, large, flow, wells, water, []));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    big.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, cells: sortedCells(b.cells) });
+    big.push({ x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, cells: sortedCells(b.cells) });
   }
   big.sort((a, b) => b.score - a.score);
   // A ridge is judged on its length and bends, and like a large rise never takes a small rise's place.

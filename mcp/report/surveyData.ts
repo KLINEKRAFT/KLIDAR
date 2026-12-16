@@ -1,5 +1,6 @@
 // The survey report's data: the survey map picture, one summary per pick across every area, and the run's facts.
 // Summaries carry no latitude or longitude: positions are the live view's page units, as fractions of the map.
+import { smallParts } from '../klss.js';
 import { areaKm2, type HuntTile } from '../../src/hunt/tiles.js';
 import { ENGINE_VERSION } from '../../src/scan/pipeline.js';
 import { tilesOf, type Job, type JobManager } from '../jobs.js';
@@ -140,7 +141,7 @@ export function surveyFacts(s: Survey, jobs: JobManager, surveys: SurveyManager,
     for (const c of cands) {
       if (c.score >= STRONG_SCORE) strong++;
       if (c.score > top) top = c.score;
-      if (!c.components) tooLarge++;
+      if (!smallParts(c.components)) tooLarge++;
     }
     reviewed += decisions.counts(j.id, cands.map((c) => pickId(j.id, c))).reviewed;
     return line;
