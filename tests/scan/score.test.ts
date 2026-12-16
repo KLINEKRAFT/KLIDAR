@@ -1,4 +1,4 @@
-import { domeMatch, flowAccumulation, penalties, scoreBlob } from '../../src/scan/score';
+import { domeMatch, flowAccumulation, heightFit, penalties, scoreBlob } from '../../src/scan/score';
 import { findBlobs } from '../../src/scan/blobs';
 import { riseHeight } from '../../src/scan/relief';
 import { flat, tilted, dome, pad, ridge, bumpField, pitMound, damAcrossValley } from './synth';
@@ -78,4 +78,10 @@ test('height earns full marks from 1 m: a 0.5 m dome scores about 10 points unde
   expect(tall.components.height).toBe(1);
   expect(full.score - low.score).toBeGreaterThanOrEqual(8);
   expect(full.score - low.score).toBeLessThanOrEqual(12);
+});
+
+test('height keeps full marks to 8 m and falls to nothing at 12 m (engine 0.11.0)', () => {
+  const marks = [1, 4, 6, 8, 10, 12, 13].map((h) => heightFit(h));
+  expect(marks).toEqual([1, 1, 1, 1, 0.5, 0, 0]);
+  expect(heightFit(0.5)).toBeCloseTo(0.5, 5);
 });
