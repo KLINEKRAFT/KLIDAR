@@ -57,7 +57,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.10.2';
+export const ENGINE_VERSION = '0.10.3';
 
 export const RELIEF_RADII = [5, 15, 36] as const;
 /** Relief at a rise's centre that counts as "seen" at a scale. */
@@ -78,6 +78,22 @@ export const RIDGE_CLAIM_M = 10;
 const MAX_NODATA_SHARE = 0.1;
 /** Rises within this many cells of the scan edge are cut off by it (the border itself always reads as zero rise). */
 export const EDGE_MARGIN = 3;
+
+/**
+ * The same rise is often traced twice: whole, and as the core the split pass finds inside it,
+ * at two slightly different sizes. A rise whose centre lies inside the smaller one's own radius
+ * of a better-scored rise from the same pass is that rise again, so only the better reading is kept.
+ * Rises from different passes are never merged: a small mound standing on a large platform is a
+ * mound of its own. The list must already be sorted best first.
+ */
+export function dropRepeats<T extends { x: number; y: number; diameterM: number }>(sorted: T[]): T[] {
+  const kept: T[] = [];
+  for (const c of sorted) {
+    if (kept.some((k) => Math.hypot(k.x - c.x, k.y - c.y) < Math.min(k.diameterM, c.diameterM) / 2)) continue;
+    kept.push(c);
+  }
+  return kept;
+}
 
 const abortError = () => Object.assign(new Error('Scan aborted'), { name: 'AbortError' });
 
@@ -163,5 +179,5 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     winding.push({ x: r.cx, y: r.cy, outline: r.outline, score, heightM: r.reliefM, diameterM: r.lengthM, evidence, alt, recorded });
   }
   onStep('rank', 100);
-  return [...out.slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...big.slice(0, MAX_LARGE), ...winding].sort((a, b) => b.score - a.score);
+  return [...dropRepeats(out).slice(0, opts.maxCandidates ?? MAX_CANDIDATES), ...dropRepeats(big).slice(0, MAX_LARGE), ...winding].sort((a, b) => b.score - a.score);
 }
