@@ -7,7 +7,7 @@ import type { MineUtm } from './mines.js';
 import { distanceToRing } from './ponds.js';
 import { distanceToLine, type RoadUtm } from './roads.js';
 
-export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside' | 'hollow' | 'rough-ground' | 'pond-near' | 'pad-beside' | 'mine-waste';
+export type PenaltyKind = 'drainage' | 'mima-field' | 'flat-pad' | 'linear-ridge' | 'tree-throw' | 'mapped-well' | 'pond' | 'roadside' | 'hollow' | 'rough-ground' | 'pond-near' | 'pad-beside' | 'mine-waste' | 'rough-surface';
 /** note: a line for the candidate's evidence, such as the well record found. */
 export interface Penalty { kind: PenaltyKind; weight: number; note?: string }
 

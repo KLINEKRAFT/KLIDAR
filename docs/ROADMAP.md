@@ -345,6 +345,15 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 - **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does. On the benchmark nothing else moved at 70+; one labelled mound on a platform, missed in 0.11.0, came back at 48.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
+## Lumpy surfaces: bales, brush and rubble (engine 0.12.4, 2026-12-17)
+
+- **Why:** in the Illinois River scans (2026-12-16, engine 0.12.3, about 814 km2), the top picks were mostly small round piles 8 to 15 m across and 1 to 2.5 m high in pastures and farmsteads: bale stacks, brush or cedar piles and fill. They score 90 or more because they are round, dome-shaped and seen at all three scales.
+- **What:** `src/scan/texture.ts` reads the raw lidar on the body of each small rise (cells at least a quarter of its height above its foot) and compares every cell with the least-squares quadratic through its 5 x 5 window, so a dome's own curvature is not counted. The texture is the median difference times 1.4826. From `TEXTURE_FROM_M = 0.025` it takes up to `TEXTURE_WEIGHT = 0.35`, in full at `TEXTURE_FULL_M = 0.05`. Look-alike "Bales, brush or rubble pile", kind `rough-surface`, with the texture in the evidence. Small rises only; large rises and ridges are not read. Unlike the rough-surface flag tried for interpolated lidar in 0.12.2, this reads lumps on the rise itself, not the ground around it.
+- **On the benchmark against 0.12.3** (96 labelled mounds, 60.8 km2 background): no labelled mound's score changes; background per km2 at 50+ 5.6 to 4.9, at 60+ 3.7 to 3.1, at 70+ 2.1 to 1.7, at 80+ 0.7 to 0.5, at 90+ 0.1 both; separation 76% to 77%. Every labelled mound under 40 m across reads 2.2 cm or less.
+- **On the Illinois picks** (500 m windows round 14 reviewed picks): 11 of 12 piles fall from 76 to 95 down to 44 to 68; one beside a row of piles at a building pad falls 93 to 80; a brush-row pile stays at 93 (texture 2.5 cm). The flat-topped oblong near the Arkansas (95) and a farmstead dome (85) are unchanged.
+- **Cost:** none measurable on the 2 km synthetic grid (about 2.4 s both).
+- **Not in it:** ponds whose water the lidar fills as tilted triangles (not hydro-flattened) are still missed by the pond check, which wants a level surface; loosening the tilt check also took in smooth fields. Rows of piles along a field or pad edge are not yet read as a row.
+
 ## Training labels (2026-12-16)
 
 - **Design:** `docs/superpowers/specs/2026-12-16-training-labels-design.md`.

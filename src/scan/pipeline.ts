@@ -16,6 +16,7 @@ import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
 import type { CandidateKind } from './kinds.js';
 import { dropDuplicates, footprint, type Footprint } from './dedupe.js';
 import { coreCells, integralImage, scalesSeen } from './scales.js';
+import { texturePenalty } from './texture.js';
 
 export type ScanStep = 'fetch' | 'clean' | 'relief' | 'shapes' | 'rank';
 
@@ -71,7 +72,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.12.3';
+export const ENGINE_VERSION = '0.12.4';
 
 /** Fixed relief radii the penalties read (the crowd and hollow checks). "Seen at scales" uses radii tied to each rise's size (scales.ts). */
 export const RELIEF_RADII = [15, 36] as const;
@@ -169,7 +170,11 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     // A flat-topped rise with steep sides clear all round is scored against a flat-top template, not a dome.
     const side = platformSlope(g, rise, b);
     const match = side === null ? domeMatch(g, b) : platformMatch(g, b);
-    const { score, evidence, alt, components } = scoreBlob(b, persistence, match, penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }, mines), side ?? undefined);
+    const pens = penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }, mines);
+    // A lumpy surface is read from the raw lidar: smoothing would wipe out the lumps it looks for.
+    const lumpy = texturePenalty(input, b, rise);
+    if (lumpy) pens.push(lumpy);
+    const { score, evidence, alt, components } = scoreBlob(b, persistence, match, pens, side ?? undefined);
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
     scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, kind: side === null ? 'mound' : 'platform', setting: settingOf(b, wells, mines) }, fp: footprint(b.cells, g.w), large: false });
