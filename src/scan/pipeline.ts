@@ -9,6 +9,7 @@ import { scoreBlob, flatTopLine, type ScoreComponents } from './score.js';
 import { platformMatch, platformSlope } from './platform.js';
 import { wellsToUtm, type Well, type WellUtm } from './wells.js';
 import { minesToUtm, type Mine, type MineUtm } from './mines.js';
+import { settingOf, type Setting } from './setting.js';
 import { pondsToUtm, waterMask } from './ponds.js';
 import { roadsToUtm, type Road, type RoadUtm } from './roads.js';
 import { findRidges, scoreRidge, distanceToRidge } from './ridges.js';
@@ -37,6 +38,8 @@ export interface ScanCandidate {
   components?: ScoreComponents;
   /** What kind of possibility this is. */
   kind: CandidateKind;
+  /** Wells and mine ground around it, for training and review; changes no score. */
+  setting?: Setting;
 }
 
 export interface PipelineOptions {
@@ -169,7 +172,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     const { score, evidence, alt, components } = scoreBlob(b, persistence, match, penalties(g, b, blobs, flow, wells, water, field, roads, { r15, r36 }, mines), side ?? undefined);
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, kind: side === null ? 'mound' : 'platform' }, fp: footprint(b.cells, g.w), large: false });
+    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, components, kind: side === null ? 'mound' : 'platform', setting: settingOf(b, wells, mines) }, fp: footprint(b.cells, g.w), large: false });
   }
   for (const b of large) {
     if (claimed(b)) continue;
@@ -180,7 +183,7 @@ export function runPipeline(input: Grid, opts: PipelineOptions = {}): ScanCandid
     if (platform) evidence.push(flatTopLine(b));
     if (score < minScore) continue;
     const recorded = known.some((k) => Math.hypot(k.x - b.cx, k.y - b.cy) <= k.radiusM + b.diameterM / 2);
-    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: platform ? 'platform' : 'large', components }, fp: footprint(b.cells, g.w), large: true });
+    scored.push({ c: { x: b.cx, y: b.cy, outline: b.outline, score, heightM: b.heightM, diameterM: b.diameterM, evidence, alt, recorded, kind: platform ? 'platform' : 'large', components, setting: settingOf(b, wells, mines) }, fp: footprint(b.cells, g.w), large: true });
   }
   // One mound can be traced twice within a pass (a core and a split part); copies go before the
   // list is cut, so a copy never takes a place in it. Rises from different passes are never merged:

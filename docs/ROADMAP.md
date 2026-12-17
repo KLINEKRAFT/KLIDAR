@@ -345,6 +345,13 @@ Design: `docs/superpowers/specs/2026-12-15-score-fixes-design.md`. Plan: `docs/s
 - **Platform mounds (0.11.1, 2026-12-16):** in 0.11.0 a small mound standing on a large platform shared all its cells with it, so only the higher-scoring of the two was listed, often the mound, with the platform lost. Colin chose to keep both: the shared-footprint rule now runs within each pass only, as `dropRepeats` does. On the benchmark nothing else moved at 70+; one labelled mound on a platform, missed in 0.11.0, came back at 48.
 - **Not done:** real score parts for large rises (and dropping the cap at 70), and the handoff's wider set of synthetic shapes as permanent tests, are outside this design.
 
+## Training labels (2026-12-16)
+
+- **Design:** `docs/superpowers/specs/2026-12-16-training-labels-design.md`.
+- **Reject reasons:** "Well pad or tank site" (`well`) and "Mine waste" (`mine`) added after "Pad or building". One list in `mcp/decisions.ts`; the report uses the same list.
+- **Setting facts:** every pick now carries `setting` (`wells_300m`, `well_m`, `mine_m`; `src/scan/setting.ts`), saved with the candidate and written to `review.json`. Counts and gaps only, no positions or names. No score changes; the engine version stays 0.12.3.
+- **Next:** Colin reviews about 150 picks (top 25 at Picher, Glenn Pool, Drumright and Custer, top 50 of the Osage Hills rerun), then the well-pad check is built from those labels.
+
 ## Mine waste check (engine 0.12.3, 2026-12-16)
 
 - **Why:** in the 2026-12-16 look-alike sweep (engine 0.12.1), the Picher (Tar Creek) chat piles scored 84 to 96 with no flag; 18 of the 24 best picks there sit on or within 30 m of a USGS-mapped tailings or mine dump outline.

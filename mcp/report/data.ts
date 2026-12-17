@@ -9,6 +9,7 @@ import type { Job, JobCandidate } from '../jobs.js';
 import { STRONG_SCORE } from '../live/snapshot.js';
 import type { PointPatch } from '../lidarPoints.js';
 import { pickId } from '../pickId.js';
+import { REASONS } from '../decisions.js';
 import type { SurveyFacts } from './surveyData.js';
 import { classFor, criteriaFor, smallParts, type Alternative, type Criterion, type Klss, type KlssClass } from '../klss.js';
 
@@ -30,18 +31,8 @@ export interface HeightPatch {
 
 export type DecisionKind = 'keep' | 'unsure' | 'reject';
 
-/** Why a pick was rejected: key, then the label shown. */
-export const REJECT_REASONS: { key: string; label: string }[] = [
-  { key: 'pond', label: 'Pond dam or spoil' },
-  { key: 'pad', label: 'Pad or building' },
-  { key: 'road', label: 'Road cut or fill' },
-  { key: 'natural', label: 'Natural knoll or terrace' },
-  { key: 'tree', label: 'Tree throw or brush pile' },
-  { key: 'pit', label: 'Pit or quarry' },
-  { key: 'fence', label: 'Fence or field edge' },
-  { key: 'artifact', label: 'Lidar artifact' },
-  { key: 'other', label: 'Other' },
-];
+/** Why a pick was rejected: key, then the label shown. One list, kept in decisions.ts. */
+export const REJECT_REASONS = REASONS;
 
 /** kla is the pick's KLSS number and cls its class; sr is its rank within its own scan, on a survey's picks. */
 /** `kind` is what the pick is; `title` names a pick that is not a plain rise (a platform, ridge, ring or group). */
@@ -55,7 +46,7 @@ export interface ReportFacts { name: string; date: string; tiles: number; read: 
 export interface DecisionCounts { reviewed: number; keep: number; unsure: number; reject: number }
 
 /** A scan's facts, or a survey's with its review count and one line per area. */
-export interface ReportData { kind: 'scan' | 'survey'; id: string; facts: ReportFacts | SurveyFacts; overview: string; overviewAerial?: string; aspect: number; picks: PickSummary[]; details: Record<string, PickDetail>; reasons: { key: string; label: string }[]; coordinates: boolean; written: string; counts?: DecisionCounts }
+export interface ReportData { kind: 'scan' | 'survey'; id: string; facts: ReportFacts | SurveyFacts; overview: string; overviewAerial?: string; aspect: number; picks: PickSummary[]; details: Record<string, PickDetail>; reasons: readonly { key: string; label: string }[]; coordinates: boolean; written: string; counts?: DecisionCounts }
 
 /** A pick's kind, and its title when it is not a plain rise or large rise. */
 export function kindFields(c: { alt: string; kind?: CandidateKind }): { kind: CandidateKind; title?: string } {

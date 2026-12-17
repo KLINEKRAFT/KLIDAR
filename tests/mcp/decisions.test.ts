@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobManager, type TileRunner, type TileOutcome, type JobCandidate } from '../../mcp/jobs';
 import { DecisionStore, REASONS } from '../../mcp/decisions';
+import { REJECT_REASONS } from '../../mcp/report/data';
 import { pickId } from '../../mcp/pickId';
 import { summarise } from '../../mcp/report/data';
 import type { HuntTile } from '../../src/hunt/tiles';
@@ -25,8 +26,11 @@ async function setup() {
 }
 
 describe('DecisionStore', () => {
-  it('lists the nine reasons in order', () => {
-    expect(REASONS.map((r) => r.key)).toEqual(['pond', 'pad', 'road', 'natural', 'tree', 'pit', 'fence', 'artifact', 'other']);
+  it('lists the eleven reasons in order, with well pads and mine waste apart from other pads and pits', () => {
+    expect(REASONS.map((r) => r.key)).toEqual(['pond', 'pad', 'well', 'mine', 'road', 'natural', 'tree', 'pit', 'fence', 'artifact', 'other']);
+    expect(REASONS.find((r) => r.key === 'well')?.label).toBe('Well pad or tank site');
+    expect(REASONS.find((r) => r.key === 'mine')?.label).toBe('Mine waste');
+    expect(REJECT_REASONS).toEqual(REASONS);
     expect(REASONS[0].label).toBe('Pond dam or spoil');
   });
 

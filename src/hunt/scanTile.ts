@@ -6,6 +6,7 @@ import { LOOKUP_TIMEOUT_MS, READ_TIMEOUT_MS, timedFetch, withDeadline } from '..
 import { fetchFlowlines, NHD_TIMEOUT_MS } from '../scan/nhd.js';
 import { fetchWells, type Well } from '../scan/wells.js';
 import { fetchMines, MINES_TIMEOUT_MS, type Mine } from '../scan/mines.js';
+import type { Setting } from '../scan/setting.js';
 import { fetchWaterbodies } from '../scan/ponds.js';
 import { fetchRoads, ROADS_TIMEOUT_MS, type Road } from '../scan/roads.js';
 import { runPipeline } from '../scan/pipeline.js';
@@ -32,6 +33,8 @@ export interface HuntCandidateRow {
   alt: string;
   components?: ScoreComponents;
   kind?: CandidateKind;
+  /** Wells and mine ground around the rise (counts and gaps), for training and review. */
+  setting?: Setting;
 }
 
 export interface TileDeps {
@@ -81,7 +84,7 @@ export async function scanTile(tile: Pick<HuntTile, 'bbox' | 'core'>, minScore: 
     const found = toCandidates(runPipeline(grid, { minScore, streams, wells, ponds, roads, mines, maxCandidates: TILE_MAX_CANDIDATES }), win.zone);
     const candidates = found.filter((c) => inCore(c.lng, c.lat, tile.core)).map((c) => ({
       lat: c.lat, lng: c.lng, outline: c.outline, score: c.score, height_m: c.riseM, diameter_m: c.diameterM,
-      evidence: c.evidence, alt: c.alt, components: c.components, kind: c.kind,
+      evidence: c.evidence, alt: c.alt, components: c.components, kind: c.kind, ...(c.setting ? { setting: c.setting } : {}),
     }));
     return { candidates, sources: [...new Set(tiles.map((t) => t.project))], skipped };
   } catch (e) {

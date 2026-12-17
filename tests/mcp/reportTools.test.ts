@@ -114,7 +114,7 @@ describe('write_report and the new page', () => {
     expect(pixels(fromDataUrl(first.panels!.contours)).rgb[0]).toBe(200);
     expect(first.aerial).toMatch(/^data:image\/jpeg;base64,/);
     expect(data.overviewAerial).toMatch(/^data:image\/jpeg;base64,/);
-    expect(data.reasons.map((r) => r.key)).toEqual(['pond', 'pad', 'road', 'natural', 'tree', 'pit', 'fence', 'artifact', 'other']);
+    expect(data.reasons.map((r) => r.key)).toEqual(['pond', 'pad', 'well', 'mine', 'road', 'natural', 'tree', 'pit', 'fence', 'artifact', 'other']);
   });
 
   it('write_report on an area scan writes into its folder inside the survey', async () => {
