@@ -110,6 +110,6 @@ test('the pipeline takes mine outlines in lng/lat, converts them to the grid zon
   if (bigMarked.length) expect(bigMarked[0].alt).toBe('Mine waste or tailings');
 });
 
-test('the engine version moves with the new check', () => {
-  expect(ENGINE_VERSION).toBe('0.12.3');
+test('the engine version moves with each new check', () => {
+  expect(ENGINE_VERSION).toBe('0.12.4');
 });
