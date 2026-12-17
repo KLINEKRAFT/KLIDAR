@@ -1,3 +1,4 @@
+import type { Setting } from '../scan/setting';
 import type { CandidateKind } from '../scan/kinds.js';
 import type { ThemeId } from '../theme/themes';
 import type { KnownSite } from '../data/knownSites';
@@ -34,6 +35,8 @@ export interface Candidate {
   components?: ScoreComponents;
   /** What kind of possibility (absent on older data: see kindOf). */
   kind?: CandidateKind;
+  /** Wells and mine ground around it (counts and gaps), for training and review. */
+  setting?: Setting;
 }
 
 export interface AppState {

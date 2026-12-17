@@ -23,6 +23,7 @@ export function toCandidates(sc: ScanCandidate[], zone: number): Candidate[] {
       recorded: c.recorded,
       components: c.components,
       kind: c.kind,
+      ...(c.setting ? { setting: c.setting } : {}),
     };
   });
 }

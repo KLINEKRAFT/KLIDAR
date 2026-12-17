@@ -7,6 +7,8 @@ import type { DecisionCounts, DecisionKind } from './report/data.js';
 export const REASONS: readonly { key: string; label: string }[] = [
   { key: 'pond', label: 'Pond dam or spoil' },
   { key: 'pad', label: 'Pad or building' },
+  { key: 'well', label: 'Well pad or tank site' },
+  { key: 'mine', label: 'Mine waste' },
   { key: 'road', label: 'Road cut or fill' },
   { key: 'natural', label: 'Natural knoll or terrace' },
   { key: 'tree', label: 'Tree throw or brush pile' },

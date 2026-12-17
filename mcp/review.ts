@@ -3,6 +3,7 @@
 import { areaKm2 } from '../src/hunt/tiles.js';
 import type { ScoreComponents } from '../src/scan/score.js';
 import type { CandidateKind } from '../src/scan/kinds.js';
+import type { Setting } from '../src/scan/setting.js';
 import type { Job, JobCandidate, JobManager } from './jobs.js';
 import type { Survey, SurveyManager } from './surveys.js';
 import type { DecisionKind } from './report/data.js';
@@ -23,6 +24,8 @@ export interface ReviewCandidate {
   /** What kind of possibility it is; absent on a scan saved before kinds existed. */
   kind?: CandidateKind;
   evidence: string[]; components?: ScoreComponents;
+  /** Wells and mine ground around the rise: counts and gaps only, never a place. Absent on scans before 0.12.3's training labels. */
+  setting?: Setting;
   /** The decision saved in the report, if any. */
   decision?: DecisionKind;
   /** A reject reason: one of the fixed keys always; free text only in the file that keeps names. */
@@ -76,6 +79,7 @@ export function jobReview(job: Job, cands: JobCandidate[], name: string, o: Revi
       const r: ReviewCandidate = {
         rank: c.rank, score: c.score, diameter_m: round(c.diameter_m, 1), height_m: round(c.height_m, 2), alt: c.alt, ...(c.kind ? { kind: c.kind } : {}),
         evidence: c.evidence.map(scrubEvidence), ...(c.components ? { components: c.components } : {}),
+        ...(c.setting ? { setting: c.setting } : {}),
       };
       const d = o.decisions?.[pickId(job.id, c)];
       if (d) {

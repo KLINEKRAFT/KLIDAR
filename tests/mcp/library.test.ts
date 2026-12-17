@@ -129,6 +129,11 @@ describe('review export', () => {
     expect(r.candidates[0].kind).toBeUndefined();
     const kinds = jobReview(jobs.get(lone)!, jobs.candidates(lone).map((c) => ({ ...c, kind: 'platform' as const })), 'Scan');
     expect(kinds.candidates[0].kind).toBe('platform');
+    expect(r.candidates[0].setting).toBeUndefined();
+    // The setting facts used for training: counts and gaps only, never a place.
+    const setting = { wells_300m: 4, well_m: 62, mine_m: null };
+    const withSetting = jobReview(jobs.get(lone)!, jobs.candidates(lone).map((c) => ({ ...c, setting })), 'Scan');
+    expect(withSetting.candidates[0].setting).toEqual(setting);
   });
 });
 
