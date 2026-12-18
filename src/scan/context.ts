@@ -90,6 +90,27 @@ export const FIELD_MIN_NEIGHBOURS = 8;
 export const FIELD_LOW_M = 0.5;
 export const FIELD_TALL_M = 0.65;
 
+/**
+ * The sameness check (engine 0.12.5). In the Poteau and Fourche Maline runs of 2026-12-17 the top picks
+ * were 26 to 46 m rises about 1 m high in pimple mound fields, and most had no look-alike: they are wider
+ * than FIELD_MAX_DIAM_M, and their close neighbours have a middle height of 0.6 to 0.7 m, where the crowd
+ * check above fades out to spare mound groups. What told them apart was further out. Counting rises
+ * SAME_FROM_M to SAME_TO_M away that are 0.5 to 1.5 times as wide and at least 0.4 times as tall, the
+ * Poteau picks had 26 to 96, while built mounds at Mound City had at most 14 and those at Spiro, Moundville,
+ * Plum Bayou, Lizard Mound and Effigy Mounds fewer still: a mound group ends, a pimple field goes on.
+ * It costs 25 points at SAME_MIN alike, rising to 40 at SAME_FULL, and spares rises taller than
+ * SAME_MAX_HEIGHT_M or wider than SAME_MAX_DIAM_M.
+ */
+export const SAME_FROM_M = 150;
+export const SAME_TO_M = 400;
+export const SAME_WIDTH_LO = 0.5;
+export const SAME_WIDTH_HI = 1.5;
+export const SAME_HEIGHT_SHARE = 0.4;
+export const SAME_MIN = 25;
+export const SAME_FULL = 60;
+export const SAME_MAX_HEIGHT_M = 1.5;
+export const SAME_MAX_DIAM_M = 50;
+
 /** A rise this small, this close to a mapped road's centre line, is marked as likely fill or spoil. */
 export const ROAD_REACH_M = 40;
 export const ROAD_MAX_DIAM_M = 15;
@@ -290,10 +311,23 @@ export function penalties(g: Grid, b: Blob, all: Blob[], flow: Float32Array, wel
   const twinWeight = twins >= MIMA_MIN_NEIGHBOURS ? Math.min(0.6, 0.25 + 0.05 * twins) : 0;
   // 0.25 at eight neighbours, rising to 0.4 at twenty or more.
   const crowdWeight = crowd >= FIELD_MIN_NEIGHBOURS ? low * Math.min(0.4, 0.25 + 0.0125 * (crowd - FIELD_MIN_NEIGHBOURS)) : 0;
-  if (twinWeight || crowdWeight) out.push({
-    kind: 'mima-field', weight: Math.max(twinWeight, crowdWeight),
-    ...(crowdWeight ? { note: `${crowd} similar low rises within ${FIELD_RADIUS_M} m` } : {}),
-  });
+  // Sameness: rises like this one that carry on well beyond it.
+  let alike = 0;
+  if (b.heightM <= SAME_MAX_HEIGHT_M && b.diameterM <= SAME_MAX_DIAM_M) for (const o of field) {
+    const d = Math.hypot(o.cx - b.cx, o.cy - b.cy);
+    if (d < SAME_FROM_M || d > SAME_TO_M) continue;
+    if (o.diameterM < SAME_WIDTH_LO * b.diameterM || o.diameterM > SAME_WIDTH_HI * b.diameterM) continue;
+    if (o.heightM < SAME_HEIGHT_SHARE * b.heightM) continue;
+    alike++;
+  }
+  const sameWeight = alike >= SAME_MIN ? Math.round((0.25 + 0.15 * Math.min(1, (alike - SAME_MIN) / (SAME_FULL - SAME_MIN))) * 1000) / 1000 : 0;
+  if (twinWeight || crowdWeight || sameWeight) {
+    const notes = [
+      ...(crowdWeight ? [`${crowd} similar low rises within ${FIELD_RADIUS_M} m`] : []),
+      ...(sameWeight ? [`${alike} similar rises ${SAME_FROM_M} to ${SAME_TO_M} m away`] : []),
+    ];
+    out.push({ kind: 'mima-field', weight: Math.max(twinWeight, crowdWeight, sameWeight), ...(notes.length ? { note: notes.join('; ') } : {}) });
+  }
 
   // House or well pad: square sides and a flat top, and a reason to think it modern. A clean,
   // free-standing flat-topped rise 1 m or taller is as likely a platform mound, so it is left unmarked.

@@ -111,5 +111,5 @@ test('the pipeline takes mine outlines in lng/lat, converts them to the grid zon
 });
 
 test('the engine version moves with each new check', () => {
-  expect(ENGINE_VERSION).toBe('0.12.4');
+  expect(ENGINE_VERSION).toBe('0.12.5');
 });
