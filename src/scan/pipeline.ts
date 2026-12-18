@@ -72,7 +72,7 @@ export interface PipelineOptions {
 }
 
 /** Bump when scoring weights or thresholds change, so sightings can be compared. */
-export const ENGINE_VERSION = '0.12.4';
+export const ENGINE_VERSION = '0.12.5';
 
 /** Fixed relief radii the penalties read (the crowd and hollow checks). "Seen at scales" uses radii tied to each rise's size (scales.ts). */
 export const RELIEF_RADII = [15, 36] as const;
